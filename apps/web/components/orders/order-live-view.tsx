@@ -1,0 +1,682 @@
+"use client"
+
+import { useEffect, useMemo, useState } from "react"
+import Link from "next/link"
+import { operatorLabel } from "@workspace/providers/catalog"
+import {
+  AlertTriangleIcon,
+  ArrowLeftIcon,
+  CheckIcon,
+  ClockIcon,
+  CopyIcon,
+  RefreshCwIcon,
+  RotateCcwIcon,
+  ShieldCheckIcon,
+  WalletIcon,
+} from "lucide-react"
+
+import { PreimageVerifier } from "@/components/orders/preimage-verifier"
+import { InvoiceQrCode } from "@/components/orders/qr-code"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
+import { Separator } from "@/components/ui/separator"
+import { Spinner } from "@/components/ui/spinner"
+import { formatNgn, type SerializedOrder } from "@/lib/serialize"
+import { cn } from "@/lib/utils"
+
+type OrderLiveViewProps = {
+  initialOrder: SerializedOrder
+  capabilityToken: string | null
+  demoBuyerEnabled: boolean
+}
+
+const TERMINAL_STATUSES = new Set<SerializedOrder["status"]>([
+  "delivered",
+  "refunded",
+  "expired",
+])
+
+export function OrderLiveView({
+  initialOrder,
+  capabilityToken,
+  demoBuyerEnabled,
+}: OrderLiveViewProps) {
+  const [order, setOrder] = useState<SerializedOrder>(initialOrder)
+  const [copiedKey, setCopiedKey] = useState<string | null>(null)
+  const [demoBusy, setDemoBusy] = useState(false)
+  const [demoError, setDemoError] = useState<string | null>(null)
+  const [nowMs, setNowMs] = useState(() => Date.now())
+  const [connected, setConnected] = useState(false)
+
+  const tokenQuery = capabilityToken
+    ? `?token=${encodeURIComponent(capabilityToken)}`
+    : ""
+
+  const isTerminal = TERMINAL_STATUSES.has(order.status)
+
+  useEffect(() => {
+    if (isTerminal) return
+    const timer = setInterval(() => {
+      setNowMs(Date.now())
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [isTerminal])
+
+  useEffect(() => {
+    if (isTerminal) return
+    const source = new EventSource(
+      `/api/orders/${order.id}/stream${tokenQuery}`
+    )
+    source.onopen = () => {
+      setConnected(true)
+    }
+    source.addEventListener("order", (event) => {
+      try {
+        const parsed = JSON.parse(
+          (event as MessageEvent).data
+        ) as SerializedOrder
+        setOrder(parsed)
+        setConnected(true)
+      } catch {
+        // Ignore malformed event chunk.
+      }
+    })
+    source.onerror = () => {
+      setConnected(false)
+    }
+    return () => {
+      source.close()
+    }
+  }, [order.id, tokenQuery, isTerminal])
+
+  async function copyText(key: string, text: string) {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopiedKey(key)
+      setTimeout(() => {
+        setCopiedKey((current) => (current === key ? null : current))
+      }, 1800)
+    } catch {
+      // Clipboard API unavailable.
+    }
+  }
+
+  async function triggerDemoPay() {
+    setDemoBusy(true)
+    setDemoError(null)
+    try {
+      const res = await fetch(`/api/orders/${order.id}/demo-pay${tokenQuery}`, {
+        method: "POST",
+      })
+      const data = (await res.json()) as {
+        order?: SerializedOrder
+        error?: string
+      }
+      if (!res.ok) {
+        setDemoError(data.error ?? "Could not trigger demo buyer wallet")
+      } else if (data.order) {
+        setOrder(data.order)
+      }
+    } catch {
+      setDemoError("Failed to contact server for demo payment")
+    } finally {
+      setDemoBusy(false)
+    }
+  }
+
+  const quoteRemainingSec = Math.max(
+    0,
+    Math.floor((new Date(order.quoteExpiresAt).getTime() - nowMs) / 1000)
+  )
+  const deliverRemainingSec = order.deliverAt
+    ? Math.max(
+        0,
+        Math.floor((new Date(order.deliverAt).getTime() - nowMs) / 1000)
+      )
+    : 0
+
+  const reorderHref = useMemo(() => {
+    const params = new URLSearchParams({
+      product: order.product,
+      network: order.network,
+      recipient: order.recipient,
+      amount: String(order.amountNgn),
+    })
+    if (order.variationCode) params.set("variation", order.variationCode)
+    return `/?${params.toString()}`
+  }, [order])
+
+  const statusMeta = describeOrderStatus(order)
+
+  return (
+    <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-8 sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <Button
+            variant="ghost"
+            size="sm"
+            render={<Link href="/" />}
+            nativeButton={false}
+          >
+            <ArrowLeftIcon data-icon="inline-start" />
+            New Top-Up
+          </Button>
+          <span className="font-mono text-xs text-muted-foreground">
+            #{order.id.slice(0, 8)}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Badge variant={connected ? "secondary" : "outline"}>
+            <span
+              className={cn(
+                "size-1.5 rounded-full",
+                isTerminal
+                  ? "bg-muted-foreground"
+                  : connected
+                    ? "bg-primary"
+                    : "bg-muted-foreground"
+              )}
+            />
+            {isTerminal ? "Finalized" : connected ? "Live SSE" : "Connecting"}
+          </Badge>
+          <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
+        </div>
+      </div>
+
+      {/* Prominent Summary Hero */}
+      <Card>
+        <CardHeader>
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex flex-col gap-1">
+              <CardTitle className="text-xl">{statusMeta.headline}</CardTitle>
+              <CardDescription>{statusMeta.detail}</CardDescription>
+            </div>
+            <div className="text-right tabular-nums">
+              <div className="text-2xl font-semibold">
+                {order.amountCkb} CKB
+              </div>
+              <div className="text-xs text-muted-foreground">
+                {formatNgn(order.amountNgn)} + {formatNgn(order.feeNgn)} fee ·{" "}
+                {operatorLabel(order.network)} ({order.recipient})
+              </div>
+            </div>
+          </div>
+        </CardHeader>
+
+        {order.providerToken && (
+          <CardContent>
+            <Alert>
+              <ShieldCheckIcon />
+              <AlertTitle>
+                {order.product === "electricity"
+                  ? "Prepaid Electricity Meter Token"
+                  : "Provider Confirmation Token"}
+              </AlertTitle>
+              <AlertDescription className="mt-1 flex flex-wrap items-center justify-between gap-3">
+                <code className="rounded-xl bg-muted px-3 py-1.5 font-mono text-base font-semibold tracking-wider text-foreground">
+                  {order.providerToken}
+                </code>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => copyText("token", order.providerToken!)}
+                  className="fibup-press"
+                >
+                  {copiedKey === "token" ? (
+                    <CheckIcon data-icon="inline-start" />
+                  ) : (
+                    <CopyIcon data-icon="inline-start" />
+                  )}
+                  Copy Token
+                </Button>
+              </AlertDescription>
+            </Alert>
+          </CardContent>
+        )}
+
+        {order.deliverAt && !isTerminal && (
+          <CardContent>
+            <Alert>
+              <ClockIcon />
+              <AlertTitle>Scheduled Delivery Hold Active</AlertTitle>
+              <AlertDescription>
+                {order.fiberStatus === "Received"
+                  ? deliverRemainingSec > 0
+                    ? `Payment is held safely in flight. Delivery executes in ${formatSeconds(deliverRemainingSec)} (scheduled for ${new Date(order.deliverAt).toLocaleTimeString()}).`
+                    : "Scheduled time reached — executing delivery now."
+                  : `Pay before quote expiry to lock held funds until scheduled delivery at ${new Date(order.deliverAt).toLocaleTimeString()}.`}
+              </AlertDescription>
+            </Alert>
+          </CardContent>
+        )}
+      </Card>
+
+      {/* Dual-Track Live Timeline */}
+      <div className="grid gap-4 md:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <div className="flex items-center justify-between gap-2">
+              <CardTitle className="text-base">
+                Track 1 · Fiber Hold Invoice
+              </CardTitle>
+              <Badge variant="outline">
+                {order.fiberStatus ?? order.status}
+              </Badge>
+            </div>
+            <CardDescription>
+              HTLC funds move only after provider delivery confirmation.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            <TrackStep
+              done={order.invoiceAddress !== null}
+              active={order.status === "creating_invoice"}
+              title="1. Hold invoice created"
+              detail={
+                order.paymentHash
+                  ? `Payment hash ${order.paymentHash.slice(0, 14)}…`
+                  : "Generating invoice on Fibup fnn node…"
+              }
+            />
+            <TrackStep
+              done={
+                order.fiberStatus === "Received" ||
+                order.fiberStatus === "Paid" ||
+                order.fiberStatus === "Cancelled"
+              }
+              active={
+                order.status === "awaiting_payment" &&
+                order.fiberStatus !== "Received"
+              }
+              title="2. Payment held in flight (HTLC)"
+              detail={
+                order.fiberStatus === "Received"
+                  ? "Wallet shows Inflight — funds are locked safely without settling."
+                  : order.fiberStatus === "Cancelled" ||
+                      order.fiberStatus === "Expired"
+                    ? "Invoice closed; no funds captured."
+                    : "Waiting for incoming Fiber HTLC."
+              }
+            />
+            <TrackStep
+              done={order.status === "delivered" || order.status === "refunded"}
+              active={
+                order.status === "settling" || order.status === "refunding"
+              }
+              destructive={
+                order.status === "refunding" || order.status === "refunded"
+              }
+              title={
+                order.status === "refunding" || order.status === "refunded"
+                  ? "3. Cancelled & refunded automatically"
+                  : "3. Settled via preimage reveal"
+              }
+              detail={
+                order.status === "delivered"
+                  ? "Preimage revealed on Fiber; invoice Paid."
+                  : order.status === "refunded"
+                    ? "Invoice cancelled; held CKB failed back to buyer wallet."
+                    : order.status === "refunding"
+                      ? "Cancelling hold invoice on fnn…"
+                      : "Waiting for provider outcome before settling."
+              }
+            />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <div className="flex items-center justify-between gap-2">
+              <CardTitle className="text-base">
+                Track 2 · Provider Fulfillment
+              </CardTitle>
+              <Badge variant="outline">{order.providerStatus}</Badge>
+            </div>
+            <CardDescription>
+              Attempted strictly after Fiber holds your incoming HTLC.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            <TrackStep
+              done={order.providerStatus !== "waiting"}
+              active={
+                order.providerStatus === "waiting" &&
+                order.fiberStatus === "Received"
+              }
+              title="1. Triggered on HTLC hold"
+              detail={`Active adapter: ${order.provider.toUpperCase()}${order.attemptCount > 0 ? ` · attempts: ${order.attemptCount}` : ""}`}
+            />
+            <TrackStep
+              done={
+                order.providerStatus === "delivered" ||
+                order.providerStatus === "failed"
+              }
+              active={
+                order.providerStatus === "purchasing" ||
+                order.providerStatus === "pending"
+              }
+              title="2. Telco / disco processing"
+              detail={
+                order.providerStatus === "pending"
+                  ? "Requerying idempotent requestId before hold deadline."
+                  : order.providerStatus === "purchasing"
+                    ? "Calling provider /pay API…"
+                    : "Waiting for held HTLC."
+              }
+            />
+            <TrackStep
+              done={
+                order.providerStatus === "delivered" ||
+                order.providerStatus === "failed"
+              }
+              active={false}
+              destructive={order.providerStatus === "failed"}
+              title={
+                order.providerStatus === "failed"
+                  ? "3. Delivery failed — refund triggered"
+                  : "3. Delivery confirmed"
+              }
+              detail={
+                order.providerRef
+                  ? `Provider reference: ${order.providerRef}`
+                  : (order.lastError ?? "Pending provider confirmation.")
+              }
+            />
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Invoice Payment Card (while awaiting payment) */}
+      {(order.status === "creating_invoice" ||
+        (order.status === "awaiting_payment" &&
+          order.fiberStatus !== "Received")) && (
+        <Card>
+          <CardHeader>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle className="text-base">
+                Pay Fiber Hold Invoice
+              </CardTitle>
+              <Badge variant="secondary" className="tabular-nums">
+                <ClockIcon data-icon="inline-start" />
+                Quote expires in {formatSeconds(quoteRemainingSec)}
+              </Badge>
+            </div>
+            <CardDescription>
+              Scan or copy into Fiber Studio (Send Payment). Your wallet will
+              show <strong>Inflight</strong> while top-up delivery runs.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {order.invoiceAddress === null ? (
+              <div className="flex items-center gap-3 rounded-2xl border p-6 text-sm text-muted-foreground">
+                <Spinner />
+                Creating hold invoice on Fibup&apos;s Fiber node…
+              </div>
+            ) : (
+              <div className="flex flex-col gap-6 md:flex-row md:items-center">
+                <InvoiceQrCode value={order.invoiceAddress} />
+                <div className="flex flex-1 flex-col gap-3">
+                  <div className="rounded-2xl bg-muted/60 p-3 font-mono text-xs break-all">
+                    {order.invoiceAddress}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      onClick={() => copyText("invoice", order.invoiceAddress!)}
+                      className="fibup-press"
+                    >
+                      {copiedKey === "invoice" ? (
+                        <CheckIcon data-icon="inline-start" />
+                      ) : (
+                        <CopyIcon data-icon="inline-start" />
+                      )}
+                      {copiedKey === "invoice" ? "Copied" : "Copy Invoice"}
+                    </Button>
+
+                    {demoBuyerEnabled && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        disabled={demoBusy || order.demoPayStatus !== "none"}
+                        onClick={triggerDemoPay}
+                        className="fibup-press"
+                      >
+                        {demoBusy ? (
+                          <Spinner data-icon="inline-start" />
+                        ) : (
+                          <WalletIcon data-icon="inline-start" />
+                        )}
+                        {order.demoPayStatus === "none"
+                          ? "Pay with Hosted Demo Wallet"
+                          : order.demoPayStatus === "requested"
+                            ? "Demo Payment Queued…"
+                            : order.demoPayStatus === "sent"
+                              ? "Demo Payment Sent"
+                              : "Demo Payment Failed"}
+                      </Button>
+                    )}
+                  </div>
+
+                  {order.demoDryRunFeeShannons !== null && (
+                    <p className="text-xs text-muted-foreground tabular-nums">
+                      Multi-hop dry-run route preview: fee{" "}
+                      <span className="font-mono">
+                        {order.demoDryRunFeeShannons} shannons
+                      </span>
+                      {order.demoDryRunHops !== null
+                        ? ` across ${order.demoDryRunHops} hops`
+                        : ""}
+                      .
+                    </p>
+                  )}
+
+                  {(demoError || order.demoPayError) && (
+                    <Alert variant="destructive">
+                      <AlertTriangleIcon />
+                      <AlertDescription>
+                        {demoError ?? order.demoPayError}
+                      </AlertDescription>
+                    </Alert>
+                  )}
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Preimage Cryptographic Verifier (once delivered) */}
+      {order.status === "delivered" &&
+        order.revealedPreimage &&
+        order.paymentHash && (
+          <PreimageVerifier
+            expectedPaymentHash={order.paymentHash}
+            revealedPreimage={order.revealedPreimage}
+            hashAlgorithm={order.hashAlgorithm}
+          />
+        )}
+
+      {/* Refund / Expired Notice & Actions */}
+      {(order.status === "refunded" || order.status === "expired") && (
+        <Alert>
+          <RotateCcwIcon />
+          <AlertTitle>
+            {order.status === "refunded"
+              ? "Automatic Hold Invoice Refund Completed"
+              : "Unpaid Quote Expired"}
+          </AlertTitle>
+          <AlertDescription>
+            {order.status === "refunded"
+              ? "Because delivery could not be confirmed in time, Fibup cancelled the hold invoice without revealing the preimage. Your CKB returned automatically in-protocol with zero support ticket needed."
+              : "The 10-minute commercial quote expired before payment arrived, and the invoice was cancelled cleanly."}
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {order.lastError && order.status !== "refunded" && (
+        <Alert variant="destructive">
+          <AlertTriangleIcon />
+          <AlertTitle>Latest Processing Note</AlertTitle>
+          <AlertDescription>{order.lastError}</AlertDescription>
+        </Alert>
+      )}
+
+      <Separator />
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            render={<Link href={reorderHref} />}
+            nativeButton={false}
+          >
+            <RefreshCwIcon data-icon="inline-start" />
+            Repeat This Top-Up
+          </Button>
+          <Button
+            variant="ghost"
+            render={<Link href="/orders" />}
+            nativeButton={false}
+          >
+            View All Orders
+          </Button>
+        </div>
+        <span className="font-mono text-xs text-muted-foreground">
+          Quote rate: 1 CKB = ₦{order.ngnPerCkb.toFixed(4)}
+        </span>
+      </div>
+    </main>
+  )
+}
+
+function TrackStep({
+  done,
+  active,
+  destructive,
+  title,
+  detail,
+}: {
+  done: boolean
+  active: boolean
+  destructive?: boolean
+  title: string
+  detail: string
+}) {
+  return (
+    <div className="flex items-start gap-3">
+      <span
+        className={cn(
+          "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border text-[11px]",
+          destructive && done
+            ? "border-destructive bg-destructive/10 text-destructive"
+            : done
+              ? "border-primary bg-primary text-primary-foreground"
+              : active
+                ? "border-primary bg-accent text-primary"
+                : "border-border text-muted-foreground"
+        )}
+      >
+        {done ? "✓" : active ? "…" : "·"}
+      </span>
+      <div className="flex flex-col gap-0.5">
+        <span className="text-sm font-medium">{title}</span>
+        <span className="text-xs text-muted-foreground">{detail}</span>
+      </div>
+    </div>
+  )
+}
+
+function describeOrderStatus(order: SerializedOrder): {
+  label: string
+  headline: string
+  detail: string
+  variant: "default" | "secondary" | "destructive" | "outline"
+} {
+  switch (order.status) {
+    case "creating_invoice":
+      return {
+        label: "Preparing Invoice",
+        headline: "Creating Fiber hold invoice…",
+        detail:
+          "Preimage generated safely inside worker; requesting invoice from fnn.",
+        variant: "secondary",
+      }
+    case "awaiting_payment":
+      if (order.fiberStatus === "Received") {
+        return {
+          label: "Payment Held",
+          headline: "Payment held in flight — awaiting delivery",
+          detail: order.deliverAt
+            ? "Funds are locked in HTLC until your scheduled delivery window."
+            : "HTLC received on Fibup fnn. Calling top-up provider now.",
+          variant: "secondary",
+        }
+      }
+      return {
+        label: "Awaiting Payment",
+        headline: "Pay the Fiber hold invoice",
+        detail:
+          "Your funds stay held in flight until top-up delivery succeeds.",
+        variant: "outline",
+      }
+    case "purchasing":
+      return {
+        label: "Delivering",
+        headline: "Purchasing top-up from provider…",
+        detail:
+          "Payment is safely held. Settling only once delivery is confirmed.",
+        variant: "secondary",
+      }
+    case "settling":
+      return {
+        label: "Settling",
+        headline: "Delivery confirmed — revealing preimage…",
+        detail: "Completing Fiber invoice settlement with cryptographic proof.",
+        variant: "default",
+      }
+    case "delivered":
+      return {
+        label: "Delivered & Settled",
+        headline: "Top-up delivered and settled!",
+        detail: "Check the cryptographic receipt proof below.",
+        variant: "default",
+      }
+    case "refunding":
+      return {
+        label: "Auto-Refunding",
+        headline: "Delivery failed — cancelling hold invoice…",
+        detail: "Releasing your held HTLC back to your Fiber wallet.",
+        variant: "destructive",
+      }
+    case "refunded":
+      return {
+        label: "Auto-Refunded",
+        headline: "Hold invoice cancelled & CKB refunded",
+        detail: "No funds were captured. You can retry with one click.",
+        variant: "destructive",
+      }
+    case "expired":
+      return {
+        label: "Expired",
+        headline: "Unpaid quote expired",
+        detail: "The 10-minute quote window elapsed before payment arrived.",
+        variant: "outline",
+      }
+  }
+}
+
+function formatSeconds(totalSeconds: number): string {
+  const mins = Math.floor(totalSeconds / 60)
+  const secs = totalSeconds % 60
+  return `${mins}:${secs.toString().padStart(2, "0")}`
+}

@@ -1,0 +1,411 @@
+"use client"
+
+import { useMemo, useState } from "react"
+import Link from "next/link"
+import {
+  OPERATORS_BY_PRODUCT,
+  PRODUCT_CATALOG,
+  operatorLabel,
+  variationsForSelection,
+} from "@workspace/providers/catalog"
+import {
+  isNetworkForProduct,
+  isProduct,
+  type Network,
+  type Product,
+} from "@workspace/providers/types"
+import {
+  CheckIcon,
+  CopyIcon,
+  ExternalLinkIcon,
+  MessageCircleIcon,
+  UsersIcon,
+} from "lucide-react"
+
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
+import {
+  Field,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Spinner } from "@/components/ui/spinner"
+import { Textarea } from "@/components/ui/textarea"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { formatNgn, type SerializedPayRequest } from "@/lib/serialize"
+
+export function CreatePayRequest({
+  prefill,
+}: {
+  prefill: {
+    product?: string
+    network?: string
+    recipient?: string
+    variation?: string
+    amount?: string
+  }
+}) {
+  const initialProduct: Product =
+    prefill.product && isProduct(prefill.product) ? prefill.product : "airtime"
+  const ops = OPERATORS_BY_PRODUCT[initialProduct]
+  const candNet = prefill.network as Network | undefined
+  const initialNet =
+    candNet && isNetworkForProduct(initialProduct, candNet)
+      ? candNet
+      : (ops[0]?.id ?? "mtn")
+  const initialVars = variationsForSelection(initialProduct, initialNet)
+
+  const [requesterName, setRequesterName] = useState("")
+  const [note, setNote] = useState("")
+  const [product, setProduct] = useState<Product>(initialProduct)
+  const [network, setNetwork] = useState<Network>(initialNet)
+  const [recipient, setRecipient] = useState(
+    prefill.recipient?.trim() || "08011111111"
+  )
+  const [variationCode, setVariationCode] = useState(
+    prefill.variation || initialVars[0]?.code || ""
+  )
+  const [amountInput, setAmountInput] = useState(
+    prefill.amount || String(initialVars[0]?.amountNgn ?? 2000)
+  )
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [created, setCreated] = useState<SerializedPayRequest | null>(null)
+  const [copied, setCopied] = useState(false)
+
+  const operators = OPERATORS_BY_PRODUCT[product]
+  const variations = useMemo(
+    () => variationsForSelection(product, network),
+    [product, network]
+  )
+
+  function switchProduct(next: Product) {
+    setProduct(next)
+    const nextNet = OPERATORS_BY_PRODUCT[next][0]?.id ?? "mtn"
+    setNetwork(nextNet)
+    const vars = variationsForSelection(next, nextNet)
+    setVariationCode(vars[0]?.code ?? "")
+    if (vars[0]?.amountNgn) setAmountInput(String(vars[0].amountNgn))
+    setRecipient(
+      next === "electricity"
+        ? "1111111111111"
+        : next === "tv"
+          ? "1212121212"
+          : "08011111111"
+    )
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    setError(null)
+    try {
+      const res = await fetch("/api/pay-requests", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          requesterName,
+          note: note.trim() || undefined,
+          product,
+          network,
+          recipient,
+          variationCode: product === "airtime" ? undefined : variationCode,
+          amountNgn: Number(amountInput),
+        }),
+      })
+      const data = (await res.json()) as {
+        payRequest?: SerializedPayRequest
+        error?: string
+      }
+      if (!res.ok || !data.payRequest) {
+        setError(data.error ?? "Could not create request link")
+      } else {
+        setCreated(data.payRequest)
+      }
+    } catch {
+      setError("Failed to create pay request")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const shareOrigin =
+    typeof window !== "undefined" ? window.location.origin : ""
+  const shareUrl = created ? `${shareOrigin}/pay/${created.slug}` : ""
+  const whatsappHref = created
+    ? `https://wa.me/?text=${encodeURIComponent(
+        `Hi! Could you help cover this ${formatNgn(created.amountNgn)} ${operatorLabel(created.network)} ${created.product} top-up for ${created.requesterName}? Pay in CKB over Fiber (auto-refunds if delivery fails): ${shareUrl}`
+      )}`
+    : "#"
+
+  async function copyLink() {
+    if (!shareUrl) return
+    await navigator.clipboard.writeText(shareUrl)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1800)
+  }
+
+  const operatorItems = operators.map((o) => ({ label: o.label, value: o.id }))
+  const variationItems = variations.map((v) => ({
+    label: v.label,
+    value: v.code,
+  }))
+
+  return (
+    <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-8 sm:px-6">
+      <div className="flex flex-col gap-2">
+        <Badge variant="secondary" className="w-fit">
+          <UsersIcon data-icon="inline-start" />
+          Zero Wallet Needed to Request
+        </Badge>
+        <h1 className="text-2xl font-semibold tracking-tight">
+          &ldquo;Top Up Family&rdquo; Pay-for-Me Links
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          Anyone in Nigeria can request airtime, data, electricity tokens, or TV
+          renewal and share the link via WhatsApp. A relative anywhere in the
+          world pays it from their Fiber wallet — settling only when delivery
+          confirms.
+        </p>
+      </div>
+
+      {created ? (
+        <Card className="fibup-enter">
+          <CardHeader>
+            <CardTitle>Shareable Pay-for-Me Link Ready</CardTitle>
+            <CardDescription>
+              {created.requesterName} requested {formatNgn(created.amountNgn)}{" "}
+              of {operatorLabel(created.network)} {created.product} for{" "}
+              <code className="font-mono">{created.recipient}</code>.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <div className="rounded-2xl bg-muted/60 p-3 font-mono text-xs break-all">
+              {shareUrl}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" onClick={copyLink} className="fibup-press">
+                {copied ? (
+                  <CheckIcon data-icon="inline-start" />
+                ) : (
+                  <CopyIcon data-icon="inline-start" />
+                )}
+                {copied ? "Copied Link" : "Copy Link"}
+              </Button>
+              <Button
+                variant="secondary"
+                render={
+                  <a
+                    href={whatsappHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  />
+                }
+                nativeButton={false}
+              >
+                <MessageCircleIcon data-icon="inline-start" />
+                Share on WhatsApp
+              </Button>
+              <Button
+                variant="outline"
+                render={<Link href={`/pay/${created.slug}`} />}
+                nativeButton={false}
+              >
+                <ExternalLinkIcon data-icon="inline-start" />
+                Open Payer View
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      ) : (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Request Details</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleSubmit} className="flex flex-col gap-6">
+              <FieldGroup>
+                <Field>
+                  <FieldLabel htmlFor="req-name">Your name</FieldLabel>
+                  <Input
+                    id="req-name"
+                    required
+                    placeholder="e.g. Chinedu in Lagos"
+                    value={requesterName}
+                    onChange={(e) => setRequesterName(e.target.value)}
+                  />
+                </Field>
+
+                <Field>
+                  <FieldLabel>Service</FieldLabel>
+                  <ToggleGroup
+                    value={[product]}
+                    onValueChange={(vals) => {
+                      const next = vals[0]
+                      if (next && isProduct(next)) switchProduct(next)
+                    }}
+                    variant="outline"
+                    className="flex w-full flex-wrap"
+                  >
+                    {PRODUCT_CATALOG.map((p) => (
+                      <ToggleGroupItem
+                        key={p.id}
+                        value={p.id}
+                        className="flex-1"
+                      >
+                        {p.label}
+                      </ToggleGroupItem>
+                    ))}
+                  </ToggleGroup>
+                </Field>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field>
+                    <FieldLabel>Operator</FieldLabel>
+                    <Select
+                      items={operatorItems}
+                      value={network}
+                      onValueChange={(v) => {
+                        if (v) {
+                          const nextNet = v as Network
+                          setNetwork(nextNet)
+                          const vars = variationsForSelection(product, nextNet)
+                          setVariationCode(vars[0]?.code ?? "")
+                          if (vars[0]?.amountNgn) {
+                            setAmountInput(String(vars[0].amountNgn))
+                          }
+                        }
+                      }}
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {operatorItems.map((o) => (
+                            <SelectItem key={o.value} value={o.value}>
+                              {o.label}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </Field>
+
+                  {product !== "airtime" && (
+                    <Field>
+                      <FieldLabel>Plan / Meter Type</FieldLabel>
+                      <Select
+                        items={variationItems}
+                        value={variationCode}
+                        onValueChange={(v) => {
+                          if (v) {
+                            setVariationCode(v)
+                            const match = variations.find((x) => x.code === v)
+                            if (match?.amountNgn) {
+                              setAmountInput(String(match.amountNgn))
+                            }
+                          }
+                        }}
+                      >
+                        <SelectTrigger className="w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectGroup>
+                            {variationItems.map((v) => (
+                              <SelectItem key={v.value} value={v.value}>
+                                {v.label}
+                              </SelectItem>
+                            ))}
+                          </SelectGroup>
+                        </SelectContent>
+                      </Select>
+                    </Field>
+                  )}
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field>
+                    <FieldLabel htmlFor="req-recipient">
+                      Phone / Meter / Smartcard
+                    </FieldLabel>
+                    <Input
+                      id="req-recipient"
+                      required
+                      value={recipient}
+                      onChange={(e) => setRecipient(e.target.value)}
+                      className="font-mono"
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="req-amount">Amount (NGN)</FieldLabel>
+                    <Input
+                      id="req-amount"
+                      type="number"
+                      min={50}
+                      required
+                      value={amountInput}
+                      onChange={(e) => setAmountInput(e.target.value)}
+                      className="font-mono tabular-nums"
+                    />
+                  </Field>
+                </div>
+
+                <Field>
+                  <FieldLabel htmlFor="req-note">
+                    Optional note for your sender
+                  </FieldLabel>
+                  <Textarea
+                    id="req-note"
+                    rows={2}
+                    placeholder="e.g. Monthly prepaid NEPA meter token for home"
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                  />
+                  <FieldDescription>
+                    Shown safely on the WhatsApp/OpenGraph link card.
+                  </FieldDescription>
+                </Field>
+              </FieldGroup>
+
+              {error && (
+                <Alert variant="destructive">
+                  <AlertDescription>{error}</AlertDescription>
+                </Alert>
+              )}
+
+              <Button
+                type="submit"
+                size="lg"
+                disabled={busy}
+                className="fibup-press"
+              >
+                {busy && <Spinner data-icon="inline-start" />}
+                Create Shareable Pay Link
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      )}
+    </main>
+  )
+}

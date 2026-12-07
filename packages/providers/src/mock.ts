@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto"
+
 import { ProviderError } from "./errors.ts"
 import { normalizeTopup, sameTopup } from "./purchase.ts"
 import {
@@ -7,13 +9,19 @@ import {
 import {
   SANDBOX_NO_RESPONSE_PHONE,
   SANDBOX_PENDING_PHONE,
+  SANDBOX_POSTPAID_METER,
+  SANDBOX_PREPAID_METER,
+  SANDBOX_SMARTCARD,
   SANDBOX_SUCCESS_PHONE,
   SANDBOX_TIMEOUT_PHONE,
   SANDBOX_UNEXPECTED_PHONE,
+  isNetworkForProduct,
   type Provider,
   type TopupRequest,
   type TopupResult,
   type TopupStatus,
+  type VerifyRecipientRequest,
+  type VerifyRecipientResult,
 } from "./types.ts"
 
 export type MockProviderOptions = {
@@ -22,7 +30,7 @@ export type MockProviderOptions = {
 }
 
 /**
- * Deterministic stand-in for the VTpass sandbox phones.
+ * Deterministic stand-in for VTpass sandbox phones, meters, and smartcards.
  * A stored purchase is replayed by requery, including timeout and empty body.
  */
 export class MockProvider implements Provider {
@@ -75,25 +83,104 @@ export class MockProvider implements Provider {
     return this.finish(existing)
   }
 
+  async verifyRecipient(
+    request: VerifyRecipientRequest
+  ): Promise<VerifyRecipientResult> {
+    if (!isNetworkForProduct(request.product, request.network)) {
+      throw new ProviderError(
+        `${request.network} is not valid for ${request.product}`,
+        "invalid"
+      )
+    }
+    const billersCode = request.recipient.trim()
+    if (!/^\d{10,16}$/.test(billersCode)) {
+      throw new ProviderError("recipient must be 10 to 16 digits", "invalid")
+    }
+    if (request.product === "electricity") {
+      if (billersCode === SANDBOX_PREPAID_METER) {
+        return {
+          valid: true,
+          customerName: "ADEBISI OLUMIDE (SANDBOX)",
+          address: "14 Adeola Odeku St, Victoria Island, Lagos",
+          meterType: "PREPAID",
+        }
+      }
+      if (billersCode === SANDBOX_POSTPAID_METER) {
+        return {
+          valid: true,
+          customerName: "CHINEDU OKAFOR (SANDBOX)",
+          address: "22 Ahmadu Bello Way, Victoria Island, Lagos",
+          meterType: "POSTPAID",
+        }
+      }
+      return {
+        valid: false,
+        message: "Unknown sandbox meter (try 1111111111111 or 1010101010101)",
+      }
+    }
+    if (billersCode === SANDBOX_SMARTCARD) {
+      return {
+        valid: true,
+        customerName: "ZAINAB BELLO (SANDBOX)",
+        currentBouquet: "DStv Yanga",
+      }
+    }
+    return {
+      valid: false,
+      message: "Unknown sandbox smartcard (try 1212121212)",
+    }
+  }
+
   private finish(request: TopupRequest): TopupResult {
-    const status = sandboxStatus(request.recipient)
+    const status = sandboxStatus(request)
     if (typeof status !== "string") {
       throw new ProviderError(status.message, status.code)
     }
-    return {
+    const base: TopupResult = {
       status,
       requestId: request.requestId,
       ref: `mock:${request.requestId}`,
     }
+    if (status === "delivered" && request.product === "electricity") {
+      base.token =
+        request.variationCode === "postpaid"
+          ? `POSTPAID-${request.requestId.slice(-8)}`
+          : deterministicMeterToken(request.requestId)
+    } else if (status === "delivered" && request.product === "tv") {
+      base.token = `TV-${request.variationCode ?? "active"}-${request.requestId.slice(-6)}`
+    }
+    return base
   }
 }
 
+function deterministicMeterToken(requestId: string): string {
+  const digest = createHash("sha256").update(requestId).digest()
+  let digits = ""
+  for (let i = 0; digits.length < 20; i += 1) {
+    const byte = digest[i % digest.length] ?? 0
+    digits += String(byte % 10)
+  }
+  return digits.match(/.{1,4}/g)?.join("-") ?? digits
+}
+
 function sandboxStatus(
-  recipient: string
+  request: TopupRequest
 ):
   | TopupStatus
   | { code: "timeout" | "no_response" | "unexpected"; message: string } {
-  switch (recipient) {
+  if (request.product === "electricity") {
+    if (
+      request.recipient === SANDBOX_PREPAID_METER ||
+      request.recipient === SANDBOX_POSTPAID_METER
+    ) {
+      return "delivered"
+    }
+    return "failed"
+  }
+  if (request.product === "tv") {
+    return request.recipient === SANDBOX_SMARTCARD ? "delivered" : "failed"
+  }
+  switch (request.recipient) {
     case SANDBOX_SUCCESS_PHONE:
       return "delivered"
     case SANDBOX_PENDING_PHONE:

@@ -25,6 +25,8 @@ export type RunOnceResult = {
 export type RunOnceInput = {
   appSecret: Uint8Array
   fiber: FiberClient
+  demoBuyerFiber?: FiberClient
+  demoBuyerMaxShannons?: bigint
   providers: WorkerProviders
   currency?: FiberCurrency
   hashAlgorithm?: FiberHashAlgorithm
@@ -36,6 +38,8 @@ export type RunOnceInput = {
 export type JobContext = {
   appSecret: Uint8Array
   fiber: FiberClient
+  demoBuyerFiber?: FiberClient
+  demoBuyerMaxShannons: bigint
   providers: WorkerProviders
   currency: FiberCurrency
   hashAlgorithm: FiberHashAlgorithm

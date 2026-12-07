@@ -158,6 +158,19 @@ export class FiberClient {
     return readKeysendResult(result)
   }
 
+  async sendInvoicePayment(
+    invoice: string,
+    options: { maxFeeShannons?: bigint } = {}
+  ): Promise<KeysendResult> {
+    const address = requireInvoiceAddress(invoice)
+    const param: Record<string, unknown> = { invoice: address }
+    if (options.maxFeeShannons !== undefined) {
+      param.max_fee_amount = toFiberHex(options.maxFeeShannons)
+    }
+    const result = await this.call("send_payment", param)
+    return readKeysendResult(result)
+  }
+
   private async call(
     method: string,
     param: Record<string, unknown>

@@ -17,6 +17,7 @@
     "vps:down": "docker compose --env-file .env -f infra/docker-compose.yml down",
     "vps:logs": "docker compose --env-file .env -f infra/docker-compose.yml logs -f",
     "hold-spike": "bun scripts/hold-spike.ts",
+    "agent-402": "bun scripts/agent-402-demo.ts",
     "worker": "bun --filter @workspace/worker start"
   },
   "devDependencies": {

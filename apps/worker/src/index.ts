@@ -17,6 +17,9 @@ const config = readWorkerConfig(process.env)
 setDb(createDb(config.databaseUrl))
 
 const fiber = new FiberClient(config.fiberRpcUrl)
+const demoBuyerFiber = config.demoBuyerFiberRpcUrl
+  ? new FiberClient(config.demoBuyerFiberRpcUrl)
+  : undefined
 const providers: WorkerProviders = {
   mock: new MockProvider({
     resolveRequest: async (requestId): Promise<TopupRequest | null> => {
@@ -117,6 +120,8 @@ try {
       const result = await runOnce({
         appSecret: config.appSecret,
         fiber,
+        demoBuyerFiber,
+        demoBuyerMaxShannons: config.demoBuyerMaxShannons,
         providers,
         currency: config.currency,
         hashAlgorithm: config.hashAlgorithm,

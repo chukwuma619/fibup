@@ -90,6 +90,8 @@ services:
       APP_SECRET: ${APP_SECRET:?Set APP_SECRET}
       COINGECKO_API_KEY: ${COINGECKO_API_KEY:?Set COINGECKO_API_KEY}
       FIBER_RPC_URL: http://fnn:8227
+      DEMO_BUYER_FIBER_RPC_URL: ${DEMO_BUYER_FIBER_RPC_URL:-}
+      DEMO_BUYER_MAX_SHANNONS: ${DEMO_BUYER_MAX_SHANNONS:-5000000000}
       FIBER_CURRENCY: ${FIBER_CURRENCY:-Fibt}
       FIBER_HASH_ALGORITHM: ${FIBER_HASH_ALGORITHM:-ckb_hash}
       WORKER_POLL_MS: ${WORKER_POLL_MS:-2000}
@@ -101,9 +103,54 @@ services:
       VTPASS_PUBLIC_KEY: ${VTPASS_PUBLIC_KEY:-}
       VTPASS_SECRET_KEY: ${VTPASS_SECRET_KEY:-}
 
+  web:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    container_name: fibup-web
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks:
+      - app
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-fibup}:${POSTGRES_PASSWORD:-fibup}@postgres:5432/${POSTGRES_DB:-fibup}}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:3000}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-Fibup <noreply@fibup.app>}
+      DEMO_MODE: ${DEMO_MODE:-true}
+      DEMO_BUYER_ENABLED: ${DEMO_BUYER_ENABLED:-false}
+
+  caddy:
+    image: caddy:2.8-alpine
+    container_name: fibup-caddy
+    profiles: ["proxy"]
+    restart: unless-stopped
+    depends_on:
+      - web
+    ports:
+      - "80:80"
+      - "443:443"
+    networks:
+      - app
+    environment:
+      FIBUP_DOMAIN: ${FIBUP_DOMAIN:-:80}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
 networks:
   app:
   fiber:
     ipam:
       config:
         - subnet: 172.31.210.0/24
+
+volumes:
+  caddy_data:
+  caddy_config:

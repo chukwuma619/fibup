@@ -1,0 +1,18 @@
+{
+	$FIBUP_DOMAIN:80
+}
+
+{$FIBUP_DOMAIN::80} {
+	encode gzip zstd
+
+	@sse path /api/orders/*/stream
+	handle @sse {
+		reverse_proxy web:3000 {
+			flush_interval -1
+		}
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}

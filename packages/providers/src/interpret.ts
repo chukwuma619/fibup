@@ -120,10 +120,21 @@ function transactionRef(
 }
 
 function purchasedCode(body: Record<string, unknown>): string | undefined {
-  const value = body.purchased_code
-  if (typeof value !== "string") return undefined
-  const trimmed = value.trim()
-  return trimmed.length === 0 ? undefined : trimmed
+  const candidates = [
+    body.purchased_code,
+    body.mainToken,
+    body.Token,
+    body.token,
+  ]
+  for (const value of candidates) {
+    if (typeof value !== "string") continue
+    const trimmed = value
+      .trim()
+      .replace(/^Token\s*:\s*/i, "")
+      .trim()
+    if (trimmed.length > 0) return trimmed
+  }
+  return undefined
 }
 
 function transactionsOf(

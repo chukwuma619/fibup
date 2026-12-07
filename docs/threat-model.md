@@ -1,0 +1,7 @@
+# Threat Model & Money-Safety Invariants
+
+1. **Preimage Confidentiality:** Preimages are never passed to `new_invoice` (only `payment_hash` with `hash_algorithm: ckb_hash`). Each 32-byte preimage is encrypted with AES-256-GCM using `APP_SECRET` and bound to `order.id` as Additional Authenticated Data, then wiped from encrypted columns once `Paid` or `Cancelled`.
+2. **Stale Quotes & Late Payments:** Quotes expire after 10 minutes (`quote_expires_at`). Unpaid invoices are proactively cancelled at expiry. If a buyer broadcasts a payment after `quote_expires_at`, the worker immediately cancels the hold invoice without calling the top-up provider.
+3. **Fiber TLC Window Safety:** Release `fnn` nodes reject `final_expiry_delta` under 160 minutes and auto-fail held TLCs inside a ~161-minute safety buffer. Fibup uses a 4-hour `final_expiry_delta`, caps hold deadlines at `59` minutes (`MAX_SAFE_HOLD_MS`) leaving a 20-minute buffer before Fiber's cutoff, and defaults instant orders to `5` minutes (`HOLD_DEADLINE_MS`).
+4. **Provider Ambiguity & Idempotency:** Each purchase attempt stamps a single `Africa/Lagos` `request_id` (`YYYYMMDDHHII...`) before calling `/pay`. Timeouts, empty bodies, VTpass `014`, `083`, `099`, and `201000000000` transition to `requery` backoff—never minting duplicate charges. One final `requery` runs at `hold_deadline_at` before cancelling the hold.
+5. **Privilege Separation:** `apps/web` runs strictly on the `app` network without `fnn` access or `@workspace/db/worker`.

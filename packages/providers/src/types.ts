@@ -1,8 +1,29 @@
-export const PRODUCTS = ["airtime", "data"] as const
+export const PRODUCTS = ["airtime", "data", "electricity", "tv"] as const
 
 export type Product = (typeof PRODUCTS)[number]
 
-export const NETWORKS = ["mtn", "airtel", "glo", "etisalat"] as const
+export const TELCO_NETWORKS = ["mtn", "airtel", "glo", "etisalat"] as const
+
+export const ELECTRICITY_NETWORKS = [
+  "ikeja-electric",
+  "eko-electric",
+  "kano-electric",
+  "portharcourt-electric",
+  "jos-electric",
+  "ibadan-electric",
+  "kaduna-electric",
+  "abuja-electric",
+  "enugu-electric",
+  "benin-electric",
+] as const
+
+export const TV_NETWORKS = ["dstv", "gotv", "startimes", "showmax"] as const
+
+export const NETWORKS = [
+  ...TELCO_NETWORKS,
+  ...ELECTRICITY_NETWORKS,
+  ...TV_NETWORKS,
+] as const
 
 export type Network = (typeof NETWORKS)[number]
 
@@ -14,12 +35,15 @@ export const TOPUP_STATUSES = ["delivered", "pending", "failed"] as const
 
 export type TopupStatus = (typeof TOPUP_STATUSES)[number]
 
-/** VTpass sandbox phones. Any other number is a failed top-up. */
+/** VTpass sandbox phones, meters, and smartcards. */
 export const SANDBOX_SUCCESS_PHONE = "08011111111"
 export const SANDBOX_PENDING_PHONE = "201000000000"
 export const SANDBOX_TIMEOUT_PHONE = "300000000000"
 export const SANDBOX_NO_RESPONSE_PHONE = "400000000000"
 export const SANDBOX_UNEXPECTED_PHONE = "500000000000"
+export const SANDBOX_PREPAID_METER = "1111111111111"
+export const SANDBOX_POSTPAID_METER = "1010101010101"
+export const SANDBOX_SMARTCARD = "1212121212"
 
 export type TopupRequest = {
   product: Product
@@ -38,30 +62,54 @@ export type TopupResult = {
   token?: string
 }
 
+export type VerifyRecipientRequest = {
+  product: "electricity" | "tv"
+  network: Network
+  recipient: string
+  variationCode?: string
+}
+
+export type VerifyRecipientResult = {
+  valid: boolean
+  customerName?: string
+  address?: string
+  meterType?: string
+  currentBouquet?: string
+  message?: string
+}
+
 export interface Provider {
   readonly name: ProviderName
   purchase(request: TopupRequest): Promise<TopupResult>
   requery(requestId: string): Promise<TopupResult>
+  verifyRecipient?(
+    request: VerifyRecipientRequest
+  ): Promise<VerifyRecipientResult>
 }
 
 export function isProduct(value: string): value is Product {
-  switch (value) {
-    case "airtime":
-    case "data":
-      return true
-    default:
-      return false
-  }
+  return (PRODUCTS as readonly string[]).includes(value)
 }
 
 export function isNetwork(value: string): value is Network {
-  switch (value) {
-    case "mtn":
-    case "airtel":
-    case "glo":
-    case "etisalat":
-      return true
-    default:
-      return false
+  return (NETWORKS as readonly string[]).includes(value)
+}
+
+export function isNetworkForProduct(
+  product: Product,
+  network: Network
+): boolean {
+  switch (product) {
+    case "airtime":
+    case "data":
+      return (TELCO_NETWORKS as readonly string[]).includes(network)
+    case "electricity":
+      return (ELECTRICITY_NETWORKS as readonly string[]).includes(network)
+    case "tv":
+      return (TV_NETWORKS as readonly string[]).includes(network)
+    default: {
+      const exhaustive: never = product
+      throw new Error(`unsupported product: ${String(exhaustive)}`)
+    }
   }
 }

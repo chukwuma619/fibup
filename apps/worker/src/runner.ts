@@ -1,3 +1,4 @@
+import { processDemoBuyer } from "./jobs/demo-buyer.ts"
 import { enforceDeadlines, requeryPurchasing } from "./jobs/fulfill.ts"
 import { expireUnpaidOrders, watchAwaitingPayment } from "./jobs/holds.ts"
 import { createInvoices } from "./jobs/invoices.ts"
@@ -12,10 +13,14 @@ import {
 
 export type { WorkerFailure, WorkerProviders, RunOnceResult } from "./types.ts"
 
+const DEFAULT_DEMO_BUYER_CAP = 5_000_000_000n
+
 export async function runOnce(input: RunOnceInput): Promise<RunOnceResult> {
   const ctx: JobContext = {
     appSecret: input.appSecret,
     fiber: input.fiber,
+    demoBuyerFiber: input.demoBuyerFiber,
+    demoBuyerMaxShannons: input.demoBuyerMaxShannons ?? DEFAULT_DEMO_BUYER_CAP,
     providers: input.providers,
     currency: input.currency ?? "Fibt",
     hashAlgorithm: input.hashAlgorithm ?? "ckb_hash",
@@ -33,5 +38,6 @@ export async function runOnce(input: RunOnceInput): Promise<RunOnceResult> {
   await settlePending(ctx)
   await finishRefunds(ctx)
   await createInvoices(ctx)
+  await processDemoBuyer(ctx)
   return ctx.result
 }

@@ -6,12 +6,16 @@ import { customType } from "drizzle-orm/pg-core"
 import type {
   NodeLiquidityRow,
   OrderRow,
+  PayRequestRow,
   PriceTickRow,
+  SavedRecipientRow,
 } from "./schema/index.ts"
 import type {
   NodeLiquidity,
+  PayRequest,
   PriceTick,
   PublicOrder,
+  SavedRecipient,
   WorkerOrder,
 } from "./types.ts"
 
@@ -80,6 +84,9 @@ export function toNodeLiquidity(row: NodeLiquidityRow): NodeLiquidity {
 export function toPublicOrder(row: OrderRow): PublicOrder {
   return {
     id: row.id,
+    userId: row.userId,
+    payRequestId: row.payRequestId,
+    deliverAt: asDateOrNull(row.deliverAt),
     status: row.status,
     asset: row.asset,
     product: row.product,
@@ -101,6 +108,14 @@ export function toPublicOrder(row: OrderRow): PublicOrder {
     fiberStatus: row.fiberStatus,
     receivedAt: asDateOrNull(row.receivedAt),
     holdDeadlineAt: asDateOrNull(row.holdDeadlineAt),
+    demoPayStatus: row.demoPayStatus,
+    demoPayRequestedAt: asDateOrNull(row.demoPayRequestedAt),
+    demoPayError: row.demoPayError,
+    demoDryRunFeeShannons:
+      row.demoDryRunFeeShannons === null
+        ? null
+        : asBigint(row.demoDryRunFeeShannons),
+    demoDryRunHops: row.demoDryRunHops,
     provider: row.provider,
     requestId: row.requestId,
     providerStatus: row.providerStatus,
@@ -109,6 +124,40 @@ export function toPublicOrder(row: OrderRow): PublicOrder {
     nextCheckAt: asDateOrNull(row.nextCheckAt),
     attemptCount: row.attemptCount,
     lastError: row.lastError,
+    createdAt: asDate(row.createdAt),
+    updatedAt: asDate(row.updatedAt),
+  }
+}
+
+export function toSavedRecipient(row: SavedRecipientRow): SavedRecipient {
+  return {
+    id: row.id,
+    userId: row.userId,
+    label: row.label,
+    product: row.product,
+    network: row.network,
+    recipient: row.recipient,
+    variationCode: row.variationCode,
+    defaultAmountNgn: row.defaultAmountNgn,
+    createdAt: asDate(row.createdAt),
+    updatedAt: asDate(row.updatedAt),
+  }
+}
+
+export function toPayRequest(row: PayRequestRow): PayRequest {
+  return {
+    id: row.id,
+    slug: row.slug,
+    creatorUserId: row.creatorUserId,
+    requesterName: row.requesterName,
+    note: row.note,
+    product: row.product,
+    network: row.network,
+    recipient: row.recipient,
+    variationCode: row.variationCode,
+    amountNgn: row.amountNgn,
+    latestOrderId: row.latestOrderId,
+    fulfilledAt: asDateOrNull(row.fulfilledAt),
     createdAt: asDate(row.createdAt),
     updatedAt: asDate(row.updatedAt),
   }

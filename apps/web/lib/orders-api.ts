@@ -1,0 +1,173 @@
+import {
+  OrderConflict,
+  createOrder,
+  freshPriceTick,
+  getNodeLiquidity,
+  type PublicOrder,
+} from "@workspace/db/web"
+import { PriceError, lockQuote } from "@workspace/pricing"
+import {
+  ProviderError,
+  normalizeTarget,
+  type Network,
+  type Product,
+  type ProviderName,
+} from "@workspace/providers"
+
+import {
+  serializeNodeLiquidity,
+  serializeOrder,
+  serializePriceTick,
+} from "./serialize"
+
+export function activeProvider(): ProviderName {
+  return process.env.DEMO_MODE === "false" ? "vtpass" : "mock"
+}
+
+export function isDemoBuyerEnabled(): boolean {
+  return (
+    process.env.DEMO_BUYER_ENABLED === "true" ||
+    Boolean(process.env.DEMO_BUYER_FIBER_RPC_URL?.trim())
+  )
+}
+
+export function extractAccessToken(request: Request): string | null {
+  const url = new URL(request.url)
+  const queryToken = url.searchParams.get("token")?.trim()
+  if (queryToken) return queryToken
+  const header = request.headers.get("authorization")
+  if (header && /^Bearer\s+/i.test(header)) {
+    const bearer = header.replace(/^Bearer\s+/i, "").trim()
+    if (bearer.length > 0) return bearer
+  }
+  return null
+}
+
+export function errorResponse(error: unknown): Response {
+  if (error instanceof ProviderError) {
+    return Response.json({ error: error.message }, { status: 400 })
+  }
+  if (error instanceof PriceError) {
+    return Response.json(
+      { error: error.message },
+      { status: error.code === "stale" ? 503 : 400 }
+    )
+  }
+  if (error instanceof OrderConflict) {
+    return Response.json({ error: error.message }, { status: 409 })
+  }
+  const message = error instanceof Error ? error.message : "Request failed"
+  return Response.json({ error: message }, { status: 400 })
+}
+
+export type QuoteOrderInput = {
+  product: string
+  network: string
+  recipient: string
+  variationCode?: string
+  amountNgn: number
+  deliverInMinutes?: number
+}
+
+export async function previewQuote(input: QuoteOrderInput) {
+  const target = normalizeTarget({
+    product: input.product as Product,
+    network: input.network as Network,
+    recipient: input.recipient,
+    variationCode: input.variationCode,
+  })
+  const now = new Date()
+  const tick = await freshPriceTick(now)
+  if (tick === null) {
+    throw new PriceError(
+      "Live CKB price tick is unavailable. Ensure apps/worker is running.",
+      "stale"
+    )
+  }
+  const quote = lockQuote({
+    amountNgn: input.amountNgn,
+    tick: {
+      coingeckoUsd: tick.coingeckoUsd,
+      coingeckoNgn: tick.coingeckoNgn,
+      binanceCkbUsdt: tick.binanceCkbUsdt,
+      fetchedAt: tick.fetchedAt,
+    },
+    quotedAt: now,
+  })
+  const liquidity = await getNodeLiquidity("CKB")
+  const hasCapacity =
+    liquidity === null
+      ? null
+      : liquidity.readyChannels > 0 &&
+        liquidity.maxInboundShannons >= quote.amountShannons
+
+  return {
+    target,
+    tick: serializePriceTick(tick),
+    quote: {
+      amountNgn: quote.amountNgn,
+      feeNgn: quote.feeNgn,
+      totalNgn: quote.amountNgn + quote.feeNgn,
+      spread: quote.spread,
+      ngnPerCkb: quote.ngnPerCkb,
+      amountShannons: quote.amountShannons.toString(),
+      amountCkb: (Number(quote.amountShannons) / 100_000_000).toLocaleString(
+        "en-US",
+        { maximumFractionDigits: 4 }
+      ),
+      quotedAt: quote.quotedAt.toISOString(),
+      quoteExpiresAt: quote.quoteExpiresAt.toISOString(),
+      rateLabel: quote.rateLabel,
+    },
+    liquidity: liquidity ? serializeNodeLiquidity(liquidity) : null,
+    hasCapacity,
+  }
+}
+
+export async function placeTopupOrder(
+  input: QuoteOrderInput & {
+    userId?: string
+    payRequestId?: string
+  }
+): Promise<{
+  order: PublicOrder
+  capabilityToken: string
+  serialized: ReturnType<typeof serializeOrder>
+}> {
+  const preview = await previewQuote(input)
+  if (preview.liquidity !== null && preview.hasCapacity === false) {
+    throw new OrderConflict(
+      `Requested amount (${preview.quote.amountCkb} CKB) exceeds current Fiber node max inbound channel capacity (${preview.liquidity.maxInboundCkb} CKB).`
+    )
+  }
+  const now = new Date()
+  let deliverAt: Date | undefined
+  if (
+    input.deliverInMinutes !== undefined &&
+    Number.isFinite(input.deliverInMinutes) &&
+    input.deliverInMinutes > 0
+  ) {
+    deliverAt = new Date(
+      now.getTime() + Math.round(input.deliverInMinutes) * 60_000
+    )
+  }
+  const { order, capabilityToken } = await createOrder({
+    product: preview.target.product,
+    network: preview.target.network,
+    recipient: preview.target.recipient,
+    variationCode: preview.target.variationCode,
+    amountNgn: preview.quote.amountNgn,
+    priceTickId: preview.tick.id,
+    provider: activeProvider(),
+    userId: input.userId,
+    payRequestId: input.payRequestId,
+    deliverAt,
+    quotedAt: now,
+    now,
+  })
+  return {
+    order,
+    capabilityToken,
+    serialized: serializeOrder(order),
+  }
+}

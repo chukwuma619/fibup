@@ -1,0 +1,46 @@
+import { attachOrderToPayRequest, getPayRequestBySlug } from "@workspace/db/web"
+
+import { errorResponse, placeTopupOrder } from "@/lib/orders-api"
+import { getServerSession } from "@/lib/session"
+
+export const dynamic = "force-dynamic"
+
+export async function POST(
+  _request: Request,
+  context: { params: Promise<{ slug: string }> }
+): Promise<Response> {
+  try {
+    const { slug } = await context.params
+    const found = await getPayRequestBySlug(slug)
+    if (found === null) {
+      return Response.json({ error: "Pay request not found" }, { status: 404 })
+    }
+    if (found.request.fulfilledAt !== null) {
+      return Response.json(
+        { error: "This family request has already been fulfilled" },
+        { status: 409 }
+      )
+    }
+    const session = await getServerSession()
+    const created = await placeTopupOrder({
+      product: found.request.product,
+      network: found.request.network,
+      recipient: found.request.recipient,
+      variationCode: found.request.variationCode ?? undefined,
+      amountNgn: found.request.amountNgn,
+      payRequestId: found.request.id,
+      userId: session?.user.id,
+    })
+    await attachOrderToPayRequest(found.request.id, created.order.id)
+    return Response.json(
+      {
+        order: created.serialized,
+        capabilityToken: created.capabilityToken,
+        orderUrl: `/orders/${created.order.id}?token=${encodeURIComponent(created.capabilityToken)}`,
+      },
+      { status: 201 }
+    )
+  } catch (error) {
+    return errorResponse(error)
+  }
+}

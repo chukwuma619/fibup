@@ -35,7 +35,8 @@ export async function openDatabase(): Promise<TestDatabase> {
 export async function placeOrder(
   recipient = "08011111111",
   now = QUOTED_AT,
-  provider: ProviderName = "mock"
+  provider: ProviderName = "mock",
+  options: { deliverAt?: Date } = {}
 ): Promise<WorkerOrder> {
   const tick = await insertPriceTick({
     ...sources,
@@ -48,6 +49,7 @@ export async function placeOrder(
     amountNgn: 100,
     priceTickId: tick.id,
     provider,
+    deliverAt: options.deliverAt,
     quotedAt: now,
     now,
   })

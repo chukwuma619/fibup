@@ -6,6 +6,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  lt,
   lte,
   or,
   sql,
@@ -34,6 +35,7 @@ import {
 } from "../mappers.ts"
 import {
   orders,
+  payRequests,
   type OrderPatch,
   type OrderRow,
   type OrderStatus,
@@ -351,12 +353,29 @@ export async function beginPurchase(
   if (row.fiberStatus !== "Received") {
     throw new OrderConflict("payment is not held")
   }
-  if (row.quoteExpiresAt <= now) {
-    throw new OrderConflict("quote has expired")
+  if (row.deliverAt === null) {
+    if (row.quoteExpiresAt <= now) {
+      throw new OrderConflict("quote has expired")
+    }
+  } else {
+    if (row.receivedAt === null || row.receivedAt >= row.quoteExpiresAt) {
+      throw new OrderConflict("quote has expired before payment was received")
+    }
+    if (row.deliverAt > now) {
+      throw new OrderConflict("scheduled delivery time has not arrived yet")
+    }
   }
   if (row.holdDeadlineAt !== null && row.holdDeadlineAt <= now) {
     throw new OrderConflict("hold window has ended")
   }
+  const quoteOrScheduleCheck =
+    row.deliverAt === null
+      ? gt(orders.quoteExpiresAt, now)
+      : and(
+          isNotNull(orders.receivedAt),
+          lt(orders.receivedAt, orders.quoteExpiresAt),
+          lte(orders.deliverAt, now)
+        )
   const updated = await updateOrder(
     id,
     ["awaiting_payment"],
@@ -371,7 +390,7 @@ export async function beginPurchase(
     },
     and(
       eq(orders.fiberStatus, "Received"),
-      gt(orders.quoteExpiresAt, now),
+      quoteOrScheduleCheck,
       or(isNull(orders.holdDeadlineAt), gt(orders.holdDeadlineAt, now))
     )
   )
@@ -621,17 +640,22 @@ export async function markDelivered(
       "revealed preimage does not match the held preimage"
     )
   }
-  return notifyUpdated(
-    await updateOrder(id, ["settling"], {
-      status: "delivered",
-      fiberStatus: "Paid",
-      revealedPreimage: revealed,
-      nextCheckAt: null,
-      lastError: null,
-      ...CLEARED_PREIMAGE,
-      updatedAt: now,
-    })
-  )
+  const updated = await updateOrder(id, ["settling"], {
+    status: "delivered",
+    fiberStatus: "Paid",
+    revealedPreimage: revealed,
+    nextCheckAt: null,
+    lastError: null,
+    ...CLEARED_PREIMAGE,
+    updatedAt: now,
+  })
+  if (updated !== null && updated.payRequestId !== null) {
+    await getDb()
+      .update(payRequests)
+      .set({ fulfilledAt: now, updatedAt: now })
+      .where(eq(payRequests.id, updated.payRequestId))
+  }
+  return notifyUpdated(updated)
 }
 
 export function decryptOrderPreimage(
@@ -763,6 +787,86 @@ export async function listHeldPastDeadline(
     .orderBy(asc(orders.createdAt))
     .limit(limit)
   return rows.map(toWorkerOrder)
+}
+
+export async function listAwaitingDryRun(limit = 20): Promise<WorkerOrder[]> {
+  const rows = await getDb()
+    .select()
+    .from(orders)
+    .where(
+      and(
+        eq(orders.status, "awaiting_payment"),
+        isNotNull(orders.invoiceAddress),
+        isNull(orders.demoDryRunFeeShannons)
+      )
+    )
+    .orderBy(asc(orders.createdAt))
+    .limit(limit)
+  return rows.map(toWorkerOrder)
+}
+
+export async function recordDemoDryRun(
+  id: string,
+  input: { feeShannons: bigint; hops: number | null; now?: Date }
+): Promise<WorkerOrder | null> {
+  const now = input.now ?? new Date()
+  const rows = await getDb()
+    .update(orders)
+    .set({
+      demoDryRunFeeShannons: input.feeShannons,
+      demoDryRunHops: input.hops,
+      updatedAt: now,
+    })
+    .where(and(eq(orders.id, id), isNull(orders.demoDryRunFeeShannons)))
+    .returning()
+  return notifyUpdated(rows[0] ?? null)
+}
+
+export async function claimDemoPayOrders(
+  now: Date = new Date(),
+  limit = 10
+): Promise<WorkerOrder[]> {
+  const rows = await getDb()
+    .update(orders)
+    .set({ demoPayStatus: "sent", updatedAt: now })
+    .where(
+      sql`${orders.id} IN (
+        SELECT ${orders.id} FROM ${orders}
+        WHERE ${orders.status} = 'awaiting_payment'
+          AND ${orders.demoPayStatus} = 'requested'
+          AND ${orders.invoiceAddress} IS NOT NULL
+          AND ${orders.quoteExpiresAt} > ${now}
+        ORDER BY ${orders.demoPayRequestedAt}
+        LIMIT ${limit}
+        FOR UPDATE SKIP LOCKED
+      )`
+    )
+    .returning()
+  for (const row of rows) {
+    await notifyOrderEvent({
+      orderId: row.id,
+      status: row.status,
+      kind: "updated",
+    })
+  }
+  return rows.map(toWorkerOrder)
+}
+
+export async function recordDemoPayFailure(
+  id: string,
+  error: string,
+  now: Date = new Date()
+): Promise<WorkerOrder | null> {
+  const rows = await getDb()
+    .update(orders)
+    .set({
+      demoPayStatus: "failed",
+      demoPayError: errorText(error),
+      updatedAt: now,
+    })
+    .where(eq(orders.id, id))
+    .returning()
+  return notifyUpdated(rows[0] ?? null)
 }
 
 async function notifyUpdated(

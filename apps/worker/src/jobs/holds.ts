@@ -8,10 +8,12 @@ import {
 } from "@workspace/db/worker"
 import { FiberRpcError, type InvoiceSnapshot } from "@workspace/fiber"
 
-import { holdDeadline } from "../lib/hold-window.ts"
+import { MAX_SAFE_HOLD_MS, holdDeadline } from "../lib/hold-window.ts"
 import { holdClosed, quoteClosed, runEach, type JobContext } from "../types.ts"
 import { buyOrder } from "./fulfill.ts"
 import { readCancelled, refundHeld } from "./settle.ts"
+
+const SCHEDULED_DELIVERY_GRACE_MS = 10 * 60_000
 
 export async function expireUnpaidOrders(ctx: JobContext): Promise<void> {
   await runEach(await listUnpaidQuoteExpired(ctx.now), ctx.result, (order) =>
@@ -94,13 +96,15 @@ async function watch(ctx: JobContext, order: WorkerOrder): Promise<void> {
   if (order.paymentHash === null || order.invoiceAddress === null) return
   ctx.seenOrderIds.add(order.id)
   const snapshot = await ctx.fiber.getInvoice(order.paymentHash)
+  const newlyReceived =
+    order.fiberStatus !== "Received" && snapshot.status === "Received"
   let current = order
   if (snapshot.status !== order.fiberStatus) {
     const recorded = await recordFiberStatus(order.id, {
       status: snapshot.status,
       holdDeadlineAt:
         snapshot.status === "Received"
-          ? holdDeadline(ctx.now, ctx.holdWindowMs)
+          ? receivedDeadline(order, ctx)
           : undefined,
       now: ctx.now,
     })
@@ -122,9 +126,44 @@ async function watch(ctx: JobContext, order: WorkerOrder): Promise<void> {
   ) {
     return
   }
-  if (quoteClosed(current, ctx.now) || holdClosed(current, ctx.now)) {
+
+  if (current.deliverAt === null) {
+    if (quoteClosed(current, ctx.now) || holdClosed(current, ctx.now)) {
+      await refundHeld(ctx, current)
+      return
+    }
+    await buyOrder(ctx, current)
+    return
+  }
+
+  // Scheduled order: reject if paid after quote expired, or if deliverAt would breach the safe hold window.
+  if (newlyReceived && quoteClosed(current, ctx.now)) {
     await refundHeld(ctx, current)
     return
   }
+  if (
+    current.deliverAt.getTime() >
+      ctx.now.getTime() + MAX_SAFE_HOLD_MS - 60_000 ||
+    holdClosed(current, ctx.now)
+  ) {
+    await refundHeld(ctx, current)
+    return
+  }
+  if (current.deliverAt.getTime() > ctx.now.getTime()) {
+    return
+  }
   await buyOrder(ctx, current)
+}
+
+function receivedDeadline(order: WorkerOrder, ctx: JobContext): Date {
+  if (order.deliverAt === null) {
+    return holdDeadline(ctx.now, ctx.holdWindowMs)
+  }
+  const desired = order.deliverAt.getTime() + SCHEDULED_DELIVERY_GRACE_MS
+  const safeMax = ctx.now.getTime() + MAX_SAFE_HOLD_MS
+  const bounded = Math.max(
+    ctx.now.getTime() + 60_000,
+    Math.min(desired, safeMax)
+  )
+  return new Date(bounded)
 }

@@ -18,11 +18,14 @@ import {
 } from "./lib/hold-window.ts"
 
 const DEFAULT_FIBER_RPC_URL = "http://127.0.0.1:8227"
+const DEFAULT_DEMO_BUYER_MAX_SHANNONS = 5_000_000_000n
 
 export type WorkerConfig = {
   databaseUrl: string
   appSecret: Uint8Array
   fiberRpcUrl: string
+  demoBuyerFiberRpcUrl?: string
+  demoBuyerMaxShannons: bigint
   coinGeckoApiKey: string
   currency: FiberCurrency
   hashAlgorithm: FiberHashAlgorithm
@@ -43,6 +46,15 @@ export function readWorkerConfig(
     databaseUrl: required(env.DATABASE_URL, "DATABASE_URL"),
     appSecret: parseAppSecret(required(env.APP_SECRET, "APP_SECRET")),
     fiberRpcUrl: readRpc(env.FIBER_RPC_URL),
+    demoBuyerFiberRpcUrl: readOptionalRpc(
+      env.DEMO_BUYER_FIBER_RPC_URL,
+      "DEMO_BUYER_FIBER_RPC_URL"
+    ),
+    demoBuyerMaxShannons: readPositiveBigint(
+      env.DEMO_BUYER_MAX_SHANNONS,
+      DEFAULT_DEMO_BUYER_MAX_SHANNONS,
+      "DEMO_BUYER_MAX_SHANNONS"
+    ),
     coinGeckoApiKey: required(env.COINGECKO_API_KEY, "COINGECKO_API_KEY"),
     currency: readCurrency(env.FIBER_CURRENCY),
     hashAlgorithm: readHashAlgorithm(env.FIBER_HASH_ALGORITHM),
@@ -56,16 +68,45 @@ export function readWorkerConfig(
 function readRpc(value: string | undefined): string {
   const trimmed = value?.trim() ?? ""
   if (trimmed === "") return DEFAULT_FIBER_RPC_URL
+  return validateHttpUrl(trimmed, "FIBER_RPC_URL")
+}
+
+function readOptionalRpc(
+  value: string | undefined,
+  name: string
+): string | undefined {
+  const trimmed = value?.trim() ?? ""
+  if (trimmed === "") return undefined
+  return validateHttpUrl(trimmed, name)
+}
+
+function validateHttpUrl(trimmed: string, name: string): string {
   let url: URL
   try {
     url = new URL(trimmed)
   } catch {
-    throw new Error("FIBER_RPC_URL must be an http(s) URL")
+    throw new Error(`${name} must be an http(s) URL`)
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") {
-    throw new Error("FIBER_RPC_URL must be an http(s) URL")
+    throw new Error(`${name} must be an http(s) URL`)
   }
   return trimmed
+}
+
+function readPositiveBigint(
+  value: string | undefined,
+  fallback: bigint,
+  name: string
+): bigint {
+  const trimmed = value?.trim() ?? ""
+  if (trimmed === "") return fallback
+  try {
+    const parsed = BigInt(trimmed)
+    if (parsed <= 0n) throw new Error("not positive")
+    return parsed
+  } catch {
+    throw new Error(`${name} must be a positive integer`)
+  }
 }
 
 function readCurrency(value: string | undefined): FiberCurrency {

@@ -126,4 +126,59 @@ describe("vtpass", () => {
     })
     expect(seenSignal).toBeDefined()
   })
+
+  test("extracts electricity meter tokens and verifies recipients", async () => {
+    const id = lagosRequestId(NOW, "elec")
+    expect(
+      readVtpass(
+        {
+          code: "000",
+          content: {
+            transactions: { status: "delivered", transactionId: "tx-elec" },
+          },
+          purchased_code: "Token : 1234-5678-9012-3456-7890",
+        },
+        id
+      )
+    ).toEqual({
+      kind: "result",
+      result: {
+        status: "delivered",
+        requestId: id,
+        ref: "tx-elec",
+        token: "1234-5678-9012-3456-7890",
+      },
+    })
+
+    const vtpass = provider(async (url, init) => {
+      expect(url).toBe(`${VTPASS_SANDBOX_URL}/merchant-verify`)
+      expect(JSON.parse(String(init?.body))).toEqual({
+        billersCode: "1111111111111",
+        serviceID: "ikeja-electric",
+        type: "prepaid",
+      })
+      return jsonResponse({
+        code: "000",
+        content: {
+          Customer_Name: "Test Customer",
+          Address: "14 Adeola Odeku St",
+          Meter_Type: "PREPAID",
+        },
+      })
+    })
+    await expect(
+      vtpass.verifyRecipient({
+        product: "electricity",
+        network: "ikeja-electric",
+        recipient: "1111111111111",
+        variationCode: "prepaid",
+      })
+    ).resolves.toEqual({
+      valid: true,
+      customerName: "Test Customer",
+      address: "14 Adeola Odeku St",
+      meterType: "PREPAID",
+      currentBouquet: undefined,
+    })
+  })
 })

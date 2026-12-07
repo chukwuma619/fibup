@@ -15,6 +15,7 @@ import {
 } from "drizzle-orm/pg-core"
 
 import { bytea } from "../mappers.ts"
+import { user } from "./auth.ts"
 
 export const ORDER_STATUSES = [
   "creating_invoice",
@@ -38,6 +39,13 @@ export const PROVIDER_STATUSES = [
 
 export const FIBER_ASSETS = ["CKB", "RUSD"] as const
 
+export const DEMO_PAY_STATUSES = [
+  "none",
+  "requested",
+  "sent",
+  "failed",
+] as const
+
 export const orderStatus = pgEnum("order_status", ORDER_STATUSES)
 
 export const fiberInvoiceStatus = pgEnum(
@@ -46,6 +54,8 @@ export const fiberInvoiceStatus = pgEnum(
 )
 
 export const fiberAsset = pgEnum("fiber_asset", FIBER_ASSETS)
+
+export const demoPayStatus = pgEnum("demo_pay_status", DEMO_PAY_STATUSES)
 
 export const topupProduct = pgEnum("topup_product", PRODUCTS)
 
@@ -108,6 +118,9 @@ export const orders = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     capabilityTokenHash: bytea("capability_token_hash").notNull(),
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    payRequestId: uuid("pay_request_id"),
+    deliverAt: timestamp("deliver_at", { withTimezone: true, mode: "date" }),
     status: orderStatus("status").notNull().default("creating_invoice"),
     asset: fiberAsset("asset").notNull().default("CKB"),
     product: topupProduct("product").notNull(),
@@ -152,6 +165,16 @@ export const orders = pgTable(
       withTimezone: true,
       mode: "date",
     }),
+    demoPayStatus: demoPayStatus("demo_pay_status").notNull().default("none"),
+    demoPayRequestedAt: timestamp("demo_pay_requested_at", {
+      withTimezone: true,
+      mode: "date",
+    }),
+    demoPayError: text("demo_pay_error"),
+    demoDryRunFeeShannons: bigint("demo_dry_run_fee_shannons", {
+      mode: "bigint",
+    }),
+    demoDryRunHops: integer("demo_dry_run_hops"),
     provider: topupProvider("provider").notNull(),
     requestId: text("request_id"),
     providerStatus: providerStatus("provider_status")
@@ -184,6 +207,9 @@ export const orders = pgTable(
     ),
     uniqueIndex("orders_payment_hash_idx").on(table.paymentHash),
     uniqueIndex("orders_request_id_idx").on(table.requestId),
+    index("orders_user_id_idx").on(table.userId),
+    index("orders_pay_request_id_idx").on(table.payRequestId),
+    index("orders_demo_pay_status_idx").on(table.demoPayStatus),
     index("orders_status_created_at_idx").on(table.status, table.createdAt),
     index("orders_status_next_check_at_idx").on(
       table.status,
@@ -200,6 +226,7 @@ export type OrderRow = typeof orders.$inferSelect
 export type OrderPatch = Partial<typeof orders.$inferInsert>
 
 export type FiberAsset = (typeof FIBER_ASSETS)[number]
+export type DemoPayStatus = (typeof DEMO_PAY_STATUSES)[number]
 export type OrderStatus = (typeof ORDER_STATUSES)[number]
 export type ProviderStatus = (typeof PROVIDER_STATUSES)[number]
 

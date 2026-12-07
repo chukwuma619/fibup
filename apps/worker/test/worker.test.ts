@@ -17,6 +17,7 @@ import {
 import { paymentHash, randomPreimage, toFiberHex } from "@workspace/fiber"
 import { QUOTE_TTL_MS } from "@workspace/pricing"
 import {
+  MockProvider,
   SANDBOX_PENDING_PHONE,
   SANDBOX_TIMEOUT_PHONE,
   type Provider,
@@ -419,5 +420,61 @@ describe("worker money-safety", () => {
 
     const nextPass = await runOnce(input)
     expect(nextPass.failures).toEqual([])
+  })
+
+  test("holds scheduled top-ups past quote expiry until deliverAt and settles cleanly", async () => {
+    const deliverAt = new Date(QUOTED_AT.getTime() + 30 * 60_000)
+    const scheduled = await placeOrder("08011111111", QUOTED_AT, "mock", {
+      deliverAt,
+    })
+    const node = new FiberNode()
+    let now = QUOTED_AT
+    const provider = new RecordingProvider(new MockProvider(() => now))
+
+    await runOnce({
+      appSecret: APP_SECRET,
+      fiber: node.client(),
+      providers: { mock: provider },
+      now: QUOTED_AT,
+    })
+    const open = await getWorkerOrder(scheduled.id)
+    node.setStatus(open!.paymentHash!, "Received")
+
+    // Worker observes Received before quote expires and holds until deliverAt.
+    now = new Date(QUOTED_AT.getTime() + 60_000)
+    const observed = await runOnce({
+      appSecret: APP_SECRET,
+      fiber: node.client(),
+      providers: { mock: provider },
+      now,
+    })
+    expect(observed.purchased).toBe(0)
+    expect(observed.refunded).toBe(0)
+
+    // Still held cleanly past quote expiry without purchasing early.
+    now = new Date(QUOTED_AT.getTime() + QUOTE_TTL_MS + 60_000)
+    const beforeSchedule = await runOnce({
+      appSecret: APP_SECRET,
+      fiber: node.client(),
+      providers: { mock: provider },
+      now,
+    })
+    expect(beforeSchedule.purchased).toBe(0)
+    expect(beforeSchedule.refunded).toBe(0)
+    expect((await getWorkerOrder(scheduled.id))?.status).toBe(
+      "awaiting_payment"
+    )
+    expect(provider.purchases).toEqual([])
+
+    now = deliverAt
+    const atSchedule = await runOnce({
+      appSecret: APP_SECRET,
+      fiber: node.client(),
+      providers: { mock: provider },
+      now,
+    })
+    expect(atSchedule.settled).toBe(1)
+    expect((await getWorkerOrder(scheduled.id))?.status).toBe("delivered")
+    expect(provider.purchases).toHaveLength(1)
   })
 })

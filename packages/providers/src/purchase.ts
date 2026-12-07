@@ -1,6 +1,7 @@
 import { ProviderError } from "./errors.ts"
 import {
   isNetwork,
+  isNetworkForProduct,
   isProduct,
   type Network,
   type Product,
@@ -16,10 +17,19 @@ export type TopupTarget = {
 
 export function normalizeTarget(input: TopupTarget): TopupTarget {
   if (!isProduct(input.product)) {
-    throw new ProviderError("product must be airtime or data", "invalid")
+    throw new ProviderError(
+      "product must be airtime, data, electricity, or tv",
+      "invalid"
+    )
   }
   if (!isNetwork(input.network)) {
     throw new ProviderError("network is not supported", "invalid")
+  }
+  if (!isNetworkForProduct(input.product, input.network)) {
+    throw new ProviderError(
+      `${input.network} is not valid for ${input.product}`,
+      "invalid"
+    )
   }
   const recipient = input.recipient.trim()
   if (!/^\d{10,16}$/.test(recipient)) {
@@ -30,7 +40,7 @@ export function normalizeTarget(input: TopupTarget): TopupTarget {
     case "airtime":
       if (variation !== "") {
         throw new ProviderError(
-          "variationCode is only valid for data",
+          "variationCode is only valid for data, electricity, or tv",
           "invalid"
         )
       }
@@ -43,6 +53,32 @@ export function normalizeTarget(input: TopupTarget): TopupTarget {
       if (!/^[A-Za-z0-9_-]{1,64}$/.test(variation)) {
         throw new ProviderError(
           "data purchases require a variationCode",
+          "invalid"
+        )
+      }
+      return {
+        product: input.product,
+        network: input.network,
+        recipient,
+        variationCode: variation,
+      }
+    case "electricity":
+      if (variation !== "prepaid" && variation !== "postpaid") {
+        throw new ProviderError(
+          "electricity purchases require variationCode prepaid or postpaid",
+          "invalid"
+        )
+      }
+      return {
+        product: input.product,
+        network: input.network,
+        recipient,
+        variationCode: variation,
+      }
+    case "tv":
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(variation)) {
+        throw new ProviderError(
+          "tv purchases require a variationCode",
           "invalid"
         )
       }
@@ -83,6 +119,9 @@ export function serviceId(request: TopupRequest): string {
       return request.network
     case "data":
       return `${request.network}-data`
+    case "electricity":
+    case "tv":
+      return request.network
     default: {
       const exhaustive: never = request.product
       throw new ProviderError(

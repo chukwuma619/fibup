@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm"
+import { and, count, desc, eq, gte, isNotNull } from "drizzle-orm"
 
 import { lockQuote } from "@workspace/pricing"
 import { normalizeTarget, type ProviderName } from "@workspace/providers"
@@ -20,6 +20,9 @@ import { orders, priceTicks, type FiberAsset } from "../schema/index.ts"
 import type { NewOrder, PublicOrder } from "../types.ts"
 
 const MAX_ORDER_AMOUNT_NGN = 10_000_000
+export const MAX_SCHEDULE_LEAD_MS = 50 * 60 * 1_000
+const DEMO_PAY_WINDOW_MS = 10 * 60 * 1_000
+const DEMO_PAY_MAX_PER_WINDOW = 15
 
 export async function createOrder(
   input: NewOrder
@@ -37,6 +40,20 @@ export async function createOrder(
   }
   if (!isUuid(input.priceTickId)) {
     throw new OrderConflict("price tick does not exist")
+  }
+  if (input.payRequestId !== undefined && !isUuid(input.payRequestId)) {
+    throw new OrderConflict("pay request does not exist")
+  }
+  const deliverAt = input.deliverAt ?? null
+  if (deliverAt !== null) {
+    if (deliverAt.getTime() <= now.getTime()) {
+      throw new OrderConflict("scheduled delivery time must be in the future")
+    }
+    if (deliverAt.getTime() > now.getTime() + MAX_SCHEDULE_LEAD_MS) {
+      throw new OrderConflict(
+        "scheduled delivery cannot exceed 50 minutes inside the hold window"
+      )
+    }
   }
 
   const ticks = await getDb()
@@ -68,6 +85,9 @@ export async function createOrder(
     .insert(orders)
     .values({
       capabilityTokenHash: hashCapabilityToken(capabilityToken),
+      userId: input.userId ?? null,
+      payRequestId: input.payRequestId ?? null,
+      deliverAt,
       asset,
       product: target.product,
       network: target.network,
@@ -106,6 +126,128 @@ export async function readOrder(
     return null
   }
   return toPublicOrder(row)
+}
+
+export async function readOrderForUser(
+  id: string,
+  userId: string
+): Promise<PublicOrder | null> {
+  if (!isUuid(id) || userId.trim().length === 0) return null
+  const row = await getOrderRow(id)
+  if (row === null || row.userId !== userId) return null
+  return toPublicOrder(row)
+}
+
+export async function readOrderAuthorized(
+  id: string,
+  auth: { capabilityToken?: string | null; userId?: string | null }
+): Promise<PublicOrder | null> {
+  if (!isUuid(id)) return null
+  const row = await getOrderRow(id)
+  if (row === null) return null
+  if (
+    auth.capabilityToken &&
+    capabilityTokenMatches(auth.capabilityToken, row.capabilityTokenHash)
+  ) {
+    return toPublicOrder(row)
+  }
+  if (auth.userId && row.userId === auth.userId) {
+    return toPublicOrder(row)
+  }
+  return null
+}
+
+export async function listOrdersForUser(
+  userId: string,
+  limit = 30
+): Promise<PublicOrder[]> {
+  if (userId.trim().length === 0) return []
+  const rows = await getDb()
+    .select()
+    .from(orders)
+    .where(eq(orders.userId, userId))
+    .orderBy(desc(orders.createdAt))
+    .limit(limit)
+  return rows.map(toPublicOrder)
+}
+
+export type RequestDemoPayResult =
+  | { ok: true; order: PublicOrder }
+  | { ok: false; status: 404 | 409 | 429; message: string }
+
+export async function requestDemoPay(
+  id: string,
+  auth: { capabilityToken?: string | null; userId?: string | null },
+  now: Date = new Date()
+): Promise<RequestDemoPayResult> {
+  const order = await readOrderAuthorized(id, auth)
+  if (order === null) {
+    return { ok: false, status: 404, message: "Order not found" }
+  }
+  if (order.status !== "awaiting_payment" || order.invoiceAddress === null) {
+    return {
+      ok: false,
+      status: 409,
+      message: "Invoice is not ready or no longer awaiting payment",
+    }
+  }
+  if (order.quoteExpiresAt.getTime() <= now.getTime()) {
+    return { ok: false, status: 409, message: "Quote has expired" }
+  }
+  if (order.demoPayStatus !== "none") {
+    return {
+      ok: true,
+      order,
+    }
+  }
+
+  const windowStart = new Date(now.getTime() - DEMO_PAY_WINDOW_MS)
+  const counts = await getDb()
+    .select({ value: count() })
+    .from(orders)
+    .where(
+      and(
+        isNotNull(orders.demoPayRequestedAt),
+        gte(orders.demoPayRequestedAt, windowStart)
+      )
+    )
+  if (Number(counts[0]?.value ?? 0) >= DEMO_PAY_MAX_PER_WINDOW) {
+    return {
+      ok: false,
+      status: 429,
+      message:
+        "Demo buyer wallet is busy (rate limit reached). Pay with Fiber Studio or try again in a few minutes.",
+    }
+  }
+
+  const updated = await getDb()
+    .update(orders)
+    .set({
+      demoPayStatus: "requested",
+      demoPayRequestedAt: now,
+      demoPayError: null,
+      updatedAt: now,
+    })
+    .where(
+      and(
+        eq(orders.id, id),
+        eq(orders.status, "awaiting_payment"),
+        eq(orders.demoPayStatus, "none")
+      )
+    )
+    .returning()
+  const row = updated[0]
+  if (row === undefined) {
+    const refreshed = await readOrderAuthorized(id, auth)
+    if (refreshed !== null) return { ok: true, order: refreshed }
+    return { ok: false, status: 409, message: "Could not queue demo payment" }
+  }
+  await notifyOrderEvent({
+    orderId: row.id,
+    status: row.status,
+    kind: "updated",
+  })
+  return { ok: true, order: toPublicOrder(row) }
 }
 
 function knownProvider(provider: ProviderName): ProviderName {

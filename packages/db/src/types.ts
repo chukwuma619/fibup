@@ -6,7 +6,12 @@ import type {
   TopupStatus,
 } from "@workspace/providers"
 
-import type { FiberAsset, OrderStatus, ProviderStatus } from "./schema/index.ts"
+import type {
+  DemoPayStatus,
+  FiberAsset,
+  OrderStatus,
+  ProviderStatus,
+} from "./schema/index.ts"
 
 export type PriceTick = {
   id: string
@@ -37,12 +42,18 @@ export type NewOrder = {
   amountNgn: number
   priceTickId: string
   provider: ProviderName
+  userId?: string
+  payRequestId?: string
+  deliverAt?: Date
   quotedAt?: Date
   now?: Date
 }
 
 export type PublicOrder = {
   id: string
+  userId: string | null
+  payRequestId: string | null
+  deliverAt: Date | null
   status: OrderStatus
   asset: FiberAsset
   product: Product
@@ -64,6 +75,11 @@ export type PublicOrder = {
   fiberStatus: FiberInvoiceStatus | null
   receivedAt: Date | null
   holdDeadlineAt: Date | null
+  demoPayStatus: DemoPayStatus
+  demoPayRequestedAt: Date | null
+  demoPayError: string | null
+  demoDryRunFeeShannons: bigint | null
+  demoDryRunHops: number | null
   provider: ProviderName
   requestId: string | null
   providerStatus: ProviderStatus
@@ -81,6 +97,59 @@ export type WorkerOrder = PublicOrder & {
   preimageNonce: Uint8Array | null
   preimageTag: Uint8Array | null
   invoiceClaimedAt: Date | null
+}
+
+export type SavedRecipient = {
+  id: string
+  userId: string
+  label: string
+  product: Product
+  network: Network
+  recipient: string
+  variationCode: string | null
+  defaultAmountNgn: number | null
+  createdAt: Date
+  updatedAt: Date
+}
+
+export type NewSavedRecipient = {
+  userId: string
+  label: string
+  product: Product
+  network: Network
+  recipient: string
+  variationCode?: string
+  defaultAmountNgn?: number
+  now?: Date
+}
+
+export type PayRequest = {
+  id: string
+  slug: string
+  creatorUserId: string | null
+  requesterName: string
+  note: string | null
+  product: Product
+  network: Network
+  recipient: string
+  variationCode: string | null
+  amountNgn: number
+  latestOrderId: string | null
+  fulfilledAt: Date | null
+  createdAt: Date
+  updatedAt: Date
+}
+
+export type NewPayRequest = {
+  creatorUserId?: string
+  requesterName: string
+  note?: string
+  product: Product
+  network: Network
+  recipient: string
+  variationCode?: string
+  amountNgn: number
+  now?: Date
 }
 
 /** The provider fields the worker writes after `purchase` or `requery`. */
