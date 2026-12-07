@@ -14,19 +14,19 @@ Fibup inverts that. Your payment is **held in flight** at Fibup's Fiber node. Th
 
 ### The gap in the market
 
-The incumbent crypto top-up store, Bitrefill, states in its own docs that Lightning payments cannot be refunded because they settle instantly; failed orders are compensated with store credit within 30 days. Fibup's hold invoice removes that problem at the protocol level: the buyer's money only moves once delivery is confirmed, and a failed top-up refunds itself in the same payment. That atomic refund is Fibup's core edge. It can be copied by others in time, so the long-term moat is the network described below, not the refund alone.
+The incumbent crypto top-up store, Bitrefill, settles Lightning payments immediately; if an order fails, buyers must go through a post-settlement refund flow (store credit, on-chain withdrawal fee/delay, or a refund request within 30 days; after 30 days only gift cards apply). Fibup's hold invoice removes that problem at the protocol level: the buyer's money only moves once delivery is confirmed, and a failed top-up refunds itself in the same payment. That atomic refund is Fibup's core edge. It can be copied by others in time, so the long-term moat is the network described below, not the refund alone.
 
 ### Demand
 
 - Prepaid top-ups are a large, repeat-purchase market: Ding reports about 65 million top-ups a year for 18 million customers, and Reloadly covers 800+ operators in 170+ countries.
-- Nigeria received about $21.3 billion in remittances in 2024, and surveys find that between 36% and 90% of migrant groups send airtime home. "Top up family" pay-for-me links turn Fibup into a diaspora product: value delivered to a phone in seconds, earmarked for what the family needs.
+- Nigeria received about $21.3 billion in remittances in 2024, and cross-border prepaid top-ups are a major diaspora habit (Ding's Global Prepaid Index highlights staying in touch with family as a leading driver). "Top up family" pay-for-me links turn Fibup into a diaspora product: value delivered to a phone or meter in seconds, earmarked for what the family needs.
 - Airtime, data and electricity are bought again and again, so retention (repeat purchases per user per month) is the metric that matters, not sign-ups.
 
 ### How Fibup earns
 
 - A 2% spread on each quote, plus the reseller commission the provider pays.
 - Nigerian airtime resellers earn about 2–3% (VTpass 2–3%, Paybeta 2.25–2.5%, NivoltPay 2.5–3.5%; OPay agents 3–4.5% on airtime and 2% on bills). Bills carry thinner margins.
-- Worked example (estimate, not data): a $5 order at 3% earns about $0.15, so 1,000 orders a day is roughly $4,500 a month. Airtime alone is a modest business; the venture case rests on volume through agents and on becoming a spend layer.
+- Worked example (estimate, not data): a $5 order at a conservative 3% net earns about $0.15, so 1,000 orders a day is roughly $4,500 a month. Airtime alone is a modest business; the venture case rests on volume through agents and on becoming a spend layer.
 
 ### Where it goes: from checkout to network
 
@@ -37,17 +37,17 @@ The incumbent crypto top-up store, Bitrefill, states in its own docs that Lightn
 
 ### Why Fiber specifically
 
-| Fiber feature                                                                         | How Fibup uses it                                                                               |
-| ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Hold invoices (`new_invoice` with `payment_hash`, `settle_invoice`, `cancel_invoice`) | Pay-on-delivery and automatic refunds                                                           |
-| Payment preimage                                                                      | Cryptographic receipt: `hash(preimage) == payment_hash` proves the order was paid and delivered |
-| Multi-hop routing and `send_payment` `dry_run`                                        | Payments route across the network with a fee preview before paying                              |
-| Keysend                                                                               | CKB cashback to buyers (stretch)                                                                |
-| UDT channels (RUSD)                                                                   | Stable pricing (roadmap)                                                                        |
+| Fiber feature                                                                         | How Fibup uses it                                                                                                                                                                                                 |
+| ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hold invoices (`new_invoice` with `payment_hash`, `settle_invoice`, `cancel_invoice`) | Pay-on-delivery and automatic refunds                                                                                                                                                                             |
+| Payment preimage                                                                      | Cryptographic receipt: `hash(preimage) == payment_hash` proves payment settled, and—because Fibup reveals the preimage only after provider confirmation—binds settlement to the provider reference or meter token |
+| Multi-hop routing and `send_payment` `dry_run`                                        | Payments route across the network with a fee preview before paying                                                                                                                                                |
+| Keysend                                                                               | CKB cashback to buyers (stretch)                                                                                                                                                                                  |
+| UDT channels (RUSD)                                                                   | Stable pricing (roadmap)                                                                                                                                                                                          |
 
 ## How it works
 
-1. **Quote.** You pick a Nigerian number and an airtime or data amount in naira. Fibup quotes a CKB amount from CoinGecko's CKB/NGN rate, cross-checks it against Binance `CKBUSDT`, and adds a 2% spread. The commercial quote is locked for 10 minutes. Testnet CKB has no market price; the quote uses the mainnet rate and is labelled as such.
+1. **Quote.** You pick a Nigerian phone number, prepaid electricity meter, or TV smartcard and a naira amount. `apps/worker` polls CoinGecko's CKB/NGN rate (with a free Demo API key) and cross-checks it against Binance `CKBUSDT` from the non-US VPS, writing verified ticks to Postgres so `apps/web` on Vercel avoids Binance HTTP 451 and keyless CoinGecko 429s. Fibup adds a 2% spread and locks the commercial quote for 10 minutes. Testnet CKB has no market price; the quote uses the mainnet rate and is labelled as such.
 2. **Hold invoice.** Fibup generates a 32-byte preimage and keeps it on the server. It creates a Fiber invoice with only the `payment_hash` (and no `payment_preimage`). That is a hold invoice: the node can accept the payment and hold it, but it cannot settle until it learns the preimage.
 3. **You pay.** Copy the invoice string into your Fiber wallet (Fiber Studio → Send Payment) and pay it. A held payment shows as **Inflight** in the wallet. That is expected.
 4. **Delivery.** Once the Fibup node sees the invoice as `Received` (an HTLC has arrived and is held), the worker calls the top-up provider (VTpass sandbox in the demo).
@@ -66,38 +66,57 @@ The incumbent crypto top-up store, Bitrefill, states in its own docs that Lightn
 
 Receiving a payment needs inbound liquidity on the Fibup node (a channel whose remote side has funds). Bind the Fiber RPC to localhost; never expose it.
 
+- Unpaid `Open` invoices are proactively cancelled via `cancel_invoice` once `quote_expires_at` (10 minutes) passes so stale quotes cannot be paid late; as defense-in-depth, any HTLC arriving (`Received`) after `quote_expires_at` is immediately cancelled without attempting delivery.
+- The 75-minute invoice `expiry` gives paid-on-time HTLCs headroom for async provider requeries and near-term scheduled deliveries.
+
 ```mermaid
 sequenceDiagram
   actor Buyer
-  participant Web as Fibup web
-  participant Worker as Fibup worker
+  participant Web as Fibup web (Vercel)
+  participant DB as Postgres (Neon)
+  participant Worker as Fibup worker (VPS)
   participant Fnn as Fibup fnn node
   participant Wallet as Buyer's Fiber wallet
   participant Provider as Top-up provider
 
-  Buyer->>Web: Request airtime or data quote (NGN)
-  Web->>Worker: Create order
-  Worker->>Worker: Quote CKB, generate preimage (stays server-side)
+  Buyer->>Web: Request quote & create order
+  Web->>DB: Read fresh price tick, insert order (creating_invoice)
+  Worker->>DB: Poll new order
+  Worker->>Worker: Generate preimage (encrypted in DB)
   Worker->>Fnn: new_invoice with payment_hash only
-  Fnn-->>Web: Hold invoice
-  Web-->>Buyer: Invoice string (copy into wallet)
-  Buyer->>Wallet: Pay invoice (e.g. Fiber Studio)
-  Wallet->>Fnn: HTLC (held; wallet shows Inflight)
+  Worker->>DB: Save invoice_address + encrypted preimage (awaiting_payment)
+  Web->>DB: Poll order
+  Web-->>Buyer: Hold invoice (copy/QR or demo wallet trigger)
+  Buyer->>Wallet: Pay invoice (Fiber Studio or Demo Buyer via Studio LSP)
+  Wallet->>Fnn: HTLC held, wallet shows Inflight
   Fnn-->>Worker: get_invoice status Received
-  Worker->>Provider: purchase (only after funds are held)
+  Worker->>Provider: purchase (only after funds are held & quote valid)
   alt Delivery confirmed
-    Provider-->>Worker: delivered
+    Provider-->>Worker: delivered (ref / meter token)
     Worker->>Fnn: settle_invoice(preimage)
     Fnn-->>Wallet: Settled (Paid)
-    Worker-->>Buyer: Receipt with payment hash and preimage
-  else Failed, timeout, or still unclear at the deadline
+    Worker->>DB: Mark delivered & store preimage
+    Web-->>Buyer: Receipt with payment_hash, preimage & ref/token
+  else Failed, timeout, late payment, or still pending at deadline
     Provider-->>Worker: failed or still pending
     Worker->>Fnn: cancel_invoice
     Fnn-->>Wallet: Refund (HTLC fails back)
+    Worker->>DB: Mark refunded
+    Web-->>Buyer: Auto-refund confirmation
   end
 ```
 
 The diagram is the intended product flow. The worker, order API, and checkout UI are not built yet; today you can exercise the hold/settle/cancel path with the CLI spike against a local `fnn`.
+
+## User flows and authentication
+
+Fibup uses **[Better Auth](https://www.better-auth.com)** (`better-auth` + `@better-auth/passkey`) mounted at `/api/auth/[...all]` in `apps/web` and backed by Neon Postgres (`packages/db`). It is designed so buyers, wallet-less Nigerian family requesters, judges, and AI agents can transact immediately without hitting a mandatory login wall, while letting returning users upgrade to a persistent cross-device account:
+
+- **Anonymous guest sessions (default — zero login wall).** On first visit, Better Auth's `anonymous` plugin issues an HTTP-only DB-backed session so anyone can lock a 10-minute CKB quote, pay a Fiber hold invoice (via Fiber Studio or the optional hosted testnet demo buyer wallet), watch the live dual-track timeline, save recipients, and create pay-for-me links immediately. Receipts also remain accessible via unguessable capability URLs (`/orders/[id]?token=...`).
+- **Optional passwordless upgrade (Email OTP + Passkeys).** Returning users who want cross-device order history, saved recipients, and pay-for-me management sign in with a **6-digit Email OTP** (sent via Resend; logged to console in local dev) or a **WebAuthn Passkey** (Face ID, Touch ID, or hardware security key). Better Auth's `anonymous({ onLinkAccount })` hook automatically migrates the guest session's orders, saved recipients, and pay-for-me links into the permanent user account.
+- **Wallet-agnostic & non-custodial.** Authentication never creates or touches Fiber keys. Family requesters in Nigeria need no crypto wallet to create or track `/pay/[slug]` links (with WhatsApp share and OpenGraph previews); buyers pay from Fiber Studio and can optionally attach a Fiber node pubkey to their profile later for keysend cashback or POS/agent payouts.
+- **AI agents (HTTP 402).** `POST /api/402/topup` remains stateless and API-keyless: it returns `402 Payment Required` with a Fiber hold invoice and a per-order bearer token for polling `GET /api/402/orders/[id]`.
+- **Trust boundary preserved.** Better Auth lives strictly in `apps/web` and `packages/db`; `apps/worker` only processes orders and never handles user sessions.
 
 ## Features
 
@@ -105,22 +124,24 @@ Fibup is more than "pay for airtime with CKB". These are the features planned fo
 
 ### Core (in scope for the submission)
 
-| Feature                              | What it does                                                                                                                                                                  | Status                             |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| Pay-on-delivery hold invoices        | Payment is held in flight and settles only after the provider confirms delivery; failures refund automatically                                                                | Fiber client built; worker planned |
-| Preimage-backed receipts             | Every receipt shows the payment hash and the revealed preimage, so anyone can verify `hash(preimage) == payment_hash` as cryptographic proof the order was paid and delivered | Planned                            |
-| Multi-hop routing with fee preview   | Payments route through another testnet node, not just a direct channel; the UI previews the routing fee with `send_payment` `dry_run` before you pay                          | Planned                            |
-| "Top up family" pay-for-me links     | Someone in Nigeria creates a request link for a number and amount; a relative anywhere pays it from their own Fiber wallet (the diaspora use case)                            | Planned                            |
-| Saved recipients and one-tap reorder | Store frequent numbers and repeat a past top-up in one tap                                                                                                                    | Planned                            |
-| Evidence pack                        | API docs, order state machine, threat model, test report, and a unit-economics sheet for judges                                                                               | Planned                            |
+| Feature                                             | What it does                                                                                                                                                                                                                                                                                                                                                                             | Status                             |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| Pay-on-delivery hold invoices                       | Payment is held in flight and settles only after the provider confirms delivery; failures refund automatically                                                                                                                                                                                                                                                                           | Fiber client built; worker planned |
+| Preimage-backed receipts & verifier                 | Every receipt shows the payment hash, revealed preimage, and an in-browser verifier (`ckb_hash`/`sha256`) confirming payment settlement (`hash(preimage) == payment_hash`) alongside the provider ref or meter token                                                                                                                                                                     | Planned                            |
+| Dual-track live timeline & sandbox presets          | Side-by-side Fiber HTLC status (`Open → Received [Held] → Paid / Cancelled`) and provider status (`Waiting → Purchasing → Delivered / Failed`), plus one-click sandbox presets (`Success`, `Auto-Refund Fail`, `Pending Timeout`)                                                                                                                                                        | Planned                            |
+| Hosted testnet demo wallet (optional one-click pay) | Alongside the primary non-custodial Fiber Studio QR/copy flow, `apps/web` writes a rate-limited `demo_pay_requested` flag in Postgres and `apps/worker` triggers a capped testnet buyer `fnn` node on localhost (`Demo Buyer fnn → Studio LSP → Fibup Merchant fnn`) so judges without a local node can test real `Inflight → Settled` and `Inflight → Auto-Refunded` flows in one click | Planned                            |
+| Multi-hop routing with fee preview                  | Payments route through an intermediary testnet node, not just a direct channel; the UI previews the routing fee and hops with `send_payment` `dry_run` via the demo buyer node, CLI agent, and Fiber Studio                                                                                                                                                                              | Planned                            |
+| "Top up family" pay-for-me links                    | Someone in Nigeria creates a request link (`/pay/[slug]`) with WhatsApp share and OpenGraph preview cards; a relative anywhere pays it from their own Fiber wallet                                                                                                                                                                                                                       | Planned                            |
+| Saved recipients and one-tap reorder                | Store frequent numbers and meters in a Better Auth `anonymous` session with one-click upgrade to Email OTP or Passkey for cross-device history, saved recipients, and pay-for-me management                                                                                                                                                                                              | Planned                            |
+| Evidence pack                                       | In-app `/evidence` view plus `docs/` covering API docs, order state machine, threat model, unit economics (Nigeria + Indonesia/SEA expansion via Reloadly/RUSD), and test report                                                                                                                                                                                                         | Planned                            |
 
 ### Plus (also in scope for the submission)
 
-| Feature                  | What it does                                                                                                                                                                                                               | Status  |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| Electricity and TV bills | Pay Nigerian electricity (prepaid meters) and TV subscriptions; the provider processes asynchronously, then the meter token or confirmation appears on the receipt. The hold invoice settles only once the token is issued | Planned |
-| HTTP 402 for AI agents   | An API endpoint that answers `402 Payment Required` with a Fiber hold invoice, so an AI agent can buy a top-up or bill programmatically and only pay on delivery                                                           | Planned |
-| Scheduled top-ups        | Pay now, deliver at a chosen time later. Delivery must fall inside the hold window (minutes to hours, not days), so near-term scheduling uses one long hold invoice                                                        | Planned |
+| Feature                  | What it does                                                                                                                                                                                                    | Status  |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| Electricity and TV bills | Pay Nigerian prepaid electricity meters and TV subscriptions using `merchant-verify` validation; the hold invoice settles only once the 20-digit meter token or confirmation is issued and shown on the receipt | Planned |
+| HTTP 402 for AI agents   | An API endpoint answering `402 Payment Required` with a Fiber hold invoice, paired with a 1-command runnable demo script (`scripts/agent-402-demo.ts`) and an interactive `/agents` inspector page              | Planned |
+| Scheduled top-ups        | Pay now, deliver at a chosen time later. Delivery must fall up to ~45–55 minutes ahead, leaving a 15–20 minute safety buffer inside the ~79-minute usable hold window                                           | Planned |
 
 ### Stretch
 
@@ -131,21 +152,34 @@ Fibup is more than "pay for airtime with CKB". These are the features planned fo
 
 Agent and POS reseller network, bulk business top-ups, RUSD-denominated pricing, recurring top-ups (once Fiber has a pre-authorisation primitive), and Fibup as a spend sink other Fiber apps can plug into.
 
+## Providers and integrations
+
+| Partner / Integration            | Role in Fibup                                                                                                                                                                                                                                                                                                             | Status                                           |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| **VTpass**                       | Primary Nigerian aggregator. Airtime and data (`mtn`, `airtel`, `glo`, `etisalat`, `*-data`) implemented for sandbox with `Africa/Lagos` request IDs, `014` idempotent requery, and secret redaction; electricity discos & TV bills planned via `merchant-verify`, `pay`, and `requery`                                   | Airtime/data built; bills planned                |
+| **`MockProvider`**               | Deterministic fallback mirroring VTpass sandbox test numbers so tests and live demos keep working if the sandbox is down                                                                                                                                                                                                  | Built                                            |
+| **CoinGecko + Binance**          | `apps/worker` polls mainnet `nervos-network` CKB/NGN (with a free Demo API key) cross-checked against Binance `CKBUSDT` from the non-US VPS and caches verified ticks in Postgres (rejects >5% divergence, 60s cache, 5-minute staleness stop) so `apps/web` on Vercel avoids Binance HTTP 451 and keyless CoinGecko 429s | Built (`packages/pricing`); worker cache planned |
+| **Fiber Studio + Studio LSP**    | Recommended non-custodial buyer wallet and inbound liquidity channel pair                                                                                                                                                                                                                                                 | External wallet                                  |
+| **Postgres / Neon**              | Persistent Better Auth tables (`user`, `session`, `account`, `verification`, `passkey`), orders, AES-256-GCM encrypted preimages, saved recipients, and pay-for-me requests                                                                                                                                               | Planned (`packages/db`)                          |
+| **Better Auth + Resend**         | Self-hosted passwordless auth in `apps/web`: `anonymous` guest sessions (`onLinkAccount` guest-to-user migration), WebAuthn Passkeys (`@better-auth/passkey`), and 6-digit Email OTP (`emailOTP` via Resend)                                                                                                              | Planned                                          |
+| **Reloadly, Paybeta, NivoltPay** | Post-hackathon / stretch partners for gift cards, eSIMs, 800+ global operators (including Indonesia/SEA), and Nigerian margin/failover redundancy                                                                                                                                                                         | Roadmap                                          |
+
 ## Architecture
 
-Monorepo (`chukwuma619/fibup`), Bun workspaces + Turborepo.
+Monorepo (`chukwuma619/fibup`), Bun workspaces + Turborepo. Shared ESLint (`eslint.config.js`), base TypeScript (`tsconfig.base.json`), and test declarations (`types/bun-test.d.ts`) live at the repo root.
 
-| Path                    | Role                                                                                          | Status                                            |
-| ----------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| `apps/web`              | Next.js 16 App Router + shadcn/ui                                                             | Scaffold only (starter page, not the checkout UI) |
-| `apps/worker`           | Order state machine; the only process that talks to `fnn` and the provider or holds preimages | Planned                                           |
-| `packages/fiber`        | Typed Fiber JSON-RPC client and hold-invoice helpers                                          | Built                                             |
-| `packages/pricing`      | CKB→NGN quotes (CoinGecko + Binance cross-check, 2% spread, 10-minute TTL)                    | Built                                             |
-| `packages/providers`    | `Provider` interface, `MockProvider`, VTpass sandbox adapter                                  | Built                                             |
-| `scripts/hold-spike.ts` | CLI to create, wait, settle, or cancel a hold invoice against a local/testnet `fnn`           | Built                                             |
-| Postgres / Neon schema  | Orders, encrypted preimage at rest                                                            | Planned                                           |
+| Path                        | Role                                                                                                                                  | Status                                            |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `apps/web`                  | Next.js 16 App Router, shadcn/ui, and Better Auth (`/api/auth/[...all]`)                                                              | Scaffold only (starter page, not the checkout UI) |
+| `apps/worker`               | Order state machine; the only process that talks to `fnn` and the provider or holds preimages                                         | Planned                                           |
+| `packages/db`               | Neon / Postgres schema (Better Auth tables, orders, saved recipients, pay-for-me links), queries, and AES-256-GCM preimage encryption | Planned                                           |
+| `packages/fiber`            | Typed Fiber JSON-RPC client and hold-invoice helpers                                                                                  | Built                                             |
+| `packages/pricing`          | CKB→NGN quotes (CoinGecko + Binance cross-check, 2% spread, 10-minute TTL)                                                            | Built                                             |
+| `packages/providers`        | `Provider` interface, `MockProvider`, VTpass sandbox adapter                                                                          | Built                                             |
+| `scripts/hold-spike.ts`     | CLI to create, wait, settle, or cancel a hold invoice against a local/testnet `fnn`                                                   | Built                                             |
+| `scripts/agent-402-demo.ts` | End-to-end HTTP 402 AI agent demo client over Fiber                                                                                   | Planned                                           |
 
-`apps/web` must never call `fnn` or see the preimage. API routes will only create an order row and read status; the worker will own settlement.
+`apps/web` and `apps/worker` communicate exclusively through Postgres/Neon (no public HTTP port is needed on the VPS). `apps/web` never calls `fnn` (including the demo buyer node), never sees preimages, and never holds VTpass keys; API routes only read cached price ticks, write/read order rows, and set rate-limited `demo_pay_requested` flags while the worker owns invoice creation and settlement.
 
 ## Tech stack
 
@@ -153,8 +187,9 @@ Monorepo (`chukwuma619/fibup`), Bun workspaces + Turborepo.
 - [Turborepo](https://turbo.build)
 - TypeScript, Node `>=20.9.0`
 - Next.js 16 (App Router) and shadcn/ui for the web app
+- [Better Auth](https://www.better-auth.com) (anonymous guest sessions, WebAuthn Passkeys, Email OTP via Resend) on Neon Postgres
 - Fiber Network `fnn` on testnet (currency `Fibt`) for payments
-- VTpass sandbox for airtime/data in the demo (a `MockProvider` is available when the sandbox is down)
+- VTpass sandbox for airtime, data, electricity, and TV in the demo (a `MockProvider` is available when the sandbox is down)
 
 ## Development
 
@@ -204,11 +239,17 @@ Planned for the worker and hosted app (not read by the packages yet):
 ```
 DATABASE_URL=
 APP_SECRET=                  # 32-byte hex; encrypts preimages at rest
+BETTER_AUTH_SECRET=          # 32+ byte secret for Better Auth sessions and cookies
+BETTER_AUTH_URL=             # Public app origin (e.g. http://localhost:3000 or https://fibup.vercel.app); required for Passkey RP origin
+RESEND_API_KEY=              # Optional in dev (OTP logs to console); sends 6-digit Email OTP codes in production
+EMAIL_FROM=                  # Sender address for Email OTP (e.g. Fibup <noreply@fibup.app>)
+COINGECKO_API_KEY=           # Free CoinGecko Demo API key (x-cg-demo-api-key) polled by worker
+DEMO_BUYER_FIBER_RPC_URL=    # Optional; localhost testnet-only capped demo buyer node (worker-only, routes via Studio LSP)
 VTPASS_BASE_URL=https://sandbox.vtpass.com/api
 VTPASS_API_KEY=
 VTPASS_PUBLIC_KEY=
 VTPASS_SECRET_KEY=
-VTPASS_WEBHOOK_SECRET=
+VTPASS_WEBHOOK_SECRET=       # Custom query token (?secret=...) on callback URL; VTpass has no HMAC header, worker still requeries before settling
 QUOTE_SPREAD=0.02
 QUOTE_TTL_SECONDS=600
 HOLD_FINAL_EXPIRY_MS=14400000
@@ -218,20 +259,41 @@ DEMO_MODE=true
 
 The VTpass adapter takes keys as constructor arguments; it does not read the environment itself.
 
+## Hackathon alignment
+
+Fibup targets the Nervos Community Catalyst **"Show Me the Use Case: Fiber Network Product Hackathon"** (deadline 18 Dec 2026) and maps its roadmap directly to the 9 official judging criteria:
+
+| Judging criterion                     | How Fibup addresses it                                                                                                                                                                                                                                 |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Functional completeness**           | Full end-to-end hold → delivery → settle/cancel worker, checkout UI, electricity/TV bills, pay-for-me links, and runnable HTTP 402 agent flow                                                                                                          |
+| **User flow & experience**            | Guest-first checkout via Better Auth `anonymous` sessions (upgradable to Passkey or Email OTP with automatic history migration), dual-track live timeline (`Fiber HTLC` + `Provider`), and one-click hosted testnet demo wallet alongside Fiber Studio |
+| **Relevance to Fiber & CKB**          | Native hold invoices (`new_invoice` without preimage), `settle_invoice` / `cancel_invoice`, preimage proof (`ckb_hash`/`sha256`), multi-hop `send_payment` `dry_run`, and RUSD/keysend roadmap                                                         |
+| **Technical soundness**               | Strict trust boundary (`apps/web` never touches `fnn`, preimages, or VTpass keys; `apps/worker` never handles user auth), AES-256-GCM preimage storage, idempotent `requestId` + `014` requery, 53+ unit tests                                         |
+| **User friendliness**                 | NGN-first pricing with clear mainnet quote label, plain-language "held in flight" status, zero-password sign-in (Passkey / Email OTP), saved recipients, and wallet-less family request links                                                          |
+| **Market viability**                  | Solves Bitrefill's post-settlement Lightning refund gap; targets Nigeria's $21.3B remittance diaspora and recurring utility spend with a clear 2% spread + 2–3.5% reseller margin                                                                      |
+| **Documentation quality**             | Per-package READMEs, runnable spike/agent scripts, and an in-app `/evidence` + `docs/` pack (state machine, threat model, API docs, unit economics)                                                                                                    |
+| **Practical usefulness**              | Protects buyers from lost funds on failed telco/meter deliveries—settling prepaid electricity only when a 20-digit meter token is issued                                                                                                               |
+| **Potential for further development** | Clear path from checkout to POS/agent reseller network (modeled on Indonesia's AgenBRILink), spend sink for Fiber apps, HTTP 402 agent economy, and RUSD/Reloadly expansion                                                                            |
+
 ## Status and roadmap
 
 Hackathon deadline: Fri 18 Dec 2026 23:59 UTC (Sat 19 Dec, 00:59 Africa/Lagos). Feature freeze target: 15 Dec; submit by 17 Dec.
 
 Already in the repo: Fiber hold-invoice client and CLI spike, CKB/NGN pricing, and the provider interface with a mock plus a VTpass sandbox adapter (tests do not call the live sandbox).
 
-Still to build: Postgres schema with encrypted preimages, the worker state machine, checkout UI (quote, invoice copy/QR, status polling, receipt), saved recipients, pay-for-me links, docs, and the demo video. Also in scope: electricity and TV bills, an HTTP 402 endpoint for AI agents, and scheduled top-ups. Stretch: gift cards and CKB cashback.
+Still to build: `packages/db` (Postgres/Neon schema for Better Auth tables, orders with AES-256-GCM encrypted preimages, saved recipients, and pay-for-me links), Better Auth (`anonymous`, `emailOTP`, and `passkey` in `apps/web`), `apps/worker` state machine, checkout UI (quote, invoice copy/QR, dual-track timeline, hosted testnet demo wallet, in-browser receipt verifier), saved recipients, pay-for-me links, electricity and TV bills, HTTP 402 endpoint + `scripts/agent-402-demo.ts`, `/evidence` + `docs/`, and the demo video. Scheduled top-ups are also in Plus scope; gift cards and CKB cashback remain stretch items.
 
 ## What is mocked or sandboxed
 
 Be explicit in demos and in judging materials:
 
 - **Payments** are Fiber **testnet** CKB (`Fibt`), quoted at the mainnet CKB price.
-- **Top-ups** use the VTpass **sandbox** (or `MockProvider` if the sandbox is down). Sandbox numbers: `08011111111` forces success, `201000000000` stays pending, any other number fails. This is not a live telco top-up.
+- **Top-ups** use the VTpass **sandbox** (or `MockProvider` if the sandbox is down). Sandbox fixtures:
+  - Airtime & data: `08011111111` (success), `201000000000` (pending), `300000000000` (timeout), `400000000000` (no response), `500000000000` (unexpected response); other numbers fail.
+  - Electricity (`merchant-verify` + `pay`): `1111111111111` (prepaid success), `1010101010101` (postpaid success); other numbers fail.
+  - Cable TV (`merchant-verify` + `pay`): `1212121212` (smartcard success); other numbers fail.
+  - These are sandbox responses, not live telco or utility deliveries.
+- **Hosted testnet demo wallet (when enabled)** routes disposable faucet `Fibt` owned by the demo harness through `Demo Buyer fnn → Studio LSP → Fibup Merchant fnn` (triggered via a rate-limited Postgres flag by `apps/worker` on localhost, never holding user keys) solely so reviewers without a local `fnn` node can test live multi-hop hold, settle, and auto-refund flows. Non-custodial payment from your own wallet ([Fiber Studio](https://getfiberstudio.com)) remains the primary path.
 - **Fibup is a trusted merchant** for the hold: the node settles or cancels based on the provider result. Buyers still pay from their own wallet.
 
 ## Credits
