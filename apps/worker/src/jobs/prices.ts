@@ -10,22 +10,27 @@ import {
   type PriceFetch,
 } from "@workspace/pricing"
 
-export type PriceRefresh = "cached" | "stored" | "stale"
+export type PriceRefreshStatus = "cached" | "stored" | "stale"
+
+export type PriceRefreshResult = {
+  status: PriceRefreshStatus
+  error?: string
+}
 
 /**
  * Writes a verified tick when the newest one is at least 60 seconds old.
  * A failed poll keeps the previous tick. Quoting stops once that tick is
- * older than 5 minutes; this function does not throw for that.
+ * older than 5 minutes; this function returns `stale` with the error message.
  */
 export async function refreshPrice(input: {
   apiKey: string
   fetchImpl?: PriceFetch
   now?: Date
-}): Promise<PriceRefresh> {
+}): Promise<PriceRefreshResult> {
   const now = input.now ?? new Date()
   const latest = await latestPriceTick()
   if (latest !== null && !shouldRefetchPrice(latest.fetchedAt, now)) {
-    return "cached"
+    return { status: "cached" }
   }
 
   try {
@@ -35,12 +40,19 @@ export async function refreshPrice(input: {
       now,
     })
     await insertPriceTick(tick)
-    return "stored"
+    return { status: "stored" }
   } catch (error) {
-    if (!(error instanceof PriceError) && !(error instanceof TypeError)) {
+    if (
+      !(error instanceof PriceError) &&
+      !(error instanceof TypeError) &&
+      !(error instanceof DOMException)
+    ) {
       throw error
     }
+    const message = error instanceof Error ? error.message : "price poll failed"
     const fresh = await freshPriceTick(now)
-    return fresh === null ? "stale" : "cached"
+    return fresh === null
+      ? { status: "stale", error: message }
+      : { status: "cached", error: message }
   }
 }

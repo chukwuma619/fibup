@@ -16,6 +16,11 @@ import {
   type TopupStatus,
 } from "./types.ts"
 
+export type MockProviderOptions = {
+  now?: () => Date
+  resolveRequest?: (requestId: string) => Promise<TopupRequest | null>
+}
+
 /**
  * Deterministic stand-in for the VTpass sandbox phones.
  * A stored purchase is replayed by requery, including timeout and empty body.
@@ -23,8 +28,19 @@ import {
 export class MockProvider implements Provider {
   readonly name = "mock" as const
   private readonly purchases = new Map<string, TopupRequest>()
+  private readonly now: () => Date
+  private readonly resolveRequest?: (
+    requestId: string
+  ) => Promise<TopupRequest | null>
 
-  constructor(private readonly now: () => Date = () => new Date()) {}
+  constructor(nowOrOptions: (() => Date) | MockProviderOptions = {}) {
+    if (typeof nowOrOptions === "function") {
+      this.now = nowOrOptions
+    } else {
+      this.now = nowOrOptions.now ?? (() => new Date())
+      this.resolveRequest = nowOrOptions.resolveRequest
+    }
+  }
 
   async purchase(request: TopupRequest): Promise<TopupResult> {
     const requestId = assertPurchaseRequestId(request.requestId, this.now())
@@ -45,7 +61,14 @@ export class MockProvider implements Provider {
 
   async requery(requestId: string): Promise<TopupResult> {
     const id = assertRequeryRequestId(requestId)
-    const existing = this.purchases.get(id)
+    let existing = this.purchases.get(id)
+    if (existing === undefined && this.resolveRequest !== undefined) {
+      const recovered = await this.resolveRequest(id)
+      if (recovered !== null) {
+        existing = normalizeTopup({ ...recovered, requestId: id })
+        this.purchases.set(id, existing)
+      }
+    }
     if (existing === undefined) {
       throw new ProviderError("request id is unknown", "invalid")
     }

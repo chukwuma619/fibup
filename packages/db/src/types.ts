@@ -6,7 +6,7 @@ import type {
   TopupStatus,
 } from "@workspace/providers"
 
-import type { OrderStatus, ProviderStatus } from "./schema/index.ts"
+import type { FiberAsset, OrderStatus, ProviderStatus } from "./schema/index.ts"
 
 export type PriceTick = {
   id: string
@@ -18,7 +18,18 @@ export type PriceTick = {
   createdAt: Date
 }
 
+export type NodeLiquidity = {
+  asset: FiberAsset
+  maxInboundShannons: bigint
+  totalInboundShannons: bigint
+  totalOutboundShannons: bigint
+  readyChannels: number
+  checkedAt: Date
+  updatedAt: Date
+}
+
 export type NewOrder = {
+  asset?: FiberAsset
   product: Product
   network: Network
   recipient: string
@@ -33,6 +44,7 @@ export type NewOrder = {
 export type PublicOrder = {
   id: string
   status: OrderStatus
+  asset: FiberAsset
   product: Product
   network: Network
   recipient: string
@@ -57,6 +69,9 @@ export type PublicOrder = {
   providerStatus: ProviderStatus
   providerRef: string | null
   providerToken: string | null
+  nextCheckAt: Date | null
+  attemptCount: number
+  lastError: string | null
   createdAt: Date
   updatedAt: Date
 }
@@ -73,4 +88,5 @@ export type ProviderResult = {
   status: TopupStatus
   ref: string
   token?: string
+  nextCheckAt?: Date
 }

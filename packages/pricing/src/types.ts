@@ -5,13 +5,16 @@ export const QUOTE_SPREAD = 0.02
 export const QUOTE_TTL_MS = 10 * 60 * 1000
 
 /**
- * Refetch while a verified tick is younger than this.
+ * Skip refetching while a verified tick is younger than this.
  * The worker owns the cache; this package does not store ticks.
  */
 export const PRICE_CACHE_MS = 60 * 1000
 
 /** A quote cannot use a tick older than this. */
 export const MAX_TICK_AGE_MS = 5 * 60 * 1000
+
+/** Small clock-skew allowance between worker and web clocks. */
+export const MAX_CLOCK_SKEW_MS = 5 * 1000
 
 /** Reject when CoinGecko CKB/USD and Binance CKBUSDT differ by more than this. */
 export const MAX_DIVERGENCE = 0.05

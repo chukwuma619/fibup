@@ -2,9 +2,11 @@ import {
   beginRefund,
   decryptOrderPreimage,
   listByStatus,
-  listHeldPastDeadline,
+  listSettlingActive,
   markDelivered,
   markRefunded,
+  recordFiberStatus,
+  recordOrderError,
   type WorkerOrder,
 } from "@workspace/db/worker"
 import {
@@ -16,30 +18,18 @@ import {
 
 import { runEach, type JobContext } from "../types.ts"
 
-export async function enforceDeadlines(ctx: JobContext): Promise<void> {
-  await runEach(await listHeldPastDeadline(ctx.now), ctx.result, (order) =>
-    deadline(ctx, order)
-  )
-}
-
 export async function settlePending(ctx: JobContext): Promise<void> {
-  await runEach(await listByStatus("settling"), ctx.result, (order) =>
-    settleOrder(ctx, order)
+  const orders = (await listSettlingActive()).filter(
+    (order) => !ctx.seenOrderIds.has(order.id)
   )
+  await runEach(orders, ctx.result, (order) => settleOrder(ctx, order))
 }
 
 export async function finishRefunds(ctx: JobContext): Promise<void> {
-  await runEach(await listByStatus("refunding"), ctx.result, (order) =>
-    finishRefund(ctx, order)
+  const orders = (await listByStatus("refunding")).filter(
+    (order) => !ctx.seenOrderIds.has(order.id)
   )
-}
-
-async function deadline(ctx: JobContext, order: WorkerOrder): Promise<void> {
-  if (order.providerStatus === "delivered" || order.status === "settling") {
-    await settleOrder(ctx, order)
-    return
-  }
-  await refundHeld(ctx, order)
+  await runEach(orders, ctx.result, (order) => finishRefund(ctx, order))
 }
 
 export async function settleOrder(
@@ -47,10 +37,12 @@ export async function settleOrder(
   order: WorkerOrder
 ): Promise<void> {
   if (order.paymentHash === null) return
+  ctx.seenOrderIds.add(order.id)
   const preimage = decryptOrderPreimage(order, ctx.appSecret)
   if (preimage === null) {
     throw new Error("held preimage is missing")
   }
+  let settleError: FiberRpcError | null = null
   try {
     await settleHoldInvoice(ctx.fiber, {
       paymentHash: order.paymentHash,
@@ -59,21 +51,49 @@ export async function settleOrder(
     })
   } catch (error) {
     if (!(error instanceof FiberRpcError)) throw error
+    settleError = error
   }
+
   const snapshot = await ctx.fiber.getInvoice(order.paymentHash)
-  if (snapshot.status !== "Paid") return
-  const delivered = await markDelivered(order.id, {
-    preimage,
-    appSecret: ctx.appSecret,
-    now: ctx.now,
-  })
-  if (delivered?.status === "delivered") ctx.result.settled += 1
+  if (snapshot.status === "Paid") {
+    const delivered = await markDelivered(order.id, {
+      preimage,
+      appSecret: ctx.appSecret,
+      now: ctx.now,
+    })
+    if (delivered?.status === "delivered") ctx.result.settled += 1
+    return
+  }
+
+  if (snapshot.status === "Cancelled" || snapshot.status === "Expired") {
+    const message =
+      "hold expired before settlement; manual reconciliation required"
+    await recordFiberStatus(order.id, {
+      status: snapshot.status,
+      now: ctx.now,
+    })
+    await recordOrderError(order.id, { error: message, now: ctx.now })
+    ctx.result.failures.push({ orderId: order.id, message })
+    return
+  }
+
+  if (settleError !== null) {
+    await recordOrderError(order.id, {
+      error: settleError.message,
+      now: ctx.now,
+    })
+    ctx.result.failures.push({
+      orderId: order.id,
+      message: settleError.message,
+    })
+  }
 }
 
 export async function refundHeld(
   ctx: JobContext,
   order: WorkerOrder
 ): Promise<void> {
+  ctx.seenOrderIds.add(order.id)
   if (order.status === "refunded") return
   const refunding =
     order.status === "refunding" ? order : await beginRefund(order.id, ctx.now)
@@ -85,10 +105,23 @@ export async function finishRefund(
   ctx: JobContext,
   order: WorkerOrder
 ): Promise<void> {
+  ctx.seenOrderIds.add(order.id)
   if (order.paymentHash !== null) {
-    const closed = await readCancelled(ctx.fiber, order.paymentHash)
-    if (closed === "paid") return
-    if (closed !== "cancelled") return
+    const closed = await readCancelled(ctx.fiber, order.paymentHash, {
+      allowNotFound: false,
+    })
+    if (closed.status === "paid") {
+      const message = "invoice is paid and cannot be refunded"
+      await recordOrderError(order.id, { error: message, now: ctx.now })
+      throw new Error(message)
+    }
+    if (closed.status !== "cancelled") {
+      if (closed.error !== undefined) {
+        await recordOrderError(order.id, { error: closed.error, now: ctx.now })
+        ctx.result.failures.push({ orderId: order.id, message: closed.error })
+      }
+      return
+    }
   }
   const refunded = await markRefunded(order.id, ctx.now)
   if (refunded?.status === "refunded") ctx.result.refunded += 1
@@ -96,22 +129,27 @@ export async function finishRefund(
 
 export async function readCancelled(
   fiber: FiberClient,
-  paymentHash: string
-): Promise<"cancelled" | "paid" | "retry"> {
+  paymentHash: string,
+  options: { allowNotFound?: boolean } = {}
+): Promise<{ status: "cancelled" | "paid" | "retry"; error?: string }> {
   try {
-    return classify(await fiber.cancelInvoice(paymentHash))
+    return { status: classify(await fiber.cancelInvoice(paymentHash)) }
   } catch (error) {
     if (!(error instanceof FiberRpcError)) throw error
     try {
-      return classify(await fiber.getInvoice(paymentHash))
+      return { status: classify(await fiber.getInvoice(paymentHash)) }
     } catch (readError) {
       if (
+        options.allowNotFound &&
         readError instanceof FiberRpcError &&
         /not found/i.test(readError.message)
       ) {
-        return "cancelled"
+        return { status: "cancelled" }
       }
-      return "retry"
+      return {
+        status: "retry",
+        error: readError instanceof Error ? readError.message : error.message,
+      }
     }
   }
 }

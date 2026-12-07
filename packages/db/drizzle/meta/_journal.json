@@ -8,6 +8,13 @@
       "when": 1796674637670,
       "tag": "0000_elite_maddog",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796681798108,
+      "tag": "0001_loud_stature",
+      "breakpoints": true
     }
   ]
 }

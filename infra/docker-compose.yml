@@ -1,6 +1,30 @@
 name: fibup
 
 services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: fibup-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-fibup}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-fibup}
+      POSTGRES_DB: ${POSTGRES_DB:-fibup}
+    ports:
+      - "127.0.0.1:5432:5432"
+    networks:
+      - app
+    volumes:
+      - ${POSTGRES_DATA_DIR:-../.local/postgres}:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-fibup} -d ${POSTGRES_DB:-fibup}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   prepare:
     image: busybox:1.36.1
     restart: "no"
@@ -54,18 +78,23 @@ services:
     container_name: fibup-worker
     restart: unless-stopped
     depends_on:
+      postgres:
+        condition: service_healthy
       fnn:
         condition: service_healthy
     networks:
+      - app
       - fiber
     environment:
-      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
+      DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-fibup}:${POSTGRES_PASSWORD:-fibup}@postgres:5432/${POSTGRES_DB:-fibup}}
       APP_SECRET: ${APP_SECRET:?Set APP_SECRET}
       COINGECKO_API_KEY: ${COINGECKO_API_KEY:?Set COINGECKO_API_KEY}
       FIBER_RPC_URL: http://fnn:8227
       FIBER_CURRENCY: ${FIBER_CURRENCY:-Fibt}
       FIBER_HASH_ALGORITHM: ${FIBER_HASH_ALGORITHM:-ckb_hash}
       WORKER_POLL_MS: ${WORKER_POLL_MS:-2000}
+      HOLD_DEADLINE_MS: ${HOLD_DEADLINE_MS:-300000}
+      PROVIDER_FAILOVER_ORDER: ${PROVIDER_FAILOVER_ORDER:-}
       DEMO_MODE: ${DEMO_MODE:-true}
       VTPASS_BASE_URL: ${VTPASS_BASE_URL:-}
       VTPASS_API_KEY: ${VTPASS_API_KEY:-}
@@ -73,6 +102,7 @@ services:
       VTPASS_SECRET_KEY: ${VTPASS_SECRET_KEY:-}
 
 networks:
+  app:
   fiber:
     ipam:
       config:

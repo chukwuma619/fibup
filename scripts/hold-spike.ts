@@ -277,11 +277,13 @@ async function cancelHeldInvoice(runtime: Runtime): Promise<void> {
     case "Cancelled":
       runtime.stdout("Invoice is already Cancelled.")
       return
+    case "Expired":
+      runtime.stdout("Invoice is already Expired.")
+      return
     case "Paid":
       throw new Error("Invoice is Paid and cannot be cancelled.")
     case "Open":
     case "Received":
-    case "Expired":
       break
     default: {
       const exhaustive: never = current.status

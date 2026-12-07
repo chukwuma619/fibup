@@ -9,6 +9,21 @@ export type DryRunPayment = {
   hopCount: number | null
 }
 
+export type KeysendResult = {
+  paymentHash: string
+  status: FiberPaymentStatus
+  feeShannons: bigint
+}
+
+export function readKeysendResult(value: unknown): KeysendResult {
+  const dryRun = readDryRunPayment(value)
+  return {
+    paymentHash: dryRun.paymentHash,
+    status: dryRun.status,
+    feeShannons: dryRun.feeShannons,
+  }
+}
+
 export function readDryRunPayment(value: unknown): DryRunPayment {
   const record = requireRecord(value)
   const paymentHash =

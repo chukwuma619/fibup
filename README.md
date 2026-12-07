@@ -211,9 +211,9 @@ bun test packages/providers
 bun test apps/worker
 ```
 
-`infra/docker-compose.yml` defines the VPS stack (`prepare`, `fnn`, and `worker`) with Fiber config in `infra/fnn/config.testnet.yml`. Persistent node keys and store live in `.local/fnn` (gitignored, configurable via `FIBER_DATA_DIR`). `bun run vps:up` builds and starts both `fnn` and `worker` on the VPS; `bun run fnn` starts only the Fiber node for local development. Peer port `8228` is published publicly, while `fnn` JSON-RPC binds `172.31.210.10:8227` inside the Compose network (`http://fnn:8227` for `worker`) and publishes `127.0.0.1:8227` on the host loopback. On a VPS, uncomment `FIBER_ANNOUNCED_ADDRS=/ip4/YOUR.PUBLIC.IP/tcp/8228` on `fnn` so other nodes can open a channel.
+`infra/docker-compose.yml` defines the VPS stack (`postgres`, `prepare`, `fnn`, and `worker`) with Fiber config in `infra/fnn/config.testnet.yml`. Persistent node keys and Postgres data live in `.local/fnn` and `.local/postgres` (gitignored). `bun run vps:up` builds and starts Postgres, `fnn`, and `worker` on the VPS; `bun run fnn` starts only the Fiber node for local development. Peer port `8228` is published publicly, while `fnn` JSON-RPC binds `172.31.210.10:8227` inside the private `fiber` network (`http://fnn:8227` for `worker`) and `127.0.0.1:8227` on the host loopback. `postgres` sits on the private `app` network and binds `127.0.0.1:5432` on the host loopback. On a VPS, uncomment `FIBER_ANNOUNCED_ADDRS=/ip4/YOUR.PUBLIC.IP/tcp/8228` on `fnn` so other nodes can open a channel.
 
-The worker polls Postgres. It needs `DATABASE_URL`, `APP_SECRET`, and `COINGECKO_API_KEY`. `DEMO_MODE=true` uses `MockProvider` and does not require VTpass keys.
+The worker connects to Postgres over TCP (`postgres.js`), subscribes to `LISTEN/NOTIFY` (`fibup_orders`) for immediate wake-ups with a fallback poll, polls CoinGecko/Binance every 60s, polls `fnn` channel inbound liquidity (`list_channels`) every 30s into `node_liquidity`, and supports configurable hold deadlines (`HOLD_DEADLINE_MS`, default 5 minutes) and provider failover (`PROVIDER_FAILOVER_ORDER`). `DEMO_MODE=true` uses `MockProvider` and does not require VTpass keys.
 
 ```bash
 # .env must contain FIBER_SECRET_KEY_PASSWORD (see .env.example). Compose refuses to start without it.
@@ -241,38 +241,37 @@ Defaults: the merchant node at `http://127.0.0.1:8227`, currency `Fibt`, amount 
 
 `.env*` files are gitignored (copy `.env.example` to `.env`). Do not commit secrets.
 
-Used today (`fnn`, `apps/worker`, and hold-invoice spike):
+Used today (`postgres`, `fnn`, `apps/worker`, and hold-invoice spike):
 
 ```
+DATABASE_URL=postgres://fibup:fibup@localhost:5432/fibup
+APP_SECRET=                  # 32-byte hex; encrypts preimages at rest
+COINGECKO_API_KEY=           # Free CoinGecko Demo API key (x-cg-demo-api-key) polled by worker
 FIBER_RPC_URL=http://127.0.0.1:8227   # Optional locally. Compose worker uses http://fnn:8227.
 FIBER_SECRET_KEY_PASSWORD=           # Required by the Fiber container. Encrypts .local/fnn/ckb/key.
 FIBER_ANNOUNCED_ADDRS=               # VPS public address, for example /ip4/203.0.113.10/tcp/8228
 FIBER_CURRENCY=Fibt
 FIBER_SPIKE_AMOUNT_SHANNONS=100000000
 FIBER_HASH_ALGORITHM=ckb_hash
-```
-
-Planned for the worker and hosted app (not read by the packages yet):
-
-```
-DATABASE_URL=
-APP_SECRET=                  # 32-byte hex; encrypts preimages at rest
-BETTER_AUTH_SECRET=          # 32+ byte secret for Better Auth sessions and cookies
-BETTER_AUTH_URL=             # Public app origin (e.g. http://localhost:3000 or https://fibup.vercel.app); required for Passkey RP origin
-RESEND_API_KEY=              # Optional in dev (OTP logs to console); sends 6-digit Email OTP codes in production
-EMAIL_FROM=                  # Sender address for Email OTP (e.g. Fibup <noreply@fibup.app>)
-COINGECKO_API_KEY=           # Free CoinGecko Demo API key (x-cg-demo-api-key) polled by worker
-DEMO_BUYER_FIBER_RPC_URL=    # Optional; localhost testnet-only capped demo buyer node (worker-only, routes via Studio LSP)
+WORKER_POLL_MS=2000
+HOLD_DEADLINE_MS=300000              # 5 minutes default (30000..3540000 ms)
+PROVIDER_FAILOVER_ORDER=             # Optional comma-separated order, e.g. vtpass,mock
+DEMO_MODE=true
 VTPASS_BASE_URL=https://sandbox.vtpass.com/api
 VTPASS_API_KEY=
 VTPASS_PUBLIC_KEY=
 VTPASS_SECRET_KEY=
+```
+
+Planned for the web app:
+
+```
+BETTER_AUTH_SECRET=          # 32+ byte secret for Better Auth sessions and cookies
+BETTER_AUTH_URL=             # Public app origin (e.g. http://localhost:3000); required for Passkey RP origin
+RESEND_API_KEY=              # Optional in dev (OTP logs to console); sends 6-digit Email OTP codes in production
+EMAIL_FROM=                  # Sender address for Email OTP (e.g. Fibup <noreply@fibup.app>)
+DEMO_BUYER_FIBER_RPC_URL=    # Optional; localhost testnet-only capped demo buyer node (worker-only, routes via Studio LSP)
 VTPASS_WEBHOOK_SECRET=       # Custom query token (?secret=...) on callback URL; VTpass has no HMAC header, worker still requeries before settling
-QUOTE_SPREAD=0.02
-QUOTE_TTL_SECONDS=600
-HOLD_FINAL_EXPIRY_MS=14400000
-INVOICE_EXPIRY_SECONDS=4500
-DEMO_MODE=true
 ```
 
 The VTpass adapter takes keys as constructor arguments; it does not read the environment itself.
@@ -286,7 +285,7 @@ Fibup targets the Nervos Community Catalyst **"Show Me the Use Case: Fiber Netwo
 | **Functional completeness**           | Full end-to-end hold → delivery → settle/cancel worker, checkout UI, electricity/TV bills, pay-for-me links, and runnable HTTP 402 agent flow                                                                                                          |
 | **User flow & experience**            | Guest-first checkout via Better Auth `anonymous` sessions (upgradable to Passkey or Email OTP with automatic history migration), dual-track live timeline (`Fiber HTLC` + `Provider`), and one-click hosted testnet demo wallet alongside Fiber Studio |
 | **Relevance to Fiber & CKB**          | Native hold invoices (`new_invoice` without preimage), `settle_invoice` / `cancel_invoice`, preimage proof (`ckb_hash`/`sha256`), multi-hop `send_payment` `dry_run`, and RUSD/keysend roadmap                                                         |
-| **Technical soundness**               | Strict trust boundary (`apps/web` never touches `fnn`, preimages, or VTpass keys; `apps/worker` never handles user auth), AES-256-GCM preimage storage, idempotent `requestId` + `014` requery, 53+ unit tests                                         |
+| **Technical soundness**               | Strict trust boundary (`apps/web` never touches `fnn`, preimages, or VTpass keys; `apps/worker` never handles user auth), AES-256-GCM preimage storage, idempotent `requestId` + `014` requery, automated money-safety tests                           |
 | **User friendliness**                 | NGN-first pricing with clear mainnet quote label, plain-language "held in flight" status, zero-password sign-in (Passkey / Email OTP), saved recipients, and wallet-less family request links                                                          |
 | **Market viability**                  | Solves Bitrefill's post-settlement Lightning refund gap; targets Nigeria's $21.3B remittance diaspora and recurring utility spend with a clear 2% spread + 2–3.5% reseller margin                                                                      |
 | **Documentation quality**             | Per-package READMEs, runnable spike/agent scripts, and an in-app `/evidence` + `docs/` pack (state machine, threat model, API docs, unit economics)                                                                                                    |

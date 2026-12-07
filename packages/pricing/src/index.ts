@@ -7,6 +7,7 @@ export {
   type PriceFetch,
 } from "./sources.ts"
 export {
+  MAX_CLOCK_SKEW_MS,
   MAX_DIVERGENCE,
   MAX_TICK_AGE_MS,
   PRICE_CACHE_MS,

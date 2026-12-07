@@ -6,6 +6,7 @@ import {
   sealUnpaidOrder,
   type WorkerOrder,
 } from "@workspace/db/worker"
+import { FiberRpcError, type InvoiceSnapshot } from "@workspace/fiber"
 
 import { holdDeadline } from "../lib/hold-window.ts"
 import { holdClosed, quoteClosed, runEach, type JobContext } from "../types.ts"
@@ -19,26 +20,43 @@ export async function expireUnpaidOrders(ctx: JobContext): Promise<void> {
 }
 
 export async function watchAwaitingPayment(ctx: JobContext): Promise<void> {
-  await runEach(await listByStatus("awaiting_payment"), ctx.result, (order) =>
-    watch(ctx, order)
+  const orders = (await listByStatus("awaiting_payment")).filter(
+    (order) => !ctx.seenOrderIds.has(order.id)
   )
+  await runEach(orders, ctx.result, (order) => watch(ctx, order))
 }
 
 async function expireUnpaid(
   ctx: JobContext,
   order: WorkerOrder
 ): Promise<void> {
-  if (order.paymentHash === null || order.invoiceAddress === null) {
+  ctx.seenOrderIds.add(order.id)
+  if (order.paymentHash === null) {
     const expired = await expireUnpaidOrder(order.id, ctx.now)
     if (expired?.status === "expired") ctx.result.expired += 1
     return
   }
 
-  const snapshot = await ctx.fiber.getInvoice(order.paymentHash)
+  let snapshot: InvoiceSnapshot
+  try {
+    snapshot = await ctx.fiber.getInvoice(order.paymentHash)
+  } catch (error) {
+    if (
+      order.invoiceAddress === null &&
+      error instanceof FiberRpcError &&
+      /not found/i.test(error.message)
+    ) {
+      const expired = await expireUnpaidOrder(order.id, ctx.now)
+      if (expired?.status === "expired") ctx.result.expired += 1
+      return
+    }
+    throw error
+  }
+
   if (snapshot.status === "Received") {
     const recorded = await recordFiberStatus(order.id, {
       status: "Received",
-      holdDeadlineAt: holdDeadline(ctx.now),
+      holdDeadlineAt: holdDeadline(ctx.now, ctx.holdWindowMs),
       now: ctx.now,
     })
     if (recorded === null) return
@@ -49,8 +67,13 @@ async function expireUnpaid(
     throw new Error("invoice is paid and cannot expire")
   }
   if (snapshot.status === "Open") {
-    const closed = await readCancelled(ctx.fiber, order.paymentHash)
-    if (closed !== "cancelled") return
+    const closed = await readCancelled(ctx.fiber, order.paymentHash, {
+      allowNotFound: order.invoiceAddress === null,
+    })
+    if (closed.status === "paid") {
+      throw new Error("invoice is paid and cannot expire")
+    }
+    if (closed.status !== "cancelled") return
     const expired = await expireUnpaidOrder(order.id, ctx.now)
     if (expired?.status === "expired") ctx.result.expired += 1
     return
@@ -69,13 +92,16 @@ async function expireUnpaid(
 
 async function watch(ctx: JobContext, order: WorkerOrder): Promise<void> {
   if (order.paymentHash === null || order.invoiceAddress === null) return
+  ctx.seenOrderIds.add(order.id)
   const snapshot = await ctx.fiber.getInvoice(order.paymentHash)
   let current = order
   if (snapshot.status !== order.fiberStatus) {
     const recorded = await recordFiberStatus(order.id, {
       status: snapshot.status,
       holdDeadlineAt:
-        snapshot.status === "Received" ? holdDeadline(ctx.now) : undefined,
+        snapshot.status === "Received"
+          ? holdDeadline(ctx.now, ctx.holdWindowMs)
+          : undefined,
       now: ctx.now,
     })
     if (recorded === null) return

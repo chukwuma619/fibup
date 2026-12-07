@@ -1,13 +1,27 @@
+import {
+  isChannelReady,
+  readChannelList,
+  summarizeInboundLiquidity,
+  type FiberChannel,
+  type InboundLiquiditySummary,
+} from "./channels.ts"
 import { FiberRpcError } from "./errors.ts"
 import type { FiberHashAlgorithm } from "./hash.ts"
-import { isHash256, parseFiberHex } from "./hex.ts"
-import { readDryRunPayment, type DryRunPayment } from "./payment.ts"
+import { isHash256, parseFiberHex, toFiberHex } from "./hex.ts"
+import {
+  readDryRunPayment,
+  readKeysendResult,
+  type DryRunPayment,
+  type KeysendResult,
+} from "./payment.ts"
 import {
   isFiberCurrency,
   isFiberInvoiceStatus,
   type FiberCurrency,
   type FiberInvoiceStatus,
 } from "./types.ts"
+
+const DEFAULT_RPC_TIMEOUT_MS = 10_000
 
 export type CreatedInvoice = {
   invoiceAddress: string
@@ -35,14 +49,24 @@ type FiberFetch = (url: string, init?: RequestInit) => Promise<Response>
 export class FiberClient {
   readonly url: string
   private readonly fetchImpl: FiberFetch
+  private readonly timeoutMs: number
   private nextId = 0
 
-  constructor(url: string, fetchImpl: FiberFetch = fetch) {
+  constructor(
+    url: string,
+    fetchImpl: FiberFetch = fetch,
+    options: { timeoutMs?: number } = {}
+  ) {
     if (url.trim().length === 0) {
       throw new Error("Fiber RPC URL is required")
     }
+    const timeoutMs = options.timeoutMs ?? DEFAULT_RPC_TIMEOUT_MS
+    if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) {
+      throw new Error("Fiber RPC timeoutMs must be a positive integer")
+    }
     this.url = url
     this.fetchImpl = fetchImpl
+    this.timeoutMs = timeoutMs
   }
 
   async newInvoice(params: NewInvoiceParams): Promise<CreatedInvoice> {
@@ -91,6 +115,49 @@ export class FiberClient {
     return readDryRunPayment(result)
   }
 
+  async listChannels(
+    params: {
+      pubkey?: string
+      includeClosed?: boolean
+      onlyPending?: boolean
+    } = {}
+  ): Promise<FiberChannel[]> {
+    const body: Record<string, unknown> = {}
+    if (params.pubkey !== undefined) body.pubkey = params.pubkey
+    if (params.includeClosed !== undefined) {
+      body.include_closed = params.includeClosed
+    }
+    if (params.onlyPending !== undefined) {
+      body.only_pending = params.onlyPending
+    }
+    const result = await this.call("list_channels", body)
+    return readChannelList(result)
+  }
+
+  async sendKeysend(input: {
+    targetPubkey: string
+    amountShannons: bigint
+    maxFeeShannons?: bigint
+  }): Promise<KeysendResult> {
+    const targetPubkey = input.targetPubkey.trim()
+    if (targetPubkey.length === 0) {
+      throw new Error("targetPubkey is required")
+    }
+    if (input.amountShannons <= 0n) {
+      throw new Error("keysend amount must be positive")
+    }
+    const param: Record<string, unknown> = {
+      target_pubkey: targetPubkey,
+      amount: toFiberHex(input.amountShannons),
+      keysend: true,
+    }
+    if (input.maxFeeShannons !== undefined) {
+      param.max_fee_amount = toFiberHex(input.maxFeeShannons)
+    }
+    const result = await this.call("send_payment", param)
+    return readKeysendResult(result)
+  }
+
   private async call(
     method: string,
     param: Record<string, unknown>
@@ -108,6 +175,7 @@ export class FiberClient {
           method,
           params: [param],
         }),
+        signal: AbortSignal.timeout(this.timeoutMs),
       })
     } catch (error) {
       const message = error instanceof Error ? error.message : "request failed"
@@ -122,7 +190,12 @@ export class FiberClient {
       )
     }
 
-    const body: unknown = await response.json()
+    let body: unknown
+    try {
+      body = await response.json()
+    } catch {
+      throw new FiberRpcError("Fiber RPC returned invalid JSON", -1, method)
+    }
     const record = requireRecord(body, method)
     if (
       "error" in record &&
@@ -141,6 +214,9 @@ export class FiberClient {
     return record.result
   }
 }
+
+export { isChannelReady, summarizeInboundLiquidity }
+export type { FiberChannel, InboundLiquiditySummary }
 
 function assertNoPreimage(params: NewInvoiceParams): void {
   if ("payment_preimage" in params) {
@@ -168,9 +244,17 @@ function readCreatedInvoice(value: unknown, method: string): CreatedInvoice {
   const record = requireRecord(value, method)
   const invoice = requireRecord(record.invoice, method)
   const data = requireRecord(invoice.data, method)
-  const paymentHash = requireHash(
-    typeof data.payment_hash === "string" ? data.payment_hash : ""
-  )
+  const rawHash =
+    typeof data.payment_hash === "string"
+      ? data.payment_hash.trim().toLowerCase()
+      : ""
+  if (!isHash256(rawHash)) {
+    throw new FiberRpcError(
+      "invoice response has invalid payment_hash",
+      -1,
+      method
+    )
+  }
   const currency = typeof invoice.currency === "string" ? invoice.currency : ""
   if (!isFiberCurrency(currency)) {
     throw new FiberRpcError(
@@ -192,8 +276,8 @@ function readCreatedInvoice(value: unknown, method: string): CreatedInvoice {
   }
   return {
     invoiceAddress: address,
-    paymentHash,
-    amountShannons: readAmount(invoice.amount),
+    paymentHash: rawHash,
+    amountShannons: readAmount(invoice.amount, method),
     currency,
   }
 }
@@ -208,11 +292,25 @@ function readInvoiceSnapshot(value: unknown, method: string): InvoiceSnapshot {
   return { ...created, status }
 }
 
-function readAmount(value: unknown): bigint {
+function readAmount(value: unknown, method: string): bigint {
   if (typeof value !== "string") {
-    throw new Error("invoice amount must be a Fiber hex integer")
+    throw new FiberRpcError(
+      "invoice amount must be a Fiber hex integer",
+      -1,
+      method
+    )
   }
-  return parseFiberHex(value)
+  try {
+    return parseFiberHex(value)
+  } catch (error) {
+    throw new FiberRpcError(
+      error instanceof Error
+        ? error.message
+        : "invoice amount must be a Fiber hex integer",
+      -1,
+      method
+    )
+  }
 }
 
 function requireRecord(

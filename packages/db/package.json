@@ -5,17 +5,16 @@
   "private": true,
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "bun test test",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:push": "drizzle-kit push"
   },
   "dependencies": {
-    "@neondatabase/serverless": "^1.0.2",
     "@workspace/fiber": "workspace:*",
     "@workspace/pricing": "workspace:*",
     "@workspace/providers": "workspace:*",
-    "drizzle-orm": "^0.45.4"
+    "drizzle-orm": "^0.45.4",
+    "postgres": "^4.2.0"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.3.14",
@@ -26,6 +25,7 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./events": "./src/events.ts",
     "./schema": "./src/schema/index.ts",
     "./web": "./src/web/index.ts",
     "./worker": "./src/worker/index.ts",

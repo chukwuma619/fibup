@@ -8,12 +8,15 @@ export const COINGECKO_PRICE_URL =
 export const BINANCE_CKBUSDT_URL =
   "https://api.binance.com/api/v3/ticker/price?symbol=CKBUSDT"
 
+const DEFAULT_PRICE_TIMEOUT_MS = 8_000
+
 export type PriceFetch = (url: string, init?: RequestInit) => Promise<Response>
 
 export async function fetchVerifiedTick(input: {
   apiKey: string
   fetchImpl?: PriceFetch
   now?: Date
+  timeoutMs?: number
 }): Promise<VerifiedTick> {
   const apiKey = input.apiKey.trim()
   if (apiKey.length === 0) {
@@ -21,20 +24,54 @@ export async function fetchVerifiedTick(input: {
   }
   const fetchImpl = input.fetchImpl ?? fetch
   const now = input.now ?? new Date()
+  const timeoutMs = input.timeoutMs ?? DEFAULT_PRICE_TIMEOUT_MS
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) {
+    throw new PriceError("timeoutMs must be a positive integer", "invalid")
+  }
   const [geckoResponse, binanceResponse] = await Promise.all([
-    fetchImpl(COINGECKO_PRICE_URL, {
-      headers: { "x-cg-demo-api-key": apiKey },
-    }),
-    fetchImpl(BINANCE_CKBUSDT_URL),
+    fetchSource(
+      fetchImpl,
+      COINGECKO_PRICE_URL,
+      {
+        headers: { "x-cg-demo-api-key": apiKey },
+        signal: AbortSignal.timeout(timeoutMs),
+      },
+      "CoinGecko"
+    ),
+    fetchSource(
+      fetchImpl,
+      BINANCE_CKBUSDT_URL,
+      { signal: AbortSignal.timeout(timeoutMs) },
+      "Binance"
+    ),
   ])
-  const gecko = readCoinGecko(await readJson(geckoResponse, "CoinGecko"))
-  const binance = readBinance(await readJson(binanceResponse, "Binance"))
-  return verifyTick({
-    coingeckoUsd: gecko.usd,
-    coingeckoNgn: gecko.ngn,
-    binanceCkbUsdt: binance,
-    fetchedAt: now,
-  })
+  try {
+    const gecko = readCoinGecko(await readJson(geckoResponse, "CoinGecko"))
+    const binance = readBinance(await readJson(binanceResponse, "Binance"))
+    return verifyTick({
+      coingeckoUsd: gecko.usd,
+      coingeckoNgn: gecko.ngn,
+      binanceCkbUsdt: binance,
+      fetchedAt: now,
+    })
+  } finally {
+    void geckoResponse.body?.cancel().catch(() => undefined)
+    void binanceResponse.body?.cancel().catch(() => undefined)
+  }
+}
+
+async function fetchSource(
+  fetchImpl: PriceFetch,
+  url: string,
+  init: RequestInit,
+  source: string
+): Promise<Response> {
+  try {
+    return await fetchImpl(url, init)
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "request failed"
+    throw new PriceError(`${source} request failed: ${detail}`, "upstream")
+  }
 }
 
 async function readJson(response: Response, source: string): Promise<unknown> {

@@ -20,10 +20,14 @@ export {
   type HoldInvoiceInput,
 } from "./invoice.ts"
 export { FiberRpcError } from "./errors.ts"
-export { type DryRunPayment } from "./payment.ts"
+export { type DryRunPayment, type KeysendResult } from "./payment.ts"
 export {
   FiberClient,
+  isChannelReady,
+  summarizeInboundLiquidity,
   type CreatedInvoice,
+  type FiberChannel,
+  type InboundLiquiditySummary,
   type InvoiceSnapshot,
   type NewInvoiceParams,
 } from "./rpc.ts"

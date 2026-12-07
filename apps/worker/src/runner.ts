@@ -1,11 +1,8 @@
-import { requeryPurchasing } from "./jobs/fulfill.ts"
+import { enforceDeadlines, requeryPurchasing } from "./jobs/fulfill.ts"
 import { expireUnpaidOrders, watchAwaitingPayment } from "./jobs/holds.ts"
 import { createInvoices } from "./jobs/invoices.ts"
-import {
-  enforceDeadlines,
-  finishRefunds,
-  settlePending,
-} from "./jobs/settle.ts"
+import { finishRefunds, settlePending } from "./jobs/settle.ts"
+import { DEFAULT_HOLD_DEADLINE_MS } from "./lib/hold-window.ts"
 import {
   emptyResult,
   type JobContext,
@@ -22,6 +19,9 @@ export async function runOnce(input: RunOnceInput): Promise<RunOnceResult> {
     providers: input.providers,
     currency: input.currency ?? "Fibt",
     hashAlgorithm: input.hashAlgorithm ?? "ckb_hash",
+    holdWindowMs: input.holdWindowMs ?? DEFAULT_HOLD_DEADLINE_MS,
+    failoverOrder: input.failoverOrder ?? [],
+    seenOrderIds: new Set<string>(),
     now: input.now ?? new Date(),
     result: emptyResult(),
   }

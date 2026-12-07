@@ -26,7 +26,7 @@ export async function openTestDatabase(): Promise<TestDatabase> {
   return {
     client,
     reset: async () => {
-      await client.exec("TRUNCATE orders, price_ticks CASCADE")
+      await client.exec("TRUNCATE orders, price_ticks, node_liquidity CASCADE")
     },
     close: async () => {
       await client.close()

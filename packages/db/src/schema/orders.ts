@@ -36,12 +36,16 @@ export const PROVIDER_STATUSES = [
   "failed",
 ] as const
 
+export const FIBER_ASSETS = ["CKB", "RUSD"] as const
+
 export const orderStatus = pgEnum("order_status", ORDER_STATUSES)
 
 export const fiberInvoiceStatus = pgEnum(
   "fiber_invoice_status",
   FIBER_INVOICE_STATUSES
 )
+
+export const fiberAsset = pgEnum("fiber_asset", FIBER_ASSETS)
 
 export const topupProduct = pgEnum("topup_product", PRODUCTS)
 
@@ -75,12 +79,37 @@ export const priceTicks = pgTable(
   (table) => [index("price_ticks_fetched_at_idx").on(table.fetchedAt)]
 )
 
+export const nodeLiquidity = pgTable("node_liquidity", {
+  asset: fiberAsset("asset").primaryKey(),
+  maxInboundShannons: bigint("max_inbound_shannons", {
+    mode: "bigint",
+  }).notNull(),
+  totalInboundShannons: bigint("total_inbound_shannons", {
+    mode: "bigint",
+  }).notNull(),
+  totalOutboundShannons: bigint("total_outbound_shannons", {
+    mode: "bigint",
+  }).notNull(),
+  readyChannels: integer("ready_channels").notNull(),
+  checkedAt: timestamp("checked_at", {
+    withTimezone: true,
+    mode: "date",
+  }).notNull(),
+  updatedAt: timestamp("updated_at", {
+    withTimezone: true,
+    mode: "date",
+  })
+    .notNull()
+    .defaultNow(),
+})
+
 export const orders = pgTable(
   "orders",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     capabilityTokenHash: bytea("capability_token_hash").notNull(),
     status: orderStatus("status").notNull().default("creating_invoice"),
+    asset: fiberAsset("asset").notNull().default("CKB"),
     product: topupProduct("product").notNull(),
     network: mobileNetwork("network").notNull(),
     recipient: text("recipient").notNull(),
@@ -130,6 +159,12 @@ export const orders = pgTable(
       .default("waiting"),
     providerRef: text("provider_ref"),
     providerToken: text("provider_token"),
+    nextCheckAt: timestamp("next_check_at", {
+      withTimezone: true,
+      mode: "date",
+    }),
+    attemptCount: integer("attempt_count").notNull().default(0),
+    lastError: text("last_error"),
     createdAt: timestamp("created_at", {
       withTimezone: true,
       mode: "date",
@@ -147,16 +182,24 @@ export const orders = pgTable(
     uniqueIndex("orders_capability_token_hash_idx").on(
       table.capabilityTokenHash
     ),
+    uniqueIndex("orders_payment_hash_idx").on(table.paymentHash),
+    uniqueIndex("orders_request_id_idx").on(table.requestId),
     index("orders_status_created_at_idx").on(table.status, table.createdAt),
+    index("orders_status_next_check_at_idx").on(
+      table.status,
+      table.nextCheckAt
+    ),
     index("orders_quote_expires_at_idx").on(table.quoteExpiresAt),
     index("orders_hold_deadline_at_idx").on(table.holdDeadlineAt),
   ]
 )
 
 export type PriceTickRow = typeof priceTicks.$inferSelect
+export type NodeLiquidityRow = typeof nodeLiquidity.$inferSelect
 export type OrderRow = typeof orders.$inferSelect
 export type OrderPatch = Partial<typeof orders.$inferInsert>
 
+export type FiberAsset = (typeof FIBER_ASSETS)[number]
 export type OrderStatus = (typeof ORDER_STATUSES)[number]
 export type ProviderStatus = (typeof PROVIDER_STATUSES)[number]
 

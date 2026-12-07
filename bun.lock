@@ -60,11 +60,11 @@
       "name": "@workspace/db",
       "version": "0.0.0",
       "dependencies": {
-        "@neondatabase/serverless": "^1.0.2",
         "@workspace/fiber": "workspace:*",
         "@workspace/pricing": "workspace:*",
         "@workspace/providers": "workspace:*",
         "drizzle-orm": "^0.45.4",
+        "postgres": "^4.2.0",
       },
       "devDependencies": {
         "@electric-sql/pglite": "^0.3.14",

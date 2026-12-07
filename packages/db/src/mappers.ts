@@ -3,10 +3,21 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 import { hexToBytes, isHash256 } from "@workspace/fiber"
 import { customType } from "drizzle-orm/pg-core"
 
-import type { OrderRow, PriceTickRow } from "./schema/index.ts"
-import type { PriceTick, PublicOrder, WorkerOrder } from "./types.ts"
+import type {
+  NodeLiquidityRow,
+  OrderRow,
+  PriceTickRow,
+} from "./schema/index.ts"
+import type {
+  NodeLiquidity,
+  PriceTick,
+  PublicOrder,
+  WorkerOrder,
+} from "./types.ts"
 
 const TOKEN_BYTES = 32
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export const bytea = customType<{ data: Uint8Array; driverData: Buffer }>({
   dataType() {
@@ -19,6 +30,10 @@ export const bytea = customType<{ data: Uint8Array; driverData: Buffer }>({
     return bytesFromDriver(value)
   },
 })
+
+export function isUuid(value: string): boolean {
+  return UUID_PATTERN.test(value)
+}
 
 export function newCapabilityToken(): string {
   return randomBytes(TOKEN_BYTES).toString("base64url")
@@ -50,10 +65,23 @@ export function toPriceTick(row: PriceTickRow): PriceTick {
   }
 }
 
+export function toNodeLiquidity(row: NodeLiquidityRow): NodeLiquidity {
+  return {
+    asset: row.asset,
+    maxInboundShannons: asBigint(row.maxInboundShannons),
+    totalInboundShannons: asBigint(row.totalInboundShannons),
+    totalOutboundShannons: asBigint(row.totalOutboundShannons),
+    readyChannels: row.readyChannels,
+    checkedAt: asDate(row.checkedAt),
+    updatedAt: asDate(row.updatedAt),
+  }
+}
+
 export function toPublicOrder(row: OrderRow): PublicOrder {
   return {
     id: row.id,
     status: row.status,
+    asset: row.asset,
     product: row.product,
     network: row.network,
     recipient: row.recipient,
@@ -78,6 +106,9 @@ export function toPublicOrder(row: OrderRow): PublicOrder {
     providerStatus: row.providerStatus,
     providerRef: row.providerRef,
     providerToken: row.providerToken,
+    nextCheckAt: asDateOrNull(row.nextCheckAt),
+    attemptCount: row.attemptCount,
+    lastError: row.lastError,
     createdAt: asDate(row.createdAt),
     updatedAt: asDate(row.updatedAt),
   }

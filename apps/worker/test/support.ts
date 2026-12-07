@@ -13,6 +13,7 @@ import type { PriceSources } from "@workspace/pricing"
 import {
   MockProvider,
   type Provider,
+  type ProviderName,
   type TopupRequest,
   type TopupResult,
 } from "@workspace/providers"
@@ -33,7 +34,8 @@ export async function openDatabase(): Promise<TestDatabase> {
 
 export async function placeOrder(
   recipient = "08011111111",
-  now = QUOTED_AT
+  now = QUOTED_AT,
+  provider: ProviderName = "mock"
 ): Promise<WorkerOrder> {
   const tick = await insertPriceTick({
     ...sources,
@@ -45,7 +47,7 @@ export async function placeOrder(
     recipient,
     amountNgn: 100,
     priceTickId: tick.id,
-    provider: "mock",
+    provider,
     quotedAt: now,
     now,
   })
@@ -71,6 +73,18 @@ export class FiberNode {
   readonly calls: { method: string; param: Record<string, unknown> }[] = []
   holdSettle = false
   failNextNewInvoice = false
+  duplicateMessage = "invoice already exists"
+  channels: Record<string, unknown>[] = [
+    {
+      channel_id: `0x${"aa".repeat(32)}`,
+      pubkey: "02aa",
+      state: { state_name: "CHANNEL_READY" },
+      enabled: true,
+      local_balance: "0x5f5e100",
+      remote_balance: "0x3b9aca00",
+      funding_udt_type_script: null,
+    },
+  ]
   private readonly invoices = new Map<string, StoredInvoice>()
 
   client(): FiberClient {
@@ -105,6 +119,25 @@ export class FiberNode {
     invoice.status = status
   }
 
+  createRawInvoice(input: {
+    paymentHash: string
+    amount: string
+    currency?: string
+    status?: FiberInvoiceStatus
+    hashAlgorithm?: FiberHashAlgorithm
+  }): StoredInvoice {
+    const invoice: StoredInvoice = {
+      address: `fibt1${this.invoices.size.toString(16)}`,
+      paymentHash: input.paymentHash,
+      amount: input.amount,
+      currency: input.currency ?? "Fibt",
+      status: input.status ?? "Open",
+      hashAlgorithm: input.hashAlgorithm ?? "ckb_hash",
+    }
+    this.invoices.set(input.paymentHash, invoice)
+    return invoice
+  }
+
   private handle(
     method: string,
     param: Record<string, unknown>
@@ -118,6 +151,8 @@ export class FiberNode {
         return this.cancel(param)
       case "settle_invoice":
         return this.settle(param)
+      case "list_channels":
+        return { channels: this.channels }
       default:
         throw new FiberRpcError(`unexpected method ${method}`, -1, method)
     }
@@ -133,17 +168,14 @@ export class FiberNode {
     }
     const paymentHash = stringField(param.payment_hash)
     if (this.invoices.has(paymentHash)) {
-      throw new Error("invoice already exists")
+      throw new Error(this.duplicateMessage)
     }
-    const invoice: StoredInvoice = {
-      address: `fibt1${this.invoices.size.toString(16)}`,
+    const invoice = this.createRawInvoice({
       paymentHash,
       amount: stringField(param.amount),
       currency: stringField(param.currency),
-      status: "Open",
       hashAlgorithm: param.hash_algorithm === "sha256" ? "sha256" : "ckb_hash",
-    }
-    this.invoices.set(paymentHash, invoice)
+    })
     return this.snapshot(invoice)
   }
 
@@ -190,13 +222,15 @@ export class FiberNode {
 }
 
 export class RecordingProvider implements Provider {
-  readonly name = "mock" as const
+  readonly name: ProviderName
   readonly purchases: TopupRequest[] = []
   readonly requeries: string[] = []
 
   constructor(
     private readonly inner: Provider = new MockProvider(() => QUOTED_AT)
-  ) {}
+  ) {
+    this.name = inner.name
+  }
 
   async purchase(request: TopupRequest): Promise<TopupResult> {
     this.purchases.push(request)

@@ -29,6 +29,7 @@ export function readVtpass(body: unknown, requestId: string): VtpassReading {
       return { kind: "result", result: processed(body, requestId) }
     case "001":
     case "044":
+    case "083":
     case "089":
     case "099":
       return { kind: "result", result: outcome("pending", body, requestId) }
@@ -58,7 +59,6 @@ export function readVtpass(body: unknown, requestId: string): VtpassReading {
     case "034":
     case "035":
     case "040":
-    case "083":
     case "085":
     case "087":
     case "091":
@@ -95,10 +95,11 @@ function transactionStatus(body: Record<string, unknown>): TopupStatus {
   const transactions = transactionsOf(body)
   const status = transactions?.status
   if (typeof status !== "string") return "pending"
-  switch (status) {
+  switch (status.trim().toLowerCase()) {
     case "delivered":
       return "delivered"
     case "failed":
+    case "reversed":
       return "failed"
     case "pending":
     case "initiated":

@@ -5,7 +5,17 @@ import {
   type FiberCurrency,
   type FiberHashAlgorithm,
 } from "@workspace/fiber"
-import type { VtpassKeys } from "@workspace/providers"
+import {
+  PROVIDER_NAMES,
+  type ProviderName,
+  type VtpassKeys,
+} from "@workspace/providers"
+
+import {
+  DEFAULT_HOLD_DEADLINE_MS,
+  MAX_SAFE_HOLD_MS,
+  MIN_HOLD_DEADLINE_MS,
+} from "./lib/hold-window.ts"
 
 const DEFAULT_FIBER_RPC_URL = "http://127.0.0.1:8227"
 
@@ -17,6 +27,8 @@ export type WorkerConfig = {
   currency: FiberCurrency
   hashAlgorithm: FiberHashAlgorithm
   pollMs: number
+  holdDeadlineMs: number
+  failoverProviders: ProviderName[]
   vtpass?: {
     keys: VtpassKeys
     baseUrl?: string
@@ -35,6 +47,8 @@ export function readWorkerConfig(
     currency: readCurrency(env.FIBER_CURRENCY),
     hashAlgorithm: readHashAlgorithm(env.FIBER_HASH_ALGORITHM),
     pollMs: readPoll(env.WORKER_POLL_MS),
+    holdDeadlineMs: readHoldDeadline(env.HOLD_DEADLINE_MS),
+    failoverProviders: readFailover(env.PROVIDER_FAILOVER_ORDER),
     vtpass: readVtpass(env, demo),
   }
 }
@@ -77,6 +91,41 @@ function readPoll(value: string | undefined): number {
     throw new Error("WORKER_POLL_MS must be an integer of at least 200")
   }
   return parsed
+}
+
+function readHoldDeadline(value: string | undefined): number {
+  if (value === undefined || value.trim() === "") {
+    return DEFAULT_HOLD_DEADLINE_MS
+  }
+  const parsed = Number(value)
+  if (
+    !Number.isSafeInteger(parsed) ||
+    parsed < MIN_HOLD_DEADLINE_MS ||
+    parsed > MAX_SAFE_HOLD_MS
+  ) {
+    throw new Error(
+      `HOLD_DEADLINE_MS must be an integer between ${MIN_HOLD_DEADLINE_MS} and ${MAX_SAFE_HOLD_MS}`
+    )
+  }
+  return parsed
+}
+
+function readFailover(value: string | undefined): ProviderName[] {
+  const trimmed = value?.trim() ?? ""
+  if (trimmed === "") return []
+  const result: ProviderName[] = []
+  for (const part of trimmed.split(",")) {
+    const name = part.trim()
+    if (name === "") continue
+    if (!PROVIDER_NAMES.includes(name as ProviderName)) {
+      throw new Error(`PROVIDER_FAILOVER_ORDER has unknown provider: ${name}`)
+    }
+    const provider = name as ProviderName
+    if (!result.includes(provider)) {
+      result.push(provider)
+    }
+  }
+  return result
 }
 
 function readVtpass(

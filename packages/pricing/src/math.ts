@@ -1,5 +1,6 @@
 import { PriceError } from "./errors.ts"
 import {
+  MAX_CLOCK_SKEW_MS,
   MAX_DIVERGENCE,
   MAX_TICK_AGE_MS,
   PRICE_CACHE_MS,
@@ -81,7 +82,7 @@ export function shouldRefetchPrice(fetchedAt: Date, now: Date): boolean {
 
 function assertTickFresh(fetchedAt: Date, quotedAt: Date): void {
   const age = quotedAt.getTime() - fetchedAt.getTime()
-  if (age < 0) {
+  if (age < -MAX_CLOCK_SKEW_MS) {
     throw new PriceError("tick was fetched after the quote time", "invalid")
   }
   if (age > MAX_TICK_AGE_MS) {

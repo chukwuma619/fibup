@@ -2,6 +2,10 @@ import {
   attachInvoice,
   claimCreatingInvoice,
   decryptOrderPreimage,
+  recordFiberStatus,
+  recordOrderError,
+  releaseInvoiceClaim,
+  sealUnpaidOrder,
   storePreimage,
   type WorkerOrder,
 } from "@workspace/db/worker"
@@ -12,6 +16,8 @@ import {
   randomPreimage,
 } from "@workspace/fiber"
 
+import { INVOICE_RETRY_MS } from "../lib/backoff.ts"
+import { holdDeadline } from "../lib/hold-window.ts"
 import type { JobContext } from "../types.ts"
 
 const CLAIM_BATCH = 20
@@ -24,10 +30,16 @@ export async function createInvoices(ctx: JobContext): Promise<void> {
       const created = await createInvoice(ctx, claimed)
       if (created) ctx.result.invoicesCreated += 1
     } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "invoice creation failed"
+      await releaseInvoiceClaim(claimed.id, {
+        error: message,
+        nextCheckAt: new Date(ctx.now.getTime() + INVOICE_RETRY_MS),
+        now: ctx.now,
+      })
       ctx.result.failures.push({
         orderId: claimed.id,
-        message:
-          error instanceof Error ? error.message : "invoice creation failed",
+        message,
       })
     }
   }
@@ -59,11 +71,44 @@ async function createInvoice(
   } catch (error) {
     if (!invoiceExists(error)) throw error
     const existing = await ctx.fiber.getInvoice(hash)
+    if (
+      existing.amountShannons !== order.amountShannons ||
+      existing.currency !== ctx.currency
+    ) {
+      throw new Error(
+        "existing node invoice does not match order amount or currency",
+        { cause: error }
+      )
+    }
     const attached = await attachInvoice(order.id, {
       invoiceAddress: existing.invoiceAddress,
       now: ctx.now,
     })
-    return attached !== null
+    if (attached === null) return false
+    if (existing.status === "Received") {
+      await recordFiberStatus(attached.id, {
+        status: "Received",
+        holdDeadlineAt: holdDeadline(ctx.now, ctx.holdWindowMs),
+        now: ctx.now,
+      })
+    } else if (
+      existing.status === "Cancelled" ||
+      existing.status === "Expired"
+    ) {
+      await recordFiberStatus(attached.id, {
+        status: existing.status,
+        now: ctx.now,
+      })
+      await sealUnpaidOrder(attached.id, ctx.now)
+      return false
+    } else if (existing.status === "Paid") {
+      await recordOrderError(attached.id, {
+        error: "existing node invoice is already Paid",
+        now: ctx.now,
+      })
+      throw new Error("existing node invoice is already Paid", { cause: error })
+    }
+    return true
   }
 }
 
@@ -95,5 +140,8 @@ async function preimageFor(
 }
 
 function invoiceExists(error: unknown): boolean {
-  return error instanceof FiberRpcError && /already exists/i.test(error.message)
+  return (
+    error instanceof FiberRpcError &&
+    /already exists|duplicated invoice/i.test(error.message)
+  )
 }

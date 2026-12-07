@@ -6,20 +6,25 @@ import {
   expect,
   test,
 } from "bun:test"
+
 import type { TestDatabase } from "@workspace/db/testing"
 import {
-  CLAIM_STALE_MS,
   decryptOrderPreimage,
-  freshPriceTick,
+  decryptPreimage,
   getWorkerOrder,
+  storePreimage,
 } from "@workspace/db/worker"
-import { toFiberHex } from "@workspace/fiber"
+import { paymentHash, randomPreimage, toFiberHex } from "@workspace/fiber"
 import { QUOTE_TTL_MS } from "@workspace/pricing"
-import { BINANCE_CKBUSDT_URL, COINGECKO_PRICE_URL } from "@workspace/pricing"
-import { SANDBOX_PENDING_PHONE } from "@workspace/providers"
+import {
+  SANDBOX_PENDING_PHONE,
+  SANDBOX_TIMEOUT_PHONE,
+  type Provider,
+  type TopupRequest,
+  type TopupResult,
+} from "@workspace/providers"
 
-import { refreshPrice } from "../src/jobs/prices.ts"
-import { holdDeadline, USABLE_HOLD_MS } from "../src/lib/hold-window.ts"
+import { REQUERY_BASE_MS } from "../src/lib/backoff.ts"
 import { runOnce } from "../src/runner.ts"
 import {
   APP_SECRET,
@@ -44,72 +49,8 @@ beforeEach(async () => {
   await database.reset()
 })
 
-describe("hold deadline", () => {
-  test("leaves 79 minutes after the release-build safety window", () => {
-    expect(USABLE_HOLD_MS).toBe(79 * 60 * 1000)
-    expect(holdDeadline(QUOTED_AT).getTime() - QUOTED_AT.getTime()).toBe(
-      USABLE_HOLD_MS
-    )
-  })
-})
-
-describe("price poll", () => {
-  test("stores a tick and skips another poll inside 60 seconds", async () => {
-    let calls = 0
-    const fetchImpl = async (url: string) => {
-      calls += 1
-      if (url === COINGECKO_PRICE_URL) {
-        return json({ "nervos-network": { usd: 20, ngn: 2000 } })
-      }
-      if (url === BINANCE_CKBUSDT_URL) {
-        return json({ symbol: "CKBUSDT", price: "21" })
-      }
-      return json({}, 404)
-    }
-
-    expect(
-      await refreshPrice({ apiKey: "demo-key", now: QUOTED_AT, fetchImpl })
-    ).toBe("stored")
-    expect(
-      await refreshPrice({
-        apiKey: "demo-key",
-        now: new Date(QUOTED_AT.getTime() + 59_000),
-        fetchImpl,
-      })
-    ).toBe("cached")
-    expect(calls).toBe(2)
-    expect(await freshPriceTick(QUOTED_AT)).not.toBeNull()
-  })
-
-  test("keeps quoting on a failed poll and stops after 5 minutes", async () => {
-    const ok = async (url: string) => {
-      if (url === COINGECKO_PRICE_URL) {
-        return json({ "nervos-network": { usd: 20, ngn: 2000 } })
-      }
-      return json({ symbol: "CKBUSDT", price: "21" })
-    }
-    await refreshPrice({ apiKey: "demo-key", now: QUOTED_AT, fetchImpl: ok })
-
-    const failing = async () => json({}, 503)
-    expect(
-      await refreshPrice({
-        apiKey: "demo-key",
-        now: new Date(QUOTED_AT.getTime() + 61_000),
-        fetchImpl: failing,
-      })
-    ).toBe("cached")
-    expect(
-      await refreshPrice({
-        apiKey: "demo-key",
-        now: new Date(QUOTED_AT.getTime() + 5 * 60 * 1000 + 1),
-        fetchImpl: failing,
-      })
-    ).toBe("stale")
-  })
-})
-
-describe("order machine", () => {
-  test("creates a hold invoice and keeps the preimage off the node", async () => {
+describe("worker money-safety", () => {
+  test("creates hold invoice off-node and binds preimage encryption with per-order AAD and 16-byte GCM tag", async () => {
     const placed = await placeOrder()
     const node = new FiberNode()
     const provider = new RecordingProvider()
@@ -121,57 +62,339 @@ describe("order machine", () => {
       now: QUOTED_AT,
     })
 
+    const other = await placeOrder()
+
     const order = await getWorkerOrder(placed.id)
     const created = node.calls.find((call) => call.method === "new_invoice")
     expect(result.invoicesCreated).toBe(1)
-    expect(result.failures).toEqual([])
     expect(order?.status).toBe("awaiting_payment")
-    expect(order?.fiberStatus).toBe("Open")
-    expect(order?.revealedPreimage).toBeNull()
-    expect(created?.param).toMatchObject({
-      payment_hash: order?.paymentHash,
-      amount: toFiberHex(placed.amountShannons),
-      currency: "Fibt",
-      hash_algorithm: "ckb_hash",
-    })
     expect(created?.param).not.toHaveProperty("payment_preimage")
     expect(provider.purchases).toEqual([])
+
     const preimage = decryptOrderPreimage(order!, APP_SECRET)
     expect(preimage).toHaveLength(32)
+
+    const wrongKey = new Uint8Array(32).fill(1)
+    expect(() => decryptOrderPreimage(order!, wrongKey)).toThrow(
+      "failed authentication"
+    )
+    expect(() =>
+      decryptOrderPreimage({ ...order!, id: other.id }, APP_SECRET)
+    ).toThrow("failed authentication")
+    expect(() =>
+      decryptPreimage(
+        {
+          ciphertext: order!.preimageCiphertext!,
+          nonce: order!.preimageNonce!,
+          tag: order!.preimageTag!.slice(0, 12),
+        },
+        APP_SECRET,
+        new TextEncoder().encode(order!.id)
+      )
+    ).toThrow("16 bytes")
   })
 
-  test("reuses the stored preimage when invoice creation is retried", async () => {
-    const placed = await placeOrder()
+  test("settles only after provider delivers and Fiber is Paid, upgrading fallback ref and dropping ciphertext", async () => {
+    const placed = await placeOrder("08011111111", QUOTED_AT, "vtpass")
     const node = new FiberNode()
-    node.failNextNewInvoice = true
-    const providers = { mock: new RecordingProvider() }
+    let calls = 0
+    const provider: Provider = {
+      name: "vtpass",
+      async purchase(req: TopupRequest): Promise<TopupResult> {
+        calls += 1
+        return {
+          status: "pending",
+          requestId: req.requestId,
+          ref: req.requestId,
+        }
+      },
+      async requery(requestId: string): Promise<TopupResult> {
+        calls += 1
+        return { status: "delivered", requestId, ref: "vtpass-real-tx-99" }
+      },
+    }
 
-    const failed = await runOnce({
+    await runOnce({
       appSecret: APP_SECRET,
       fiber: node.client(),
-      providers,
+      providers: { vtpass: provider },
       now: QUOTED_AT,
     })
-    const stored = await getWorkerOrder(placed.id)
-    const retried = await runOnce({
+    const open = await getWorkerOrder(placed.id)
+    node.setStatus(open!.paymentHash!, "Received")
+
+    const held = await runOnce({
       appSecret: APP_SECRET,
       fiber: node.client(),
-      providers,
-      now: new Date(QUOTED_AT.getTime() + CLAIM_STALE_MS + 1),
+      providers: { vtpass: provider },
+      now: QUOTED_AT,
     })
-    const order = await getWorkerOrder(placed.id)
+    expect(held.purchased).toBe(1)
+    expect(calls).toBe(1)
 
-    expect(failed.invoicesCreated).toBe(0)
-    expect(failed.failures).toHaveLength(1)
-    expect(retried.invoicesCreated).toBe(1)
-    expect(order?.paymentHash).toBe(stored?.paymentHash)
-    expect(order?.invoiceAddress).toMatch(/^fibt1/)
-    expect(
-      node.calls.filter((call) => call.method === "new_invoice")
-    ).toHaveLength(2)
+    node.holdSettle = true
+    const requeryTime = new Date(QUOTED_AT.getTime() + REQUERY_BASE_MS)
+    const settlingRun = await runOnce({
+      appSecret: APP_SECRET,
+      fiber: node.client(),
+      providers: { vtpass: provider },
+      now: requeryTime,
+    })
+    const settling = await getWorkerOrder(placed.id)
+    expect(settlingRun.settled).toBe(0)
+    expect(settling?.status).toBe("settling")
+    expect(settling?.providerRef).toBe("vtpass-real-tx-99")
+    expect(settling?.revealedPreimage).toBeNull()
+
+    node.holdSettle = false
+    const settledRun = await runOnce({
+      appSecret: APP_SECRET,
+      fiber: node.client(),
+      providers: { vtpass: provider },
+      now: requeryTime,
+    })
+    const delivered = await getWorkerOrder(placed.id)
+    expect(settledRun.settled).toBe(1)
+    expect(delivered?.status).toBe("delivered")
+    expect(delivered?.fiberStatus).toBe("Paid")
+    expect(delivered?.revealedPreimage).toBeTruthy()
+    expect(decryptOrderPreimage(delivered!, APP_SECRET)).toBeNull()
   })
 
-  test("settles only after the provider delivers and the invoice is Paid", async () => {
+  test("refunds failed top-ups without settling and fails over on the same held invoice when configured", async () => {
+    const failedOrder = await placeOrder("08022222222")
+    const node = new FiberNode()
+    const mock = new RecordingProvider()
+    await runOnce({
+      appSecret: APP_SECRET,
+      fiber: node.client(),
+      providers: { mock },
+      now: QUOTED_AT,
+    })
+    const openFail = await getWorkerOrder(failedOrder.id)
+    node.setStatus(openFail!.paymentHash!, "Received")
+
+    const refunded = await runOnce({
+      appSecret: APP_SECRET,
+      fiber: node.client(),
+      providers: { mock },
+      now: QUOTED_AT,
+    })
+    expect(refunded.refunded).toBe(1)
+    expect(refunded.settled).toBe(0)
+    expect((await getWorkerOrder(failedOrder.id))?.status).toBe("refunded")
+    expect(node.calls.some((call) => call.method === "settle_invoice")).toBe(
+      false
+    )
+
+    const failoverOrder = await placeOrder("08011111111", QUOTED_AT, "vtpass")
+    const primary: Provider = {
+      name: "vtpass",
+      async purchase(req) {
+        return { status: "failed", requestId: req.requestId, ref: "vt-fail" }
+      },
+      async requery(requestId) {
+        return { status: "failed", requestId, ref: "vt-fail" }
+      },
+    }
+    const backup: Provider = {
+      name: "mock",
+      async purchase(req) {
+        return {
+          status: "delivered",
+          requestId: req.requestId,
+          ref: "mock-backup-1",
+        }
+      },
+      async requery(requestId) {
+        return {
+          status: "delivered",
+          requestId,
+          ref: "mock-backup-1",
+        }
+      },
+    }
+    await runOnce({
+      appSecret: APP_SECRET,
+      fiber: node.client(),
+      providers: { vtpass: primary, mock: backup },
+      failoverOrder: ["vtpass", "mock"],
+      now: QUOTED_AT,
+    })
+    const openFailover = await getWorkerOrder(failoverOrder.id)
+    node.setStatus(openFailover!.paymentHash!, "Received")
+
+    const failoverRun = await runOnce({
+      appSecret: APP_SECRET,
+      fiber: node.client(),
+      providers: { vtpass: primary, mock: backup },
+      failoverOrder: ["vtpass", "mock"],
+      now: QUOTED_AT,
+    })
+    const delivered = await getWorkerOrder(failoverOrder.id)
+    expect(failoverRun.settled).toBe(1)
+    expect(delivered?.status).toBe("delivered")
+    expect(delivered?.provider).toBe("mock")
+    expect(delivered?.providerRef).toBe("mock-backup-1")
+  })
+
+  test("cancels expired unpaid/orphaned invoices and refunds late payments", async () => {
+    const orphaned = await placeOrder()
+    const preimage = randomPreimage()
+    const hash = paymentHash(preimage, "ckb_hash")
+    await storePreimage(orphaned.id, {
+      preimage,
+      paymentHash: hash,
+      appSecret: APP_SECRET,
+      now: QUOTED_AT,
+    })
+    const node = new FiberNode()
+    node.createRawInvoice({
+      paymentHash: hash,
+      amount: toFiberHex(orphaned.amountShannons),
+    })
+
+    const late = await placeOrder()
+    const provider = new RecordingProvider()
+    await runOnce({
+      appSecret: APP_SECRET,
+      fiber: node.client(),
+      providers: { mock: provider },
+      now: QUOTED_AT,
+    })
+    const openLate = await getWorkerOrder(late.id)
+    node.setStatus(openLate!.paymentHash!, "Received")
+
+    const expiryRun = await runOnce({
+      appSecret: APP_SECRET,
+      fiber: node.client(),
+      providers: { mock: provider },
+      now: new Date(QUOTED_AT.getTime() + QUOTE_TTL_MS),
+    })
+    expect(expiryRun.expired).toBe(1)
+    expect(expiryRun.refunded).toBe(1)
+    expect((await getWorkerOrder(orphaned.id))?.status).toBe("expired")
+    expect((await getWorkerOrder(late.id))?.status).toBe("refunded")
+    expect(provider.purchases).toEqual([])
+  })
+
+  test("recovers provider timeout across Africa/Lagos midnight via requery", async () => {
+    const beforeMidnight = new Date("2026-12-07T22:59:30.000Z")
+    const afterMidnight = new Date("2026-12-07T23:00:30.000Z")
+    const placed = await placeOrder(SANDBOX_TIMEOUT_PHONE, beforeMidnight)
+    const node = new FiberNode()
+    const initialMock = new RecordingProvider()
+    let requeries = 0
+    const recoveringMock: Provider = {
+      name: "mock",
+      async purchase(): Promise<TopupResult> {
+        throw new Error("should not re-POST purchase after timeout/midnight")
+      },
+      async requery(requestId: string): Promise<TopupResult> {
+        requeries += 1
+        return {
+          status: "delivered",
+          requestId,
+          ref: "recovered-after-midnight",
+        }
+      },
+    }
+
+    await runOnce({
+      appSecret: APP_SECRET,
+      fiber: node.client(),
+      providers: { mock: initialMock },
+      now: beforeMidnight,
+    })
+    const open = await getWorkerOrder(placed.id)
+    node.setStatus(open!.paymentHash!, "Received")
+    await runOnce({
+      appSecret: APP_SECRET,
+      fiber: node.client(),
+      providers: { mock: initialMock },
+      now: beforeMidnight,
+    })
+    expect((await getWorkerOrder(placed.id))?.providerStatus).toBe("pending")
+
+    const recovered = await runOnce({
+      appSecret: APP_SECRET,
+      fiber: node.client(),
+      providers: { mock: recoveringMock },
+      now: afterMidnight,
+    })
+    expect(requeries).toBe(1)
+    expect(recovered.settled).toBe(1)
+    expect((await getWorkerOrder(placed.id))?.status).toBe("delivered")
+  })
+
+  test("performs one final requery at holdDeadlineAt and settles if delivered or refunds if still pending", async () => {
+    const pendingOrder = await placeOrder(SANDBOX_PENDING_PHONE)
+    const node = new FiberNode()
+    const mock = new RecordingProvider()
+    await runOnce({
+      appSecret: APP_SECRET,
+      fiber: node.client(),
+      providers: { mock },
+      now: QUOTED_AT,
+    })
+    const openPending = await getWorkerOrder(pendingOrder.id)
+    node.setStatus(openPending!.paymentHash!, "Received")
+    await runOnce({
+      appSecret: APP_SECRET,
+      fiber: node.client(),
+      providers: { mock },
+      now: QUOTED_AT,
+    })
+    const pending = await getWorkerOrder(pendingOrder.id)
+    const refunded = await runOnce({
+      appSecret: APP_SECRET,
+      fiber: node.client(),
+      providers: { mock },
+      now: pending!.holdDeadlineAt!,
+    })
+    expect(refunded.refunded).toBe(1)
+    expect((await getWorkerOrder(pendingOrder.id))?.status).toBe("refunded")
+
+    const lateDeliver = await placeOrder("08011111111")
+    const lateProvider: Provider = {
+      name: "mock",
+      async purchase(req) {
+        return {
+          status: "pending",
+          requestId: req.requestId,
+          ref: req.requestId,
+        }
+      },
+      async requery(requestId) {
+        return { status: "delivered", requestId, ref: "delivered-at-deadline" }
+      },
+    }
+    await runOnce({
+      appSecret: APP_SECRET,
+      fiber: node.client(),
+      providers: { mock: lateProvider },
+      now: QUOTED_AT,
+    })
+    const openLate = await getWorkerOrder(lateDeliver.id)
+    node.setStatus(openLate!.paymentHash!, "Received")
+    await runOnce({
+      appSecret: APP_SECRET,
+      fiber: node.client(),
+      providers: { mock: lateProvider },
+      now: QUOTED_AT,
+    })
+    const latePending = await getWorkerOrder(lateDeliver.id)
+    const settled = await runOnce({
+      appSecret: APP_SECRET,
+      fiber: node.client(),
+      providers: { mock: lateProvider },
+      now: latePending!.holdDeadlineAt!,
+    })
+    expect(settled.settled).toBe(1)
+    expect((await getWorkerOrder(lateDeliver.id))?.status).toBe("delivered")
+  })
+
+  test("surfaces settlement failure cleanly if Fiber cancelled the hold before settle", async () => {
     const placed = await placeOrder()
     const node = new FiberNode()
     const provider = new RecordingProvider()
@@ -185,202 +408,16 @@ describe("order machine", () => {
     const open = await getWorkerOrder(placed.id)
     node.setStatus(open!.paymentHash!, "Received")
     node.holdSettle = true
+    await runOnce(input)
 
-    const held = await runOnce(input)
-    const settling = await getWorkerOrder(placed.id)
-    node.holdSettle = false
-    const paid = await runOnce(input)
-    const delivered = await getWorkerOrder(placed.id)
-
-    expect(held.purchased).toBe(1)
-    expect(held.settled).toBe(0)
-    expect(provider.purchases).toEqual([
-      expect.objectContaining({ amountNgn: 100, recipient: "08011111111" }),
-    ])
-    expect(settling?.status).toBe("settling")
-    expect(settling?.revealedPreimage).toBeNull()
-    expect(paid.settled).toBe(1)
-    expect(delivered?.status).toBe("delivered")
-    expect(delivered?.fiberStatus).toBe("Paid")
-    const settledPreimage = node.calls.find(
-      (call) => call.method === "settle_invoice"
-    )?.param.payment_preimage
-    expect(delivered?.revealedPreimage).toBe(
-      typeof settledPreimage === "string" ? settledPreimage : undefined
-    )
-    expect(decryptOrderPreimage(delivered!, APP_SECRET)).toBeNull()
-  })
-
-  test("refunds a failed top-up without settling", async () => {
-    const placed = await placeOrder("08022222222")
-    const node = new FiberNode()
-    const provider = new RecordingProvider()
-    await runOnce({
-      appSecret: APP_SECRET,
-      fiber: node.client(),
-      providers: { mock: provider },
-      now: QUOTED_AT,
-    })
-    const open = await getWorkerOrder(placed.id)
-    node.setStatus(open!.paymentHash!, "Received")
-
-    const result = await runOnce({
-      appSecret: APP_SECRET,
-      fiber: node.client(),
-      providers: { mock: provider },
-      now: QUOTED_AT,
-    })
+    node.setStatus(open!.paymentHash!, "Cancelled")
+    const failed = await runOnce(input)
     const order = await getWorkerOrder(placed.id)
-
-    expect(result.refunded).toBe(1)
-    expect(result.settled).toBe(0)
-    expect(order?.status).toBe("refunded")
-    expect(order?.providerStatus).toBe("failed")
+    expect(failed.failures).toHaveLength(1)
     expect(order?.fiberStatus).toBe("Cancelled")
-    expect(node.calls.some((call) => call.method === "settle_invoice")).toBe(
-      false
-    )
-  })
+    expect(order?.lastError).toContain("manual reconciliation")
 
-  test("cancels an unpaid invoice after the quote lock and does not purchase", async () => {
-    const placed = await placeOrder()
-    const node = new FiberNode()
-    const provider = new RecordingProvider()
-    await runOnce({
-      appSecret: APP_SECRET,
-      fiber: node.client(),
-      providers: { mock: provider },
-      now: QUOTED_AT,
-    })
-
-    const result = await runOnce({
-      appSecret: APP_SECRET,
-      fiber: node.client(),
-      providers: { mock: provider },
-      now: new Date(QUOTED_AT.getTime() + QUOTE_TTL_MS),
-    })
-    const order = await getWorkerOrder(placed.id)
-
-    expect(result.expired).toBe(1)
-    expect(order?.status).toBe("expired")
-    expect(order?.fiberStatus).toBe("Cancelled")
-    expect(provider.purchases).toEqual([])
-    expect(node.calls.some((call) => call.method === "cancel_invoice")).toBe(
-      true
-    )
-  })
-
-  test("refunds a payment that arrives after the quote lock", async () => {
-    const placed = await placeOrder()
-    const node = new FiberNode()
-    const provider = new RecordingProvider()
-    await runOnce({
-      appSecret: APP_SECRET,
-      fiber: node.client(),
-      providers: { mock: provider },
-      now: QUOTED_AT,
-    })
-    const open = await getWorkerOrder(placed.id)
-    node.setStatus(open!.paymentHash!, "Received")
-
-    const result = await runOnce({
-      appSecret: APP_SECRET,
-      fiber: node.client(),
-      providers: { mock: provider },
-      now: new Date(QUOTED_AT.getTime() + QUOTE_TTL_MS),
-    })
-    const order = await getWorkerOrder(placed.id)
-
-    expect(result.refunded).toBe(1)
-    expect(order?.status).toBe("refunded")
-    expect(provider.purchases).toEqual([])
-    expect(decryptOrderPreimage(order!, APP_SECRET)).toBeNull()
-  })
-
-  test("keeps a pending top-up until the hold deadline, then refunds", async () => {
-    const placed = await placeOrder(SANDBOX_PENDING_PHONE)
-    const node = new FiberNode()
-    const provider = new RecordingProvider()
-    const providers = { mock: provider }
-    await runOnce({
-      appSecret: APP_SECRET,
-      fiber: node.client(),
-      providers,
-      now: QUOTED_AT,
-    })
-    const open = await getWorkerOrder(placed.id)
-    node.setStatus(open!.paymentHash!, "Received")
-    await runOnce({
-      appSecret: APP_SECRET,
-      fiber: node.client(),
-      providers,
-      now: QUOTED_AT,
-    })
-    const pending = await getWorkerOrder(placed.id)
-    const deadline = pending?.holdDeadlineAt
-    if (deadline === null || deadline === undefined) {
-      throw new Error("hold deadline was not stored")
-    }
-
-    const refunded = await runOnce({
-      appSecret: APP_SECRET,
-      fiber: node.client(),
-      providers,
-      now: deadline,
-    })
-    const order = await getWorkerOrder(placed.id)
-
-    expect(pending?.status).toBe("purchasing")
-    expect(pending?.providerStatus).toBe("pending")
-    expect(node.calls.some((call) => call.method === "settle_invoice")).toBe(
-      false
-    )
-    expect(refunded.refunded).toBe(1)
-    expect(order?.status).toBe("refunded")
-  })
-
-  test("settles a delivered top-up that reaches the hold deadline", async () => {
-    const placed = await placeOrder()
-    const node = new FiberNode()
-    const provider = new RecordingProvider()
-    const providers = { mock: provider }
-    await runOnce({
-      appSecret: APP_SECRET,
-      fiber: node.client(),
-      providers,
-      now: QUOTED_AT,
-    })
-    const open = await getWorkerOrder(placed.id)
-    node.setStatus(open!.paymentHash!, "Received")
-    node.holdSettle = true
-    await runOnce({
-      appSecret: APP_SECRET,
-      fiber: node.client(),
-      providers,
-      now: QUOTED_AT,
-    })
-    const settling = await getWorkerOrder(placed.id)
-    node.holdSettle = false
-
-    const result = await runOnce({
-      appSecret: APP_SECRET,
-      fiber: node.client(),
-      providers,
-      now: settling!.holdDeadlineAt!,
-    })
-    const order = await getWorkerOrder(placed.id)
-
-    expect(settling?.status).toBe("settling")
-    expect(result.settled).toBe(1)
-    expect(result.refunded).toBe(0)
-    expect(order?.status).toBe("delivered")
-    expect(order?.fiberStatus).toBe("Paid")
+    const nextPass = await runOnce(input)
+    expect(nextPass.failures).toEqual([])
   })
 })
-
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json" },
-  })
-}

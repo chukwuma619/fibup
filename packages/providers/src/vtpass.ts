@@ -9,6 +9,7 @@ import {
 import type { Provider, TopupRequest, TopupResult } from "./types.ts"
 
 export const VTPASS_SANDBOX_URL = "https://sandbox.vtpass.com/api"
+const DEFAULT_VTPASS_TIMEOUT_MS = 15_000
 
 export type ProviderFetch = (
   url: string,
@@ -29,6 +30,7 @@ export class VtpassProvider implements Provider {
   private readonly baseUrl: string
   private readonly fetchImpl: ProviderFetch
   private readonly now: () => Date
+  private readonly timeoutMs: number
 
   constructor(
     keys: VtpassKeys,
@@ -36,6 +38,7 @@ export class VtpassProvider implements Provider {
       baseUrl?: string
       fetchImpl?: ProviderFetch
       now?: () => Date
+      timeoutMs?: number
     } = {}
   ) {
     this.apiKey = requiredKey(keys.apiKey, "apiKey")
@@ -44,6 +47,14 @@ export class VtpassProvider implements Provider {
     this.baseUrl = trimBase(options.baseUrl ?? VTPASS_SANDBOX_URL)
     this.fetchImpl = options.fetchImpl ?? fetch
     this.now = options.now ?? (() => new Date())
+    const timeoutMs = options.timeoutMs ?? DEFAULT_VTPASS_TIMEOUT_MS
+    if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) {
+      throw new ProviderError(
+        "VTpass timeoutMs must be a positive integer",
+        "invalid"
+      )
+    }
+    this.timeoutMs = timeoutMs
   }
 
   async purchase(request: TopupRequest): Promise<TopupResult> {
@@ -90,6 +101,7 @@ export class VtpassProvider implements Provider {
           "secret-key": this.secretKey,
         },
         body: JSON.stringify(body),
+        signal: AbortSignal.timeout(this.timeoutMs),
       })
     } catch (error) {
       if (isTimeout(error)) {
