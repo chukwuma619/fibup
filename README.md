@@ -57,17 +57,17 @@ The incumbent crypto top-up store, Bitrefill, settles Lightning payments immedia
 
 ### Timing
 
-| Setting              | Value                     | Notes                                                                           |
-| -------------------- | ------------------------- | ------------------------------------------------------------------------------- |
-| Invoice `expiry`     | 75 minutes (4500 seconds) | Also caps how long a payment can be held                                        |
-| `final_expiry_delta` | 4 hours                   | Fiber's release-build minimum is 160 minutes, not the README's stale "16 hours" |
-| Usable hold window   | about 79 minutes          | Roughly `final_expiry_delta` minus ~161 minutes                                 |
-| Quote lock           | 10 minutes                | Enforced in Fibup, not by the invoice expiry                                    |
+| Setting              | Value                     | Notes                                                                                                                |
+| -------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Invoice `expiry`     | 75 minutes (4500 seconds) | Stops a new payment only while the invoice is still `Open`. A `Received` hold can still be settled after this time. |
+| `final_expiry_delta` | 4 hours                   | Release-build minimum is 160 minutes. The Fiber RPC README's "16 hours" is stale.                                   |
+| Usable hold window   | about 79 minutes          | `final_expiry_delta` minus ~161 minutes. Fiber auto-fails a held TLC only inside that window.                       |
+| Quote lock           | 10 minutes                | Fibup calls `cancel_invoice`. Fiber still accepts a payment until invoice expiry unless that cancel already ran.    |
 
 Receiving a payment needs inbound liquidity on the Fibup node (a channel whose remote side has funds). Bind the Fiber RPC to localhost; never expose it.
 
 - Unpaid `Open` invoices are proactively cancelled via `cancel_invoice` once `quote_expires_at` (10 minutes) passes so stale quotes cannot be paid late; as defense-in-depth, any HTLC arriving (`Received`) after `quote_expires_at` is immediately cancelled without attempting delivery.
-- The 75-minute invoice `expiry` gives paid-on-time HTLCs headroom for async provider requeries and near-term scheduled deliveries.
+- A `Received` hold is not cut off by invoice `expiry`. It lasts until the worker calls `settle_invoice` or `cancel_invoice`, or until the TLC is within ~161 minutes of its expiry: the release-build safety window is 160 minutes (two thirds of the default 1-epoch commitment delay) plus the 60-second channel check. With a 4-hour `final_expiry_delta`, that is about 79 minutes after payment. Provider requeries and scheduled deliveries have to finish inside that window. If they do not, the worker must cancel. Fiber will not refund at the 75-minute mark on its own.
 
 ```mermaid
 sequenceDiagram
