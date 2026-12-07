@@ -1,14 +1,49 @@
 # Fibup
 
-Pay-on-delivery airtime and data top-ups, paid in CKB over [Fiber Network](https://github.com/nervosnetwork/fiber).
+Pay-on-delivery airtime, data, electricity and TV top-ups, paid in CKB over [Fiber Network](https://github.com/nervosnetwork/fiber).
 
-Fibup is a product for the Nervos Community Catalyst "Show Me the Use Case" Fiber hackathon (deadline 18 Dec 2026 23:59 UTC). You pay with your own Fiber wallet — [Fiber Studio](https://github.com/chukwuma619) and Studio LSP are the recommended pair. Fibup never holds your keys and does not hide the fact that you are paying in crypto.
+Fibup is a product for the Nervos Community Catalyst "Show Me the Use Case" Fiber hackathon (deadline 18 Dec 2026 23:59 UTC). You pay with your own Fiber wallet — [Fiber Studio](https://getfiberstudio.com) and Studio LSP are the recommended pair. Fibup never holds your keys and does not hide the fact that you are paying in crypto.
 
 ## The problem
 
 Most airtime checkouts take your money first and hope the top-up works. If the provider fails, you wait on a refund, get store credit, or lose the payment. Lightning-style payments cannot be reversed once they settle, so a merchant that settles before delivery cannot give you the money back.
 
 Fibup inverts that. Your payment is **held in flight** at Fibup's Fiber node. The top-up is attempted only after the payment is held. If delivery is confirmed, Fibup settles and the funds move. If delivery fails, times out, or is still unclear at the deadline, Fibup cancels the invoice and the payment fails back to you automatically.
+
+## Why Fibup
+
+### The gap in the market
+
+The incumbent crypto top-up store, Bitrefill, states in its own docs that Lightning payments cannot be refunded because they settle instantly; failed orders are compensated with store credit within 30 days. Fibup's hold invoice removes that problem at the protocol level: the buyer's money only moves once delivery is confirmed, and a failed top-up refunds itself in the same payment. That atomic refund is Fibup's core edge. It can be copied by others in time, so the long-term moat is the network described below, not the refund alone.
+
+### Demand
+
+- Prepaid top-ups are a large, repeat-purchase market: Ding reports about 65 million top-ups a year for 18 million customers, and Reloadly covers 800+ operators in 170+ countries.
+- Nigeria received about $21.3 billion in remittances in 2024, and surveys find that between 36% and 90% of migrant groups send airtime home. "Top up family" pay-for-me links turn Fibup into a diaspora product: value delivered to a phone in seconds, earmarked for what the family needs.
+- Airtime, data and electricity are bought again and again, so retention (repeat purchases per user per month) is the metric that matters, not sign-ups.
+
+### How Fibup earns
+
+- A 2% spread on each quote, plus the reseller commission the provider pays.
+- Nigerian airtime resellers earn about 2–3% (VTpass 2–3%, Paybeta 2.25–2.5%, NivoltPay 2.5–3.5%; OPay agents 3–4.5% on airtime and 2% on bills). Bills carry thinner margins.
+- Worked example (estimate, not data): a $5 order at 3% earns about $0.15, so 1,000 orders a day is roughly $4,500 a month. Airtime alone is a modest business; the venture case rests on volume through agents and on becoming a spend layer.
+
+### Where it goes: from checkout to network
+
+- **Agent and point-of-sale network.** Neighbourhood agents and POS operators resell top-ups and bills to customers, earning the commission and settling over Fiber. Agent networks are how airtime and bills are already sold at scale in emerging markets: in Indonesia, BRI's AgenBRILink had about 1.19 million agents selling phone credit and electricity in 2025.
+- **Spend layer for Fiber apps.** Any Fiber app that pays users in CKB (earnings, rewards, payouts) can let them spend it on airtime, data and bills through Fibup, giving CKB everyday utility.
+- **Agent-native payments.** The HTTP 402 endpoint lets AI agents and other apps buy top-ups programmatically and pay only on delivery.
+- **More markets and products.** Gift cards, eSIMs, bulk top-ups for businesses paying staff data, and RUSD-denominated pricing to remove CKB price swings.
+
+### Why Fiber specifically
+
+| Fiber feature | How Fibup uses it |
+|---|---|
+| Hold invoices (`new_invoice` with `payment_hash`, `settle_invoice`, `cancel_invoice`) | Pay-on-delivery and automatic refunds |
+| Payment preimage | Cryptographic receipt: `hash(preimage) == payment_hash` proves the order was paid and delivered |
+| Multi-hop routing and `send_payment` `dry_run` | Payments route across the network with a fee preview before paying |
+| Keysend | CKB cashback to buyers (stretch) |
+| UDT channels (RUSD) | Stable pricing (roadmap) |
 
 ## How it works
 
@@ -63,6 +98,38 @@ sequenceDiagram
 ```
 
 The diagram is the intended product flow. The worker, order API, and checkout UI are not built yet; today you can exercise the hold/settle/cancel path with the CLI spike against a local `fnn`.
+
+## Features
+
+Fibup is more than "pay for airtime with CKB". These are the features planned for the hackathon, grouped by priority. Status is kept current as steps land.
+
+### Core (in scope for the submission)
+
+| Feature | What it does | Status |
+|---|---|---|
+| Pay-on-delivery hold invoices | Payment is held in flight and settles only after the provider confirms delivery; failures refund automatically | Fiber client built; worker planned |
+| Preimage-backed receipts | Every receipt shows the payment hash and the revealed preimage, so anyone can verify `hash(preimage) == payment_hash` as cryptographic proof the order was paid and delivered | Planned |
+| Multi-hop routing with fee preview | Payments route through another testnet node, not just a direct channel; the UI previews the routing fee with `send_payment` `dry_run` before you pay | Planned |
+| "Top up family" pay-for-me links | Someone in Nigeria creates a request link for a number and amount; a relative anywhere pays it from their own Fiber wallet (the diaspora use case) | Planned |
+| Saved recipients and one-tap reorder | Store frequent numbers and repeat a past top-up in one tap | Planned |
+| Evidence pack | API docs, order state machine, threat model, test report, and a unit-economics sheet for judges | Planned |
+
+### Plus (also in scope for the submission)
+
+| Feature | What it does | Status |
+|---|---|---|
+| Electricity and TV bills | Pay Nigerian electricity (prepaid meters) and TV subscriptions; the provider processes asynchronously, then the meter token or confirmation appears on the receipt. The hold invoice settles only once the token is issued | Planned |
+| HTTP 402 for AI agents | An API endpoint that answers `402 Payment Required` with a Fiber hold invoice, so an AI agent can buy a top-up or bill programmatically and only pay on delivery | Planned |
+| Scheduled top-ups | Pay now, deliver at a chosen time later. Delivery must fall inside the hold window (minutes to hours, not days), so near-term scheduling uses one long hold invoice | Planned |
+
+### Stretch
+
+- Gift cards (Reloadly as a second provider adapter).
+- CKB cashback sent to the buyer by keysend.
+
+### Beyond the hackathon
+
+Agent and POS reseller network, bulk business top-ups, RUSD-denominated pricing, recurring top-ups (once Fiber has a pre-authorisation primitive), and Fibup as a spend sink other Fiber apps can plug into.
 
 ## Architecture
 
@@ -156,7 +223,7 @@ Hackathon deadline: Fri 18 Dec 2026 23:59 UTC (Sat 19 Dec, 00:59 Africa/Lagos). 
 
 Already in the repo: Fiber hold-invoice client and CLI spike, CKB/NGN pricing, and the provider interface with a mock plus a VTpass sandbox adapter (tests do not call the live sandbox).
 
-Still to build: Postgres schema with encrypted preimages, the worker state machine, checkout UI (quote, invoice copy/QR, status polling, receipt), saved recipients, pay-for-me links, docs, and the demo video. Plus-tier ideas (electricity/TV, HTTP 402 for agents, scheduled top-ups) only if the core path is green by 11 Dec.
+Still to build: Postgres schema with encrypted preimages, the worker state machine, checkout UI (quote, invoice copy/QR, status polling, receipt), saved recipients, pay-for-me links, docs, and the demo video. Also in scope: electricity and TV bills, an HTTP 402 endpoint for AI agents, and scheduled top-ups. Stretch: gift cards and CKB cashback.
 
 ## What is mocked or sandboxed
 
@@ -170,7 +237,7 @@ Be explicit in demos and in judging materials:
 
 Fibup is a **new** hackathon project, not a fork of [FiberFlow](https://github.com/chukwuma619/fiberflow) or [Twine](https://github.com/chukwuma619/twine). Eligibility requires a new repo; small utilities may be copied with attribution. If a later change adapts code from those projects, name the file and the source here. The Fiber client and pricing package in this repo were written for Fibup.
 
-Buyers are expected to use a Fiber wallet they control. [Fiber Studio](https://github.com/chukwuma619) and Studio LSP, by the same author, are recommended and are separate repositories.
+Buyers are expected to use a Fiber wallet they control. [Fiber Studio](https://getfiberstudio.com) and Studio LSP, by the same author, are recommended and are separate repositories.
 
 Payments run on [Fiber Network](https://github.com/nervosnetwork/fiber) (`fnn`).
 
