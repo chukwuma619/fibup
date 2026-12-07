@@ -1,34 +1,59 @@
 import {
+  and,
+  asc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  or,
+  sql,
+} from "drizzle-orm"
+import type { SQL } from "drizzle-orm"
+
+import {
   bytesToHex,
+  FINAL_EXPIRY_DELTA_MS,
   paymentHash,
   type FiberHashAlgorithm,
   type FiberInvoiceStatus,
 } from "@workspace/fiber"
-import { and, asc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm"
+import { lockQuote } from "@workspace/pricing"
+import {
+  assertPurchaseRequestId,
+  type ProviderName,
+} from "@workspace/providers"
 
-import { db } from "../index.ts"
+import { getDb } from "../index.ts"
+import {
+  orders,
+  priceTicks,
+  type OrderPatch,
+  type OrderRow,
+  type OrderStatus,
+} from "../schema.ts"
 import { decryptPreimage, encryptPreimage, preimagesMatch } from "./crypto.ts"
 import { OrderConflict } from "./errors.ts"
-import { orders, priceTicks, type OrderPatch, type OrderRow } from "../schema.ts"
-import type { OrderStatus } from "../schema.ts"
+import type {
+  NewOrder,
+  ProviderResult,
+  PublicOrder,
+  WorkerOrder,
+} from "./types.ts"
 import {
   capabilityTokenMatches,
   hashCapabilityToken,
   newCapabilityToken,
   normalizePaymentHash,
+  orderTarget,
   requiredRow,
   requiredText,
+  toPriceTick,
   toPublicOrder,
   toWorkerOrder,
-  variationFor,
   workerOrNull,
 } from "./utils.ts"
-import type {
-  NewOrder,
-  ProviderUpdate,
-  PublicOrder,
-  WorkerOrder,
-} from "./types.ts"
 
 export const CLAIM_STALE_MS = 120_000
 
@@ -41,45 +66,52 @@ const CLEARED_PREIMAGE = {
 export async function createOrder(
   input: NewOrder
 ): Promise<{ order: PublicOrder; capabilityToken: string }> {
-  const product = input.product
-  const network = input.network
-  const provider = input.provider
-  const recipient = requiredText(input.recipient, "recipient", 64)
-  const variationCode = variationFor(product, input.variationCode)
-  if (input.amountShannons <= 0n) {
-    throw new Error("amountShannons must be positive")
-  }
-  if (input.quoteExpiresAt <= input.quotedAt) {
-    throw new Error("quoteExpiresAt must be after quotedAt")
-  }
+  const target = orderTarget(input)
+  const provider = knownProvider(input.provider)
   const now = input.now ?? new Date()
+  const quotedAt = input.quotedAt ?? now
+  if (quotedAt.getTime() > now.getTime()) {
+    throw new OrderConflict("quotedAt cannot be in the future")
+  }
 
-  const ticks = await db
-    .select({ id: priceTicks.id })
+  const ticks = await getDb()
+    .select()
     .from(priceTicks)
     .where(eq(priceTicks.id, input.priceTickId))
     .limit(1)
-  if (ticks[0] === undefined) {
-    throw new Error("price tick does not exist")
+  const tick = ticks[0]
+  if (tick === undefined) {
+    throw new OrderConflict("price tick does not exist")
   }
+  const stored = toPriceTick(tick)
+  const quote = lockQuote({
+    amountNgn: input.amountNgn,
+    tick: {
+      coingeckoUsd: stored.coingeckoUsd,
+      coingeckoNgn: stored.coingeckoNgn,
+      binanceCkbUsdt: stored.binanceCkbUsdt,
+      fetchedAt: stored.fetchedAt,
+    },
+    quotedAt,
+  })
 
   const capabilityToken = newCapabilityToken()
-  const rows = await db
+  const rows = await getDb()
     .insert(orders)
     .values({
       capabilityTokenHash: hashCapabilityToken(capabilityToken),
-      product,
-      network,
-      recipient,
-      variationCode,
-      amountNgn: input.amountNgn,
-      feeNgn: input.feeNgn,
-      spread: input.spread,
-      ngnPerCkb: input.ngnPerCkb,
-      amountShannons: input.amountShannons,
-      priceTickId: input.priceTickId,
-      quotedAt: input.quotedAt,
-      quoteExpiresAt: input.quoteExpiresAt,
+      product: target.product,
+      network: target.network,
+      recipient: target.recipient,
+      variationCode: target.variationCode,
+      amountNgn: quote.amountNgn,
+      feeNgn: quote.feeNgn,
+      spread: quote.spread,
+      ngnPerCkb: quote.ngnPerCkb,
+      amountShannons: quote.amountShannons,
+      priceTickId: stored.id,
+      quotedAt: quote.quotedAt,
+      quoteExpiresAt: quote.quoteExpiresAt,
       provider,
       createdAt: now,
       updatedAt: now,
@@ -101,9 +133,7 @@ export async function readOrder(
   return toPublicOrder(row)
 }
 
-export async function getWorkerOrder(
-  id: string
-): Promise<WorkerOrder | null> {
+export async function getWorkerOrder(id: string): Promise<WorkerOrder | null> {
   const row = await getOrderRow(id)
   return row === null ? null : toWorkerOrder(row)
 }
@@ -112,7 +142,7 @@ export async function claimCreatingInvoice(
   now: Date = new Date()
 ): Promise<WorkerOrder | null> {
   const staleBefore = new Date(now.getTime() - CLAIM_STALE_MS)
-  const rows = await db
+  const rows = await getDb()
     .update(orders)
     .set({ invoiceClaimedAt: now, updatedAt: now })
     .where(
@@ -145,6 +175,9 @@ export async function storePreimage(
   }
 ): Promise<WorkerOrder | null> {
   const now = input.now ?? new Date()
+  if (input.preimage.length !== 32) {
+    throw new Error("preimage must be 32 bytes")
+  }
   const algorithm = input.hashAlgorithm ?? "ckb_hash"
   const hash = normalizePaymentHash(input.paymentHash)
   if (paymentHash(input.preimage, algorithm) !== hash) {
@@ -154,16 +187,7 @@ export async function storePreimage(
   const row = await getOrderRow(id)
   if (row === null) return null
   if (row.paymentHash === hash) {
-    const stored = decryptHeld(toWorkerOrder(row), input.appSecret)
-    if (!preimagesMatch(stored, input.preimage)) {
-      throw new OrderConflict(
-        "stored preimage does not match this payment hash"
-      )
-    }
-    if (row.hashAlgorithm !== algorithm) {
-      throw new OrderConflict("order already uses a different hash algorithm")
-    }
-    return toWorkerOrder(row)
+    return samePreimage(row, input.preimage, algorithm, input.appSecret)
   }
   if (row.paymentHash !== null) {
     throw new OrderConflict("order already has a different payment hash")
@@ -171,15 +195,28 @@ export async function storePreimage(
   if (row.status !== "creating_invoice") return null
 
   const encrypted = encryptPreimage(input.preimage, input.appSecret)
-  const updated = await updateOrder(id, ["creating_invoice"], {
-    paymentHash: hash,
-    hashAlgorithm: algorithm,
-    preimageCiphertext: encrypted.ciphertext,
-    preimageNonce: encrypted.nonce,
-    preimageTag: encrypted.tag,
-    updatedAt: now,
-  })
-  return updated === null ? null : toWorkerOrder(updated)
+  const updated = await updateOrder(
+    id,
+    ["creating_invoice"],
+    {
+      paymentHash: hash,
+      hashAlgorithm: algorithm,
+      preimageCiphertext: encrypted.ciphertext,
+      preimageNonce: encrypted.nonce,
+      preimageTag: encrypted.tag,
+      updatedAt: now,
+    },
+    isNull(orders.paymentHash)
+  )
+  if (updated !== null) return toWorkerOrder(updated)
+  const current = await getOrderRow(id)
+  if (current?.paymentHash === hash) {
+    return samePreimage(current, input.preimage, algorithm, input.appSecret)
+  }
+  if (current?.paymentHash) {
+    throw new OrderConflict("order already has a different payment hash")
+  }
+  return null
 }
 
 export async function attachInvoice(
@@ -210,12 +247,22 @@ export async function attachInvoice(
   if (row.quoteExpiresAt <= now) {
     throw new OrderConflict("quote has expired")
   }
-  const updated = await updateOrder(id, ["creating_invoice"], {
-    status: "awaiting_payment",
-    invoiceAddress,
-    fiberStatus: "Open",
-    updatedAt: now,
-  })
+  const updated = await updateOrder(
+    id,
+    ["creating_invoice"],
+    {
+      status: "awaiting_payment",
+      invoiceAddress,
+      fiberStatus: "Open",
+      updatedAt: now,
+    },
+    and(
+      isNull(orders.invoiceAddress),
+      isNotNull(orders.paymentHash),
+      isNotNull(orders.preimageCiphertext),
+      gt(orders.quoteExpiresAt, now)
+    )
+  )
   return updated === null ? null : toWorkerOrder(updated)
 }
 
@@ -235,19 +282,20 @@ export async function recordFiberStatus(
     throw new OrderConflict("invoice has not been created")
   }
   if (row.fiberStatus === status) return toWorkerOrder(row)
-
-  const patch: OrderPatch = { fiberStatus: status, updatedAt: now }
-  if (status === "Received" && row.receivedAt === null) {
-    if (input.holdDeadlineAt === undefined || input.holdDeadlineAt <= now) {
-      throw new OrderConflict(
-        "holdDeadlineAt must be after now when the invoice is Received"
-      )
-    }
-    patch.receivedAt = now
-    patch.holdDeadlineAt = input.holdDeadlineAt
+  if (!canRecordFiberStatus(row.fiberStatus, status)) {
+    throw new OrderConflict(
+      `invoice cannot move from ${row.fiberStatus} to ${status}`
+    )
   }
 
-  const rows = await db
+  const patch: OrderPatch = { fiberStatus: status, updatedAt: now }
+  if (status === "Received") {
+    const deadline = holdDeadline(input.holdDeadlineAt, now)
+    patch.receivedAt = now
+    patch.holdDeadlineAt = deadline
+  }
+
+  const rows = await getDb()
     .update(orders)
     .set(patch)
     .where(and(eq(orders.id, id), eq(orders.fiberStatus, row.fiberStatus)))
@@ -269,18 +317,32 @@ export async function expireUnpaidOrder(
   if (row.status !== "creating_invoice" && row.status !== "awaiting_payment") {
     return null
   }
+  if (row.quoteExpiresAt > now) {
+    throw new OrderConflict("quote has not expired")
+  }
   if (row.fiberStatus === "Received" || row.fiberStatus === "Paid") {
     throw new OrderConflict(
       "a held or paid invoice cannot expire; cancel or settle it"
     )
   }
   const fiberStatus = row.fiberStatus === "Open" ? "Cancelled" : row.fiberStatus
-  const updated = await updateOrder(id, [row.status], {
-    status: "expired",
-    fiberStatus,
-    ...CLEARED_PREIMAGE,
-    updatedAt: now,
-  })
+  const updated = await updateOrder(
+    id,
+    [row.status],
+    {
+      status: "expired",
+      fiberStatus,
+      ...CLEARED_PREIMAGE,
+      updatedAt: now,
+    },
+    and(
+      lte(orders.quoteExpiresAt, now),
+      or(
+        isNull(orders.fiberStatus),
+        inArray(orders.fiberStatus, ["Open", "Expired"])
+      )
+    )
+  )
   return updated === null ? null : toWorkerOrder(updated)
 }
 
@@ -289,7 +351,7 @@ export async function beginPurchase(
   requestId: string,
   now: Date = new Date()
 ): Promise<WorkerOrder | null> {
-  const idForProvider = requiredText(requestId, "requestId", 64)
+  const idForProvider = assertPurchaseRequestId(requestId, now)
   const row = await getOrderRow(id)
   if (row === null) return null
   if (row.status === "purchasing" && row.requestId === idForProvider) {
@@ -305,25 +367,39 @@ export async function beginPurchase(
   if (row.holdDeadlineAt !== null && row.holdDeadlineAt <= now) {
     throw new OrderConflict("hold window has ended")
   }
-  const updated = await updateOrder(id, ["awaiting_payment"], {
-    status: "purchasing",
-    requestId: idForProvider,
-    providerStatus: "purchasing",
-    updatedAt: now,
-  })
+  const updated = await updateOrder(
+    id,
+    ["awaiting_payment"],
+    {
+      status: "purchasing",
+      requestId: idForProvider,
+      providerStatus: "purchasing",
+      updatedAt: now,
+    },
+    and(
+      eq(orders.fiberStatus, "Received"),
+      gt(orders.quoteExpiresAt, now),
+      or(isNull(orders.holdDeadlineAt), gt(orders.holdDeadlineAt, now))
+    )
+  )
   return updated === null ? null : toWorkerOrder(updated)
 }
 
 export async function recordProviderResult(
   id: string,
-  result: ProviderUpdate,
+  result: ProviderResult,
   now: Date = new Date()
 ): Promise<WorkerOrder | null> {
   const ref = requiredText(result.ref, "ref", 256)
+  const token =
+    result.token === undefined ? null : requiredText(result.token, "token", 128)
   const row = await getOrderRow(id)
   if (row === null) return null
+  if (row.providerRef !== null && row.providerRef !== ref) {
+    throw new OrderConflict("order already has a different provider reference")
+  }
 
-  switch (result.kind) {
+  switch (result.status) {
     case "pending":
       if (row.status !== "purchasing") return null
       if (row.providerStatus === "pending" && row.providerRef === ref) {
@@ -346,11 +422,15 @@ export async function recordProviderResult(
           status: "settling",
           providerStatus: "delivered",
           providerRef: ref,
+          providerToken: token,
           updatedAt: now,
         })
       )
     case "failed":
-      if (row.status === "refunding" || row.status === "refunded") {
+      if (
+        (row.status === "refunding" || row.status === "refunded") &&
+        (row.providerRef === null || row.providerRef === ref)
+      ) {
         return toWorkerOrder(row)
       }
       if (row.status !== "purchasing") return null
@@ -363,7 +443,7 @@ export async function recordProviderResult(
         })
       )
     default: {
-      const exhaustive: never = result
+      const exhaustive: never = result.status
       throw new Error(`unsupported provider result: ${String(exhaustive)}`)
     }
   }
@@ -378,17 +458,23 @@ export async function beginRefund(
   if (row.status === "refunding" || row.status === "refunded") {
     return toWorkerOrder(row)
   }
-  if (row.status !== "awaiting_payment" && row.status !== "purchasing") {
+  if (
+    row.status !== "awaiting_payment" &&
+    row.status !== "purchasing" &&
+    row.status !== "settling"
+  ) {
     return null
   }
   if (row.fiberStatus !== "Received") {
     throw new OrderConflict("only a held payment can be refunded")
   }
   return workerOrNull(
-    await updateOrder(id, [row.status], {
-      status: "refunding",
-      updatedAt: now,
-    })
+    await updateOrder(
+      id,
+      [row.status],
+      { status: "refunding", updatedAt: now },
+      eq(orders.fiberStatus, "Received")
+    )
   )
 }
 
@@ -463,7 +549,7 @@ export function decryptOrderPreimage(
 export async function listByStatus(
   status: OrderStatus
 ): Promise<WorkerOrder[]> {
-  const rows = await db
+  const rows = await getDb()
     .select()
     .from(orders)
     .where(eq(orders.status, status))
@@ -474,7 +560,7 @@ export async function listByStatus(
 export async function listUnpaidQuoteExpired(
   now: Date
 ): Promise<WorkerOrder[]> {
-  const rows = await db
+  const rows = await getDb()
     .select()
     .from(orders)
     .where(
@@ -491,10 +577,8 @@ export async function listUnpaidQuoteExpired(
   return rows.map(toWorkerOrder)
 }
 
-export async function listLatePayments(
-  now: Date
-): Promise<WorkerOrder[]> {
-  const rows = await db
+export async function listLatePayments(now: Date): Promise<WorkerOrder[]> {
+  const rows = await getDb()
     .select()
     .from(orders)
     .where(
@@ -508,22 +592,64 @@ export async function listLatePayments(
   return rows.map(toWorkerOrder)
 }
 
+/** Held payments whose Fibup deadline has passed. Fiber will not refund them on its own. */
+export async function listHeldPastDeadline(now: Date): Promise<WorkerOrder[]> {
+  const rows = await getDb()
+    .select()
+    .from(orders)
+    .where(
+      and(
+        inArray(orders.status, [
+          "awaiting_payment",
+          "purchasing",
+          "settling",
+          "refunding",
+        ]),
+        eq(orders.fiberStatus, "Received"),
+        lte(orders.holdDeadlineAt, now)
+      )
+    )
+    .orderBy(asc(orders.createdAt))
+  return rows.map(toWorkerOrder)
+}
+
 async function getOrderRow(id: string): Promise<OrderRow | null> {
-  const rows = await db.select().from(orders).where(eq(orders.id, id)).limit(1)
+  const rows = await getDb()
+    .select()
+    .from(orders)
+    .where(eq(orders.id, id))
+    .limit(1)
   return rows[0] ?? null
 }
 
 async function updateOrder(
   id: string,
   from: readonly OrderStatus[],
-  patch: OrderPatch
+  patch: OrderPatch,
+  extra?: SQL
 ): Promise<OrderRow | null> {
-  const rows = await db
+  const rows = await getDb()
     .update(orders)
     .set(patch)
-    .where(and(eq(orders.id, id), inArray(orders.status, [...from])))
+    .where(and(eq(orders.id, id), inArray(orders.status, [...from]), extra))
     .returning()
   return rows[0] ?? null
+}
+
+function samePreimage(
+  row: OrderRow,
+  preimage: Uint8Array,
+  algorithm: FiberHashAlgorithm,
+  appSecret: Uint8Array
+): WorkerOrder {
+  const stored = decryptHeld(toWorkerOrder(row), appSecret)
+  if (!preimagesMatch(stored, preimage)) {
+    throw new OrderConflict("stored preimage does not match this payment hash")
+  }
+  if (row.hashAlgorithm !== algorithm) {
+    throw new OrderConflict("order already uses a different hash algorithm")
+  }
+  return toWorkerOrder(row)
 }
 
 function decryptHeld(order: WorkerOrder, appSecret: Uint8Array): Uint8Array {
@@ -532,4 +658,48 @@ function decryptHeld(order: WorkerOrder, appSecret: Uint8Array): Uint8Array {
     throw new OrderConflict("held preimage is missing")
   }
   return preimage
+}
+
+function knownProvider(provider: ProviderName): ProviderName {
+  switch (provider) {
+    case "vtpass":
+    case "mock":
+      return provider
+    default: {
+      const exhaustive: never = provider
+      throw new Error(`unsupported provider: ${String(exhaustive)}`)
+    }
+  }
+}
+
+function canRecordFiberStatus(
+  from: FiberInvoiceStatus,
+  to: FiberInvoiceStatus
+): boolean {
+  switch (from) {
+    case "Open":
+      return to === "Received" || to === "Cancelled" || to === "Expired"
+    case "Received":
+      return to === "Cancelled" || to === "Expired"
+    case "Paid":
+    case "Cancelled":
+    case "Expired":
+      return false
+    default: {
+      const exhaustive: never = from
+      throw new Error(`unsupported fiber status: ${String(exhaustive)}`)
+    }
+  }
+}
+
+function holdDeadline(deadline: Date | undefined, now: Date): Date {
+  if (deadline === undefined || deadline.getTime() <= now.getTime()) {
+    throw new OrderConflict(
+      "holdDeadlineAt must be after now when the invoice is Received"
+    )
+  }
+  if (deadline.getTime() > now.getTime() + FINAL_EXPIRY_DELTA_MS) {
+    throw new OrderConflict("holdDeadlineAt is past the final expiry delta")
+  }
+  return deadline
 }

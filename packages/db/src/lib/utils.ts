@@ -1,10 +1,11 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 
-import { isHash256 } from "@workspace/fiber"
+import { hexToBytes, isHash256 } from "@workspace/fiber"
+import type { Network, Product } from "@workspace/providers"
 import { customType } from "drizzle-orm/pg-core"
 
 import type { OrderRow, PriceTickRow } from "../schema.ts"
-import type { NewOrder, PriceTick, PublicOrder, WorkerOrder } from "./types.ts"
+import type { PriceTick, PublicOrder, WorkerOrder } from "./types.ts"
 
 const TOKEN_BYTES = 32
 
@@ -15,8 +16,8 @@ export const bytea = customType<{ data: Uint8Array; driverData: Buffer }>({
   toDriver(value: Uint8Array): Buffer {
     return Buffer.from(value)
   },
-  fromDriver(value: Buffer): Uint8Array {
-    return new Uint8Array(value)
+  fromDriver(value: unknown): Uint8Array {
+    return bytesFromDriver(value)
   },
 })
 
@@ -77,6 +78,7 @@ export function toPublicOrder(row: OrderRow): PublicOrder {
     requestId: row.requestId,
     providerStatus: row.providerStatus,
     providerRef: row.providerRef,
+    providerToken: row.providerToken,
     createdAt: asDate(row.createdAt),
     updatedAt: asDate(row.updatedAt),
   }
@@ -96,24 +98,40 @@ export function workerOrNull(row: OrderRow | null): WorkerOrder | null {
   return row === null ? null : toWorkerOrder(row)
 }
 
-export function requiredRow(row: OrderRow | undefined, message: string): OrderRow {
+export function requiredRow<T>(row: T | undefined, message: string): T {
   if (row === undefined) throw new Error(message)
   return row
 }
 
-export function variationFor(
-  product: NewOrder["product"],
-  variationCode: string | undefined
-): string | null {
-  const trimmed = variationCode?.trim() ?? ""
+export function orderTarget(input: {
+  product: Product
+  network: Network
+  recipient: string
+  variationCode?: string
+}): {
+  product: Product
+  network: Network
+  recipient: string
+  variationCode: string | null
+} {
+  const product = knownProduct(input.product)
+  const network = knownNetwork(input.network)
+  const recipient = input.recipient.trim()
+  if (!/^\d{10,16}$/.test(recipient)) {
+    throw new Error("recipient must be 10 to 16 digits")
+  }
+  const variation = input.variationCode?.trim() ?? ""
   switch (product) {
     case "airtime":
-      if (trimmed !== "") {
+      if (variation !== "") {
         throw new Error("variationCode is only valid for data")
       }
-      return null
+      return { product, network, recipient, variationCode: null }
     case "data":
-      return requiredText(trimmed, "variationCode", 64)
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(variation)) {
+        throw new Error("data purchases require a variationCode")
+      }
+      return { product, network, recipient, variationCode: variation }
     default: {
       const exhaustive: never = product
       throw new Error(`unsupported product: ${String(exhaustive)}`)
@@ -140,6 +158,44 @@ export function normalizePaymentHash(value: string): string {
   return lowered
 }
 
+function knownProduct(product: Product): Product {
+  switch (product) {
+    case "airtime":
+    case "data":
+      return product
+    default: {
+      const exhaustive: never = product
+      throw new Error(`unsupported product: ${String(exhaustive)}`)
+    }
+  }
+}
+
+function knownNetwork(network: Network): Network {
+  switch (network) {
+    case "mtn":
+    case "airtel":
+    case "glo":
+    case "etisalat":
+      return network
+    default: {
+      const exhaustive: never = network
+      throw new Error(`unsupported network: ${String(exhaustive)}`)
+    }
+  }
+}
+
+function bytesFromDriver(value: unknown): Uint8Array {
+  if (value instanceof Uint8Array) return new Uint8Array(value)
+  if (typeof value === "string") {
+    const hex = value.startsWith("\\x") ? value.slice(2) : value
+    if (!/^[0-9a-fA-F]*$/.test(hex) || hex.length % 2 !== 0) {
+      throw new Error("invalid bytea from database")
+    }
+    return hexToBytes(`0x${hex}`)
+  }
+  throw new Error("invalid bytea from database")
+}
+
 function asBytes(value: Uint8Array | null): Uint8Array | null {
   if (value === null) return null
   return new Uint8Array(value)
@@ -149,8 +205,13 @@ function asBigint(value: bigint | string): bigint {
   return typeof value === "bigint" ? value : BigInt(value)
 }
 
-function asDate(value: Date): Date {
-  if (value instanceof Date) return value
+function asDate(value: Date | string): Date {
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) {
+      throw new Error("invalid timestamp from database")
+    }
+    return value
+  }
   const parsed = new Date(value)
   if (Number.isNaN(parsed.getTime())) {
     throw new Error("invalid timestamp from database")

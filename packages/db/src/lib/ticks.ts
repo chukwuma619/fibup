@@ -1,26 +1,31 @@
 import { desc, gte } from "drizzle-orm"
 
-import { db } from "../index.ts"
-import { toPriceTick } from "./utils.ts"
-import { priceTicks } from "../schema.ts"
-import type { NewPriceTick, PriceTick } from "./types.ts"
+import {
+  MAX_TICK_AGE_MS,
+  verifyTick,
+  type PriceSources,
+} from "@workspace/pricing"
 
-export async function insertPriceTick(input: NewPriceTick): Promise<PriceTick> {
-  const rows = await db
+import { getDb } from "../index.ts"
+import { priceTicks } from "../schema.ts"
+import type { PriceTick } from "./types.ts"
+import { requiredRow, toPriceTick } from "./utils.ts"
+
+export async function insertPriceTick(
+  sources: PriceSources
+): Promise<PriceTick> {
+  const verified = verifyTick(sources)
+  const rows = await getDb()
     .insert(priceTicks)
     .values({
-      coingeckoUsd: input.coingeckoUsd,
-      coingeckoNgn: input.coingeckoNgn,
-      binanceCkbUsdt: input.binanceCkbUsdt,
-      impliedBinanceNgn: input.impliedBinanceNgn,
-      fetchedAt: input.fetchedAt,
+      coingeckoUsd: verified.coingeckoUsd,
+      coingeckoNgn: verified.coingeckoNgn,
+      binanceCkbUsdt: verified.binanceCkbUsdt,
+      impliedBinanceNgn: verified.impliedBinanceNgn,
+      fetchedAt: verified.fetchedAt,
     })
     .returning()
-  const row = rows[0]
-  if (row === undefined) {
-    throw new Error("price tick insert returned no row")
-  }
-  return toPriceTick(row)
+  return toPriceTick(requiredRow(rows[0], "price tick insert returned no row"))
 }
 
 export async function latestPriceTick(
@@ -28,7 +33,7 @@ export async function latestPriceTick(
 ): Promise<PriceTick | null> {
   const rows =
     notBefore === undefined
-      ? await db
+      ? await getDb()
           .select()
           .from(priceTicks)
           .orderBy(desc(priceTicks.fetchedAt), desc(priceTicks.id))
@@ -38,12 +43,16 @@ export async function latestPriceTick(
   return row === undefined ? null : toPriceTick(row)
 }
 
+/** The newest tick still inside the 5-minute quote window. */
+export async function freshPriceTick(now: Date): Promise<PriceTick | null> {
+  return latestPriceTick(new Date(now.getTime() - MAX_TICK_AGE_MS))
+}
+
 async function datedTicks(notBefore: Date) {
-  return db
+  return getDb()
     .select()
     .from(priceTicks)
     .where(gte(priceTicks.fetchedAt, notBefore))
     .orderBy(desc(priceTicks.fetchedAt), desc(priceTicks.id))
     .limit(1)
 }
-

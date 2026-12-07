@@ -5,8 +5,11 @@ import {
   timingSafeEqual,
 } from "node:crypto"
 
+import { hexToBytes } from "@workspace/fiber"
+
 const ALGORITHM = "aes-256-gcm"
 const NONCE_BYTES = 12
+const KEY_BYTES = 32
 const HEX_KEY = /^(?:0x)?([0-9a-fA-F]{64})$/
 
 export type EncryptedPreimage = {
@@ -21,7 +24,7 @@ export function parseAppSecret(secret: string): Uint8Array {
   if (hex === undefined) {
     throw new Error("APP_SECRET must be 32 bytes of hex")
   }
-  return hexToBytes(hex)
+  return hexToBytes(`0x${hex}`)
 }
 
 export function encryptPreimage(
@@ -29,7 +32,7 @@ export function encryptPreimage(
   key: Uint8Array
 ): EncryptedPreimage {
   const nonce = randomBytes(NONCE_BYTES)
-  const cipher = createCipheriv(ALGORITHM, key, nonce)
+  const cipher = createCipheriv(ALGORITHM, aesKey(key), nonce)
   const ciphertext = Buffer.concat([cipher.update(preimage), cipher.final()])
   return {
     ciphertext: new Uint8Array(ciphertext),
@@ -45,7 +48,7 @@ export function decryptPreimage(
   if (encrypted.nonce.length !== NONCE_BYTES) {
     throw new Error("preimage nonce must be 12 bytes")
   }
-  const decipher = createDecipheriv(ALGORITHM, key, encrypted.nonce)
+  const decipher = createDecipheriv(ALGORITHM, aesKey(key), encrypted.nonce)
   decipher.setAuthTag(encrypted.tag)
   try {
     const plain = Buffer.concat([
@@ -65,11 +68,9 @@ export function preimagesMatch(left: Uint8Array, right: Uint8Array): boolean {
   return timingSafeEqual(left, right)
 }
 
-function hexToBytes(hex: string): Uint8Array {
-  const bytes = new Uint8Array(hex.length / 2)
-  for (let index = 0; index < bytes.length; index += 1) {
-    const pair = hex.slice(index * 2, index * 2 + 2)
-    bytes[index] = Number.parseInt(pair, 16)
+function aesKey(key: Uint8Array): Buffer {
+  if (key.length !== KEY_BYTES) {
+    throw new Error("APP_SECRET must be 32 bytes")
   }
-  return bytes
+  return Buffer.from(key)
 }

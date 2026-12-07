@@ -1,7 +1,12 @@
 import type { FiberHashAlgorithm, FiberInvoiceStatus } from "@workspace/fiber"
-import type { Network, Product } from "@workspace/providers"
+import type {
+  Network,
+  Product,
+  ProviderName,
+  TopupStatus,
+} from "@workspace/providers"
 
-import type { OrderStatus, ProviderStatus, TopupProvider } from "../schema.ts"
+import type { OrderStatus, ProviderStatus } from "../schema.ts"
 
 export type PriceTick = {
   id: string
@@ -13,28 +18,15 @@ export type PriceTick = {
   createdAt: Date
 }
 
-export type NewPriceTick = {
-  coingeckoUsd: number
-  coingeckoNgn: number
-  binanceCkbUsdt: number
-  impliedBinanceNgn: number
-  fetchedAt: Date
-}
-
 export type NewOrder = {
   product: Product
   network: Network
   recipient: string
   variationCode?: string
   amountNgn: number
-  feeNgn: number
-  spread: number
-  ngnPerCkb: number
-  amountShannons: bigint
   priceTickId: string
-  quotedAt: Date
-  quoteExpiresAt: Date
-  provider: TopupProvider
+  provider: ProviderName
+  quotedAt?: Date
   now?: Date
 }
 
@@ -60,10 +52,11 @@ export type PublicOrder = {
   fiberStatus: FiberInvoiceStatus | null
   receivedAt: Date | null
   holdDeadlineAt: Date | null
-  provider: TopupProvider
+  provider: ProviderName
   requestId: string | null
   providerStatus: ProviderStatus
   providerRef: string | null
+  providerToken: string | null
   createdAt: Date
   updatedAt: Date
 }
@@ -75,7 +68,9 @@ export type WorkerOrder = PublicOrder & {
   invoiceClaimedAt: Date | null
 }
 
-export type ProviderUpdate =
-  | { kind: "delivered"; ref: string }
-  | { kind: "pending"; ref: string }
-  | { kind: "failed"; ref: string }
+/** The provider fields the worker writes after `purchase` or `requery`. */
+export type ProviderResult = {
+  status: TopupStatus
+  ref: string
+  token?: string
+}

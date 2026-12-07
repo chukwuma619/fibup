@@ -1,3 +1,6 @@
+import { FIBER_HASH_ALGORITHMS, FIBER_INVOICE_STATUSES } from "@workspace/fiber"
+import { NETWORKS, PRODUCTS, PROVIDER_NAMES } from "@workspace/providers"
+import type { TopupStatus } from "@workspace/providers"
 import {
   bigint,
   doublePrecision,
@@ -10,31 +13,8 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core"
+
 import { bytea } from "./lib/utils.ts"
-
-export const FIBER_STATUSES = [
-  "Open",
-  "Received",
-  "Paid",
-  "Cancelled",
-  "Expired",
-] as const
-
-export const PRODUCTS = ["airtime", "data"] as const
-
-export const NETWORKS = ["mtn", "airtel", "glo", "etisalat"] as const
-
-export const TOPUP_PROVIDERS = ["vtpass", "mock"] as const
-
-export const PROVIDER_STATUSES = [
-  "waiting",
-  "purchasing",
-  "pending",
-  "delivered",
-  "failed",
-] as const
-
-export const HASH_ALGORITHMS = ["ckb_hash", "sha256"] as const
 
 export const ORDER_STATUSES = [
   "creating_invoice",
@@ -47,19 +27,31 @@ export const ORDER_STATUSES = [
   "expired",
 ] as const
 
+/** Dual-track provider column. `pending` matches a VTpass requery that is not done. */
+export const PROVIDER_STATUSES = [
+  "waiting",
+  "purchasing",
+  "pending",
+  "delivered",
+  "failed",
+] as const
+
 export const orderStatus = pgEnum("order_status", ORDER_STATUSES)
 
-export const fiberInvoiceStatus = pgEnum("fiber_invoice_status", FIBER_STATUSES)
+export const fiberInvoiceStatus = pgEnum(
+  "fiber_invoice_status",
+  FIBER_INVOICE_STATUSES
+)
 
 export const topupProduct = pgEnum("topup_product", PRODUCTS)
 
 export const mobileNetwork = pgEnum("mobile_network", NETWORKS)
 
-export const topupProvider = pgEnum("topup_provider", TOPUP_PROVIDERS)
+export const topupProvider = pgEnum("topup_provider", PROVIDER_NAMES)
 
 export const providerStatus = pgEnum("provider_status", PROVIDER_STATUSES)
 
-export const hashAlgorithm = pgEnum("hash_algorithm", HASH_ALGORITHMS)
+export const hashAlgorithm = pgEnum("hash_algorithm", FIBER_HASH_ALGORITHMS)
 
 export const priceTicks = pgTable(
   "price_ticks",
@@ -137,6 +129,7 @@ export const orders = pgTable(
       .notNull()
       .default("waiting"),
     providerRef: text("provider_ref"),
+    providerToken: text("provider_token"),
     createdAt: timestamp("created_at", {
       withTimezone: true,
       mode: "date",
@@ -156,6 +149,7 @@ export const orders = pgTable(
     ),
     index("orders_status_created_at_idx").on(table.status, table.createdAt),
     index("orders_quote_expires_at_idx").on(table.quoteExpiresAt),
+    index("orders_hold_deadline_at_idx").on(table.holdDeadlineAt),
   ]
 )
 
@@ -164,5 +158,8 @@ export type OrderRow = typeof orders.$inferSelect
 export type OrderPatch = Partial<typeof orders.$inferInsert>
 
 export type OrderStatus = (typeof ORDER_STATUSES)[number]
-export type TopupProvider = (typeof TOPUP_PROVIDERS)[number]
 export type ProviderStatus = (typeof PROVIDER_STATUSES)[number]
+
+type _TopupStatusIsStored = TopupStatus extends ProviderStatus ? true : never
+const _topupStatusIsStored: _TopupStatusIsStored = true
+void _topupStatusIsStored

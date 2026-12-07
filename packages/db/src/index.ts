@@ -1,14 +1,27 @@
-import { neon } from "@neondatabase/serverless";
-import { drizzle } from "drizzle-orm/neon-http";
+import { neon } from "@neondatabase/serverless"
+import { drizzle, type NeonHttpDatabase } from "drizzle-orm/neon-http"
 
-export function createDb(databaseUrl: string) {
+import * as schema from "./schema.ts"
+
+export type Database = NeonHttpDatabase<typeof schema>
+
+let singleton: Database | undefined
+
+export function createDb(databaseUrl: string): Database {
   if (!databaseUrl) {
-    throw new Error("DATABASE_URL is not set");
+    throw new Error("DATABASE_URL is not set")
   }
-  const sql = neon(databaseUrl);
-  return drizzle({ client: sql });
+  return drizzle({ client: neon(databaseUrl), schema })
 }
 
-export type Database = ReturnType<typeof createDb>;
+/** The process-wide connection. Tests replace it with `setDb`. */
+export function getDb(): Database {
+  if (singleton === undefined) {
+    singleton = createDb(process.env.DATABASE_URL ?? "")
+  }
+  return singleton
+}
 
-export const db = createDb(process.env.DATABASE_URL ?? "");
+export function setDb(database: Database): void {
+  singleton = database
+}
