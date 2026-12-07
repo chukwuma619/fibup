@@ -6,39 +6,37 @@ import {
   expect,
   test,
 } from "bun:test"
-import { PGlite } from "@electric-sql/pglite"
-import { drizzle } from "drizzle-orm/pglite"
-import { migrate } from "drizzle-orm/pglite/migrator"
-import { dirname, resolve } from "node:path"
-import { fileURLToPath } from "node:url"
 
 import { bytesToHex, paymentHash, randomPreimage } from "@workspace/fiber"
 import { PriceError, lockQuote } from "@workspace/pricing"
 import { QUOTE_TTL_MS, type PriceSources } from "@workspace/pricing"
 import { lagosRequestId } from "@workspace/providers"
 
-import { setDb, type Database } from "../src/index.ts"
-import { OrderConflict } from "../src/lib/errors.ts"
+import { openTestDatabase, type TestDatabase } from "../src/testing.ts"
+import {
+  OrderConflict,
+  createOrder,
+  freshPriceTick,
+  readOrder,
+} from "../src/web/index.ts"
 import {
   CLAIM_STALE_MS,
   attachInvoice,
   beginPurchase,
   beginRefund,
   claimCreatingInvoice,
-  createOrder,
   decryptOrderPreimage,
   expireUnpaidOrder,
+  insertPriceTick,
   listHeldPastDeadline,
   listLatePayments,
   markDelivered,
   markRefunded,
-  readOrder,
   recordFiberStatus,
   recordProviderResult,
+  sealUnpaidOrder,
   storePreimage,
-} from "../src/lib/orders.ts"
-import { freshPriceTick, insertPriceTick } from "../src/lib/ticks.ts"
-import * as schema from "../src/schema.ts"
+} from "../src/worker/index.ts"
 
 const FETCHED_AT = new Date("2026-12-07T12:00:00.000Z")
 const QUOTED_AT = new Date(FETCHED_AT.getTime() + 30_000)
@@ -52,26 +50,18 @@ const sources: PriceSources = {
   fetchedAt: FETCHED_AT,
 }
 
-let client: PGlite
+let testDb: TestDatabase
 
 beforeAll(async () => {
-  client = new PGlite()
-  const database = drizzle(client, { schema })
-  await migrate(database, {
-    migrationsFolder: resolve(
-      dirname(fileURLToPath(import.meta.url)),
-      "../drizzle"
-    ),
-  })
-  setDb(database as unknown as Database)
+  testDb = await openTestDatabase()
 })
 
 afterAll(async () => {
-  await client.close()
+  await testDb.close()
 })
 
 beforeEach(async () => {
-  await client.exec("TRUNCATE orders, price_ticks CASCADE")
+  await testDb.reset()
 })
 
 describe("price ticks", () => {
@@ -209,6 +199,25 @@ describe("orders", () => {
     expect(
       await listHeldPastDeadline(new Date(placed.deadline.getTime() - 1))
     ).toEqual([])
+  })
+
+  test("seals an invoice Fiber has already cancelled and drops the preimage", async () => {
+    const placed = await receiveOrder()
+    await recordFiberStatus(placed.order.id, {
+      status: "Cancelled",
+      now: QUOTED_AT,
+    })
+
+    const sealed = await sealUnpaidOrder(placed.order.id, QUOTED_AT)
+
+    expect(sealed?.status).toBe("expired")
+    expect(sealed?.fiberStatus).toBe("Cancelled")
+    expect(decryptOrderPreimage(sealed!, SECRET)).toBeNull()
+    await expect(
+      sealUnpaidOrder(placed.order.id, QUOTED_AT)
+    ).resolves.toMatchObject({
+      status: "expired",
+    })
   })
 
   test("cancels an unpaid invoice only after the quote lock", async () => {

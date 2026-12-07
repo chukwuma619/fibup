@@ -14,7 +14,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core"
 
-import { bytea } from "./lib/utils.ts"
+import { bytea } from "../mappers.ts"
 
 export const ORDER_STATUSES = [
   "creating_invoice",

@@ -42,6 +42,20 @@
         "typescript": "^5",
       },
     },
+    "apps/worker": {
+      "name": "@workspace/worker",
+      "version": "0.0.0",
+      "dependencies": {
+        "@workspace/db": "workspace:*",
+        "@workspace/fiber": "workspace:*",
+        "@workspace/pricing": "workspace:*",
+        "@workspace/providers": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.2.15",
+        "typescript": "^5",
+      },
+    },
     "packages/db": {
       "name": "@workspace/db",
       "version": "0.0.0",
@@ -456,6 +470,8 @@
     "@workspace/pricing": ["@workspace/pricing@workspace:packages/pricing"],
 
     "@workspace/providers": ["@workspace/providers@workspace:packages/providers"],
+
+    "@workspace/worker": ["@workspace/worker@workspace:apps/worker"],
 
     "acorn": ["acorn@8.19.0", "", { "bin": { "acorn": "bin/acorn" } }, "sha512-oJlA3XiRm7Cyk6qFD2Jn8ak9B7jSy0qy00ADO3+8dpT0LSjFihQYv4C02LFCSYJV3Q37xYwwRy5m+IpIiUzqWw=="],
 

@@ -10,8 +10,14 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "turbo typecheck && tsc --noEmit",
-    "test": "turbo test",
-    "hold-spike": "bun scripts/hold-spike.ts"
+    "test": "turbo test && bun test scripts",
+    "fnn": "docker compose --env-file .env -f infra/docker-compose.yml up -d fnn",
+    "fnn:info": "docker exec fibup-fnn fnn-cli -u http://172.31.210.10:8227 info",
+    "vps:up": "docker compose --env-file .env -f infra/docker-compose.yml up -d --build",
+    "vps:down": "docker compose --env-file .env -f infra/docker-compose.yml down",
+    "vps:logs": "docker compose --env-file .env -f infra/docker-compose.yml logs -f",
+    "hold-spike": "bun scripts/hold-spike.ts",
+    "worker": "bun --filter @workspace/worker start"
   },
   "devDependencies": {
     "@eslint/js": "^10",

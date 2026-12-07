@@ -1,0 +1,79 @@
+name: fibup
+
+services:
+  prepare:
+    image: busybox:1.36.1
+    restart: "no"
+    networks:
+      - fiber
+    volumes:
+      - ${FIBER_DATA_DIR:-../.local/fnn}:/fiber
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        mkdir -p /fiber/ckb
+        if [ ! -s /fiber/ckb/key ]; then
+          od -An -tx1 -N 32 /dev/urandom | tr -d ' \n' > /fiber/ckb/key
+          printf '\n' >> /fiber/ckb/key
+          chmod 600 /fiber/ckb/key
+          echo "created a new CKB key in $${FIBER_DATA_DIR:-.local/fnn}/ckb/key"
+        fi
+
+  fnn:
+    image: nervos/fiber:0.10.1
+    container_name: fibup-fnn
+    restart: unless-stopped
+    depends_on:
+      prepare:
+        condition: service_completed_successfully
+    environment:
+      FIBER_SECRET_KEY_PASSWORD: ${FIBER_SECRET_KEY_PASSWORD:?Set FIBER_SECRET_KEY_PASSWORD}
+      RUST_LOG: ${RUST_LOG:-info}
+      # Uncomment on VPS production so peers can discover your node:
+      # FIBER_ANNOUNCED_ADDRS: /ip4/YOUR.PUBLIC.IP/tcp/8228
+    ports:
+      - "127.0.0.1:8227:8227"
+      - "8228:8228"
+    networks:
+      fiber:
+        ipv4_address: 172.31.210.10
+    volumes:
+      - ${FIBER_DATA_DIR:-../.local/fnn}:/fiber
+      - ./fnn/config.testnet.yml:/fiber/config.yml:ro
+    healthcheck:
+      test: ["CMD", "fnn-cli", "-u", "http://172.31.210.10:8227", "info"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  worker:
+    build:
+      context: ..
+      dockerfile: apps/worker/Dockerfile
+    container_name: fibup-worker
+    restart: unless-stopped
+    depends_on:
+      fnn:
+        condition: service_healthy
+    networks:
+      - fiber
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
+      APP_SECRET: ${APP_SECRET:?Set APP_SECRET}
+      COINGECKO_API_KEY: ${COINGECKO_API_KEY:?Set COINGECKO_API_KEY}
+      FIBER_RPC_URL: http://fnn:8227
+      FIBER_CURRENCY: ${FIBER_CURRENCY:-Fibt}
+      FIBER_HASH_ALGORITHM: ${FIBER_HASH_ALGORITHM:-ckb_hash}
+      WORKER_POLL_MS: ${WORKER_POLL_MS:-2000}
+      DEMO_MODE: ${DEMO_MODE:-true}
+      VTPASS_BASE_URL: ${VTPASS_BASE_URL:-}
+      VTPASS_API_KEY: ${VTPASS_API_KEY:-}
+      VTPASS_PUBLIC_KEY: ${VTPASS_PUBLIC_KEY:-}
+      VTPASS_SECRET_KEY: ${VTPASS_SECRET_KEY:-}
+
+networks:
+  fiber:
+    ipam:
+      config:
+        - subnet: 172.31.210.0/24

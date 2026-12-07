@@ -36,8 +36,10 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
 
-# hold-invoice spike (contains the payment preimage)
+# local runtime state (fnn keys/store, binaries, hold-spike state)
+.local/
 scripts/.hold-spike-state.json
 scripts/.hold-spike-state.json.tmp
 

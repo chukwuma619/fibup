@@ -1,7 +1,13 @@
 export { ProviderError, type ProviderErrorCode } from "./errors.ts"
 export { readVtpass, type VtpassReading } from "./interpret.ts"
 export { MockProvider } from "./mock.ts"
-export { normalizeTopup, sameTopup, serviceId } from "./purchase.ts"
+export {
+  normalizeTarget,
+  normalizeTopup,
+  sameTopup,
+  serviceId,
+  type TopupTarget,
+} from "./purchase.ts"
 export { redactSecrets } from "./redact.ts"
 export {
   assertPurchaseRequestId,

@@ -1,0 +1,21 @@
+{
+  "name": "@workspace/worker",
+  "version": "0.0.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "bun src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test test"
+  },
+  "dependencies": {
+    "@workspace/db": "workspace:*",
+    "@workspace/fiber": "workspace:*",
+    "@workspace/pricing": "workspace:*",
+    "@workspace/providers": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.2.15",
+    "typescript": "^5"
+  }
+}

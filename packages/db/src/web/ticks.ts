@@ -1,32 +1,11 @@
 import { desc, gte } from "drizzle-orm"
 
-import {
-  MAX_TICK_AGE_MS,
-  verifyTick,
-  type PriceSources,
-} from "@workspace/pricing"
+import { MAX_TICK_AGE_MS } from "@workspace/pricing"
 
-import { getDb } from "../index.ts"
-import { priceTicks } from "../schema.ts"
-import type { PriceTick } from "./types.ts"
-import { requiredRow, toPriceTick } from "./utils.ts"
-
-export async function insertPriceTick(
-  sources: PriceSources
-): Promise<PriceTick> {
-  const verified = verifyTick(sources)
-  const rows = await getDb()
-    .insert(priceTicks)
-    .values({
-      coingeckoUsd: verified.coingeckoUsd,
-      coingeckoNgn: verified.coingeckoNgn,
-      binanceCkbUsdt: verified.binanceCkbUsdt,
-      impliedBinanceNgn: verified.impliedBinanceNgn,
-      fetchedAt: verified.fetchedAt,
-    })
-    .returning()
-  return toPriceTick(requiredRow(rows[0], "price tick insert returned no row"))
-}
+import { getDb } from "../client.ts"
+import { toPriceTick } from "../mappers.ts"
+import { priceTicks } from "../schema/index.ts"
+import type { PriceTick } from "../types.ts"
 
 export async function latestPriceTick(
   notBefore?: Date

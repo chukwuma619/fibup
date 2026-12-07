@@ -6,7 +6,7 @@ import type {
   TopupStatus,
 } from "@workspace/providers"
 
-import type { OrderStatus, ProviderStatus } from "../schema.ts"
+import type { OrderStatus, ProviderStatus } from "./schema/index.ts"
 
 export type PriceTick = {
   id: string

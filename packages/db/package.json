@@ -26,9 +26,10 @@
   },
   "exports": {
     ".": "./src/index.ts",
-    "./crypto": "./src/lib/crypto.ts",
-    "./orders": "./src/lib/orders.ts",
-    "./schema": "./src/schema.ts",
-    "./types": "./src/lib/types.ts"
+    "./schema": "./src/schema/index.ts",
+    "./web": "./src/web/index.ts",
+    "./worker": "./src/worker/index.ts",
+    "./types": "./src/types.ts",
+    "./testing": "./src/testing.ts"
   }
 }

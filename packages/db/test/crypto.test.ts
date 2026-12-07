@@ -7,7 +7,7 @@ import {
   encryptPreimage,
   parseAppSecret,
   preimagesMatch,
-} from "../src/lib/crypto.ts"
+} from "../src/worker/index.ts"
 
 const SECRET = parseAppSecret(
   "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"

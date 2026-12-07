@@ -16,6 +16,7 @@ export default [
     "**/out/**",
     "**/build/**",
     "**/coverage/**",
+    ".local/**",
     "apps/web/next-env.d.ts",
   ]),
   js.configs.recommended,

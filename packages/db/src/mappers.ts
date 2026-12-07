@@ -1,10 +1,9 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 
 import { hexToBytes, isHash256 } from "@workspace/fiber"
-import type { Network, Product } from "@workspace/providers"
 import { customType } from "drizzle-orm/pg-core"
 
-import type { OrderRow, PriceTickRow } from "../schema.ts"
+import type { OrderRow, PriceTickRow } from "./schema/index.ts"
 import type { PriceTick, PublicOrder, WorkerOrder } from "./types.ts"
 
 const TOKEN_BYTES = 32
@@ -103,42 +102,6 @@ export function requiredRow<T>(row: T | undefined, message: string): T {
   return row
 }
 
-export function orderTarget(input: {
-  product: Product
-  network: Network
-  recipient: string
-  variationCode?: string
-}): {
-  product: Product
-  network: Network
-  recipient: string
-  variationCode: string | null
-} {
-  const product = knownProduct(input.product)
-  const network = knownNetwork(input.network)
-  const recipient = input.recipient.trim()
-  if (!/^\d{10,16}$/.test(recipient)) {
-    throw new Error("recipient must be 10 to 16 digits")
-  }
-  const variation = input.variationCode?.trim() ?? ""
-  switch (product) {
-    case "airtime":
-      if (variation !== "") {
-        throw new Error("variationCode is only valid for data")
-      }
-      return { product, network, recipient, variationCode: null }
-    case "data":
-      if (!/^[A-Za-z0-9_-]{1,64}$/.test(variation)) {
-        throw new Error("data purchases require a variationCode")
-      }
-      return { product, network, recipient, variationCode: variation }
-    default: {
-      const exhaustive: never = product
-      throw new Error(`unsupported product: ${String(exhaustive)}`)
-    }
-  }
-}
-
 export function requiredText(value: string, name: string, max: number): string {
   if (typeof value !== "string") {
     throw new Error(`${name} is required`)
@@ -156,32 +119,6 @@ export function normalizePaymentHash(value: string): string {
     throw new Error("paymentHash must be a 32-byte 0x-prefixed hash")
   }
   return lowered
-}
-
-function knownProduct(product: Product): Product {
-  switch (product) {
-    case "airtime":
-    case "data":
-      return product
-    default: {
-      const exhaustive: never = product
-      throw new Error(`unsupported product: ${String(exhaustive)}`)
-    }
-  }
-}
-
-function knownNetwork(network: Network): Network {
-  switch (network) {
-    case "mtn":
-    case "airtel":
-    case "glo":
-    case "etisalat":
-      return network
-    default: {
-      const exhaustive: never = network
-      throw new Error(`unsupported network: ${String(exhaustive)}`)
-    }
-  }
 }
 
 function bytesFromDriver(value: unknown): Uint8Array {

@@ -1,25 +1,32 @@
 import { ProviderError } from "./errors.ts"
-import { isNetwork, isProduct, type TopupRequest } from "./types.ts"
+import {
+  isNetwork,
+  isProduct,
+  type Network,
+  type Product,
+  type TopupRequest,
+} from "./types.ts"
 
-export function normalizeTopup(request: TopupRequest): TopupRequest {
-  if (!isProduct(request.product)) {
+export type TopupTarget = {
+  product: Product
+  network: Network
+  recipient: string
+  variationCode?: string
+}
+
+export function normalizeTarget(input: TopupTarget): TopupTarget {
+  if (!isProduct(input.product)) {
     throw new ProviderError("product must be airtime or data", "invalid")
   }
-  if (!isNetwork(request.network)) {
+  if (!isNetwork(input.network)) {
     throw new ProviderError("network is not supported", "invalid")
   }
-  if (!Number.isSafeInteger(request.amountNgn) || request.amountNgn <= 0) {
-    throw new ProviderError(
-      "amountNgn must be a positive whole number of naira",
-      "invalid"
-    )
-  }
-  const recipient = request.recipient.trim()
+  const recipient = input.recipient.trim()
   if (!/^\d{10,16}$/.test(recipient)) {
     throw new ProviderError("recipient must be 10 to 16 digits", "invalid")
   }
-  const variation = request.variationCode?.trim() ?? ""
-  switch (request.product) {
+  const variation = input.variationCode?.trim() ?? ""
+  switch (input.product) {
     case "airtime":
       if (variation !== "") {
         throw new ProviderError(
@@ -28,11 +35,9 @@ export function normalizeTopup(request: TopupRequest): TopupRequest {
         )
       }
       return {
-        product: request.product,
-        network: request.network,
+        product: input.product,
+        network: input.network,
         recipient,
-        amountNgn: request.amountNgn,
-        requestId: request.requestId,
       }
     case "data":
       if (!/^[A-Za-z0-9_-]{1,64}$/.test(variation)) {
@@ -42,20 +47,33 @@ export function normalizeTopup(request: TopupRequest): TopupRequest {
         )
       }
       return {
-        product: request.product,
-        network: request.network,
+        product: input.product,
+        network: input.network,
         recipient,
-        amountNgn: request.amountNgn,
         variationCode: variation,
-        requestId: request.requestId,
       }
     default: {
-      const exhaustive: never = request.product
+      const exhaustive: never = input.product
       throw new ProviderError(
         `unsupported product: ${String(exhaustive)}`,
         "invalid"
       )
     }
+  }
+}
+
+export function normalizeTopup(request: TopupRequest): TopupRequest {
+  const target = normalizeTarget(request)
+  if (!Number.isSafeInteger(request.amountNgn) || request.amountNgn <= 0) {
+    throw new ProviderError(
+      "amountNgn must be a positive whole number of naira",
+      "invalid"
+    )
+  }
+  return {
+    ...target,
+    amountNgn: request.amountNgn,
+    requestId: request.requestId,
   }
 }
 
