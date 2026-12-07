@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@workspace/fiber": "workspace:*",
+    "@workspace/providers": "workspace:*",
     "@neondatabase/serverless": "^1.0.2",
     "drizzle-orm": "^0.45.4"
   },

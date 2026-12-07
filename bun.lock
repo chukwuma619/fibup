@@ -48,6 +48,7 @@
       "dependencies": {
         "@neondatabase/serverless": "^1.0.2",
         "@workspace/fiber": "workspace:*",
+        "@workspace/providers": "workspace:*",
         "drizzle-orm": "^0.45.4",
       },
       "devDependencies": {
@@ -63,6 +64,22 @@
       "dependencies": {
         "@noble/hashes": "^2.0.1",
       },
+      "devDependencies": {
+        "@types/bun": "^1.2.15",
+        "typescript": "^5",
+      },
+    },
+    "packages/pricing": {
+      "name": "@workspace/pricing",
+      "version": "0.0.0",
+      "devDependencies": {
+        "@types/bun": "^1.2.15",
+        "typescript": "^5",
+      },
+    },
+    "packages/providers": {
+      "name": "@workspace/providers",
+      "version": "0.0.0",
       "devDependencies": {
         "@types/bun": "^1.2.15",
         "typescript": "^5",
@@ -433,6 +450,10 @@
     "@workspace/db": ["@workspace/db@workspace:packages/db"],
 
     "@workspace/fiber": ["@workspace/fiber@workspace:packages/fiber"],
+
+    "@workspace/pricing": ["@workspace/pricing@workspace:packages/pricing"],
+
+    "@workspace/providers": ["@workspace/providers@workspace:packages/providers"],
 
     "acorn": ["acorn@8.19.0", "", { "bin": { "acorn": "bin/acorn" } }, "sha512-oJlA3XiRm7Cyk6qFD2Jn8ak9B7jSy0qy00ADO3+8dpT0LSjFihQYv4C02LFCSYJV3Q37xYwwRy5m+IpIiUzqWw=="],
 
