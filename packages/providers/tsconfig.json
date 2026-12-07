@@ -1,9 +1,9 @@
 {
-  "extends": "@workspace/typescript-config/base.json",
+  "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "outDir": "dist",
     "rootDir": "src"
   },
-  "include": ["src"],
+  "include": ["src", "../../types/bun-test.d.ts"],
   "exclude": ["node_modules", "dist"]
 }

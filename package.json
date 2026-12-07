@@ -1,22 +1,31 @@
 {
   "name": "fibup",
   "version": "0.0.1",
+  "type": "module",
   "private": true,
   "scripts": {
     "build": "turbo build",
     "dev": "turbo dev",
-    "lint": "turbo lint",
-    "format": "turbo format",
-    "typecheck": "turbo typecheck",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "turbo typecheck && tsc --noEmit",
+    "test": "turbo test",
     "hold-spike": "bun scripts/hold-spike.ts"
   },
   "devDependencies": {
-    "@workspace/eslint-config": "workspace:*",
-    "@workspace/typescript-config": "workspace:*",
+    "@eslint/js": "^10",
+    "@next/eslint-plugin-next": "^16.4.6",
+    "@types/node": "^20",
+    "eslint": "^10",
+    "eslint-config-prettier": "^10.1.9",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.14.0",
     "prettier": "^3.10.1",
     "prettier-plugin-tailwindcss": "^0.8.1",
     "turbo": "^2.11.13",
-    "typescript": "^5"
+    "typescript": "^5",
+    "typescript-eslint": "^8.74.0"
   },
   "packageManager": "bun@1.2.15",
   "engines": {

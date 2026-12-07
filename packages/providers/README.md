@@ -10,7 +10,7 @@ The caller generates `requestId` once and passes that same id on every `purchase
 
 A timeout, a missing body, or an unclear status is `pending`. `failed` is only a definitive "will not deliver" answer: VTpass code `000` with transaction status `failed` or `reversed`.
 
-Electricity, TV, and other billers are out of scope.
+Currently implements airtime and data; electricity and TV billers are planned next.
 
 ## Request ids
 
@@ -27,14 +27,14 @@ The prefix comes from `Intl.DateTimeFormat` with `timeZone: "Africa/Lagos"`. It 
 
 This is a mock. Default outcomes match the VTpass sandbox scenario numbers after a small normalize: strip spaces and dashes; if the value is `234` or `+234` plus exactly 10 digits, rewrite it to `0` plus those 10 digits.
 
-| Recipient | `purchase` and default `requery` |
-| --- | --- |
-| `08011111111` | `delivered` |
-| `201000000000` | `pending` (stays pending on requery) |
-| `300000000000` | `pending` (timeout) |
-| `400000000000` | `pending` (no response) |
-| `500000000000` | `pending` (unexpected) |
-| any other number | `failed` |
+| Recipient        | `purchase` and default `requery`     |
+| ---------------- | ------------------------------------ |
+| `08011111111`    | `delivered`                          |
+| `201000000000`   | `pending` (stays pending on requery) |
+| `300000000000`   | `pending` (timeout)                  |
+| `400000000000`   | `pending` (no response)              |
+| `500000000000`   | `pending` (unexpected)               |
+| any other number | `failed`                             |
 
 `new MockProvider({ outcomes })` overrides that table. A value is one kind, or an array: `purchase` uses the first kind, each later `requery` of that `requestId` uses the next, and once the array is exhausted the last kind sticks. `requery` of an id this process never purchased returns `pending` (the same idea as VTpass `015`: do not invent success).
 
@@ -71,16 +71,16 @@ Auth, from the VTpass docs:
 
 Service IDs were checked against the VTpass docs on 7 Dec 2026. No correction was needed. 9mobile is still `etisalat`.
 
-| Product | Network | `serviceID` |
-| --- | --- | --- |
-| airtime | mtn | `mtn` |
-| airtime | airtel | `airtel` |
-| airtime | glo | `glo` |
-| airtime | etisalat (9mobile) | `etisalat` |
-| data | mtn | `mtn-data` |
-| data | airtel | `airtel-data` |
-| data | glo | `glo-data` |
-| data | etisalat (9mobile) | `etisalat-data` |
+| Product | Network            | `serviceID`     |
+| ------- | ------------------ | --------------- |
+| airtime | mtn                | `mtn`           |
+| airtime | airtel             | `airtel`        |
+| airtime | glo                | `glo`           |
+| airtime | etisalat (9mobile) | `etisalat`      |
+| data    | mtn                | `mtn-data`      |
+| data    | airtel             | `airtel-data`   |
+| data    | glo                | `glo-data`      |
+| data    | etisalat (9mobile) | `etisalat-data` |
 
 Docs: [MTN airtime](https://vtpass.com/documentation/mtn-airtime-vtu-api/), [9mobile airtime](https://vtpass.com/documentation/9mobile-airtime-vtu-api/), [MTN data](https://vtpass.com/documentation/mtn-data/), [GLO data](https://vtpass.com/documentation/glo-data-api/), [9mobile data](https://vtpass.com/documentation/9mobile-data-api/), [service IDs](https://vtpass.com/documentation/service-ids/), [response codes](https://vtpass.com/documentation/response-codes/), [authentication](https://vtpass.com/documentation/authentication/).
 
@@ -88,17 +88,17 @@ Docs: [MTN airtime](https://vtpass.com/documentation/mtn-airtime-vtu-api/), [9mo
 
 Status mapping (`mapVtpassResponse`):
 
-| VTpass `code` / status | `kind` |
-| --- | --- |
-| `000` and `content.transactions.status` `delivered` | `delivered` |
-| `000` and `initiated` or `pending` | `pending` |
-| `000` and `failed` | `failed` |
-| `000` and `reversed` | `failed` (the body, including `status: "reversed"`, stays on `raw`) |
-| `099` | `pending` |
-| `015` | `pending` |
-| missing code, unparseable JSON, unknown code, missing status | `pending` |
+| VTpass `code` / status                                       | `kind`                                                              |
+| ------------------------------------------------------------ | ------------------------------------------------------------------- |
+| `000` and `content.transactions.status` `delivered`          | `delivered`                                                         |
+| `000` and `initiated` or `pending`                           | `pending`                                                           |
+| `000` and `failed`                                           | `failed`                                                            |
+| `000` and `reversed`                                         | `failed` (the body, including `status: "reversed"`, stays on `raw`) |
+| `099`                                                        | `pending`                                                           |
+| `015`                                                        | `pending`                                                           |
+| missing code, unparseable JSON, unknown code, missing status | `pending`                                                           |
 
-Unknown codes stay `pending` even when the VTpass docs call them hard failures (for example `016` or `091`). This step does not widen that table.
+Unknown codes stay `pending` even when the VTpass docs call them hard failures (for example `016` or `091`).
 
 Code `014` (request id already exists) is not a final result. `purchase` immediately `requery`s that same id and returns the requery result. It does this at most once, and it does not mint a new id. `requery` itself does not chain another automatic requery. A direct `mapVtpassResponse` of `014` (without that requery) is `pending`, so it cannot be mistaken for delivery.
 

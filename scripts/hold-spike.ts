@@ -183,7 +183,8 @@ async function settle(): Promise<void> {
           ? "Re-run create with FIBER_HASH_ALGORITHM=sha256, pay that new invoice, then wait and settle."
           : "sha256 was also rejected. Stop and report the node error. Do not send the preimage any other way."
       throw new Error(
-        `settle_invoice rejected the preimage (${error.message}). hash_algorithm=${state.hashAlgorithm} was not accepted. ${next}`
+        `settle_invoice rejected the preimage (${error.message}). hash_algorithm=${state.hashAlgorithm} was not accepted. ${next}`,
+        { cause: error }
       )
     }
     throw error

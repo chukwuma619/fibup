@@ -37,13 +37,13 @@ The incumbent crypto top-up store, Bitrefill, states in its own docs that Lightn
 
 ### Why Fiber specifically
 
-| Fiber feature | How Fibup uses it |
-|---|---|
-| Hold invoices (`new_invoice` with `payment_hash`, `settle_invoice`, `cancel_invoice`) | Pay-on-delivery and automatic refunds |
-| Payment preimage | Cryptographic receipt: `hash(preimage) == payment_hash` proves the order was paid and delivered |
-| Multi-hop routing and `send_payment` `dry_run` | Payments route across the network with a fee preview before paying |
-| Keysend | CKB cashback to buyers (stretch) |
-| UDT channels (RUSD) | Stable pricing (roadmap) |
+| Fiber feature                                                                         | How Fibup uses it                                                                               |
+| ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Hold invoices (`new_invoice` with `payment_hash`, `settle_invoice`, `cancel_invoice`) | Pay-on-delivery and automatic refunds                                                           |
+| Payment preimage                                                                      | Cryptographic receipt: `hash(preimage) == payment_hash` proves the order was paid and delivered |
+| Multi-hop routing and `send_payment` `dry_run`                                        | Payments route across the network with a fee preview before paying                              |
+| Keysend                                                                               | CKB cashback to buyers (stretch)                                                                |
+| UDT channels (RUSD)                                                                   | Stable pricing (roadmap)                                                                        |
 
 ## How it works
 
@@ -57,12 +57,12 @@ The incumbent crypto top-up store, Bitrefill, states in its own docs that Lightn
 
 ### Timing
 
-| Setting | Value | Notes |
-|---|---|---|
-| Invoice `expiry` | 75 minutes (4500 seconds) | Also caps how long a payment can be held |
-| `final_expiry_delta` | 4 hours | Fiber's release-build minimum is 160 minutes, not the README's stale "16 hours" |
-| Usable hold window | about 79 minutes | Roughly `final_expiry_delta` minus ~161 minutes |
-| Quote lock | 10 minutes | Enforced in Fibup, not by the invoice expiry |
+| Setting              | Value                     | Notes                                                                           |
+| -------------------- | ------------------------- | ------------------------------------------------------------------------------- |
+| Invoice `expiry`     | 75 minutes (4500 seconds) | Also caps how long a payment can be held                                        |
+| `final_expiry_delta` | 4 hours                   | Fiber's release-build minimum is 160 minutes, not the README's stale "16 hours" |
+| Usable hold window   | about 79 minutes          | Roughly `final_expiry_delta` minus ~161 minutes                                 |
+| Quote lock           | 10 minutes                | Enforced in Fibup, not by the invoice expiry                                    |
 
 Receiving a payment needs inbound liquidity on the Fibup node (a channel whose remote side has funds). Bind the Fiber RPC to localhost; never expose it.
 
@@ -105,22 +105,22 @@ Fibup is more than "pay for airtime with CKB". These are the features planned fo
 
 ### Core (in scope for the submission)
 
-| Feature | What it does | Status |
-|---|---|---|
-| Pay-on-delivery hold invoices | Payment is held in flight and settles only after the provider confirms delivery; failures refund automatically | Fiber client built; worker planned |
-| Preimage-backed receipts | Every receipt shows the payment hash and the revealed preimage, so anyone can verify `hash(preimage) == payment_hash` as cryptographic proof the order was paid and delivered | Planned |
-| Multi-hop routing with fee preview | Payments route through another testnet node, not just a direct channel; the UI previews the routing fee with `send_payment` `dry_run` before you pay | Planned |
-| "Top up family" pay-for-me links | Someone in Nigeria creates a request link for a number and amount; a relative anywhere pays it from their own Fiber wallet (the diaspora use case) | Planned |
-| Saved recipients and one-tap reorder | Store frequent numbers and repeat a past top-up in one tap | Planned |
-| Evidence pack | API docs, order state machine, threat model, test report, and a unit-economics sheet for judges | Planned |
+| Feature                              | What it does                                                                                                                                                                  | Status                             |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| Pay-on-delivery hold invoices        | Payment is held in flight and settles only after the provider confirms delivery; failures refund automatically                                                                | Fiber client built; worker planned |
+| Preimage-backed receipts             | Every receipt shows the payment hash and the revealed preimage, so anyone can verify `hash(preimage) == payment_hash` as cryptographic proof the order was paid and delivered | Planned                            |
+| Multi-hop routing with fee preview   | Payments route through another testnet node, not just a direct channel; the UI previews the routing fee with `send_payment` `dry_run` before you pay                          | Planned                            |
+| "Top up family" pay-for-me links     | Someone in Nigeria creates a request link for a number and amount; a relative anywhere pays it from their own Fiber wallet (the diaspora use case)                            | Planned                            |
+| Saved recipients and one-tap reorder | Store frequent numbers and repeat a past top-up in one tap                                                                                                                    | Planned                            |
+| Evidence pack                        | API docs, order state machine, threat model, test report, and a unit-economics sheet for judges                                                                               | Planned                            |
 
 ### Plus (also in scope for the submission)
 
-| Feature | What it does | Status |
-|---|---|---|
+| Feature                  | What it does                                                                                                                                                                                                               | Status  |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
 | Electricity and TV bills | Pay Nigerian electricity (prepaid meters) and TV subscriptions; the provider processes asynchronously, then the meter token or confirmation appears on the receipt. The hold invoice settles only once the token is issued | Planned |
-| HTTP 402 for AI agents | An API endpoint that answers `402 Payment Required` with a Fiber hold invoice, so an AI agent can buy a top-up or bill programmatically and only pay on delivery | Planned |
-| Scheduled top-ups | Pay now, deliver at a chosen time later. Delivery must fall inside the hold window (minutes to hours, not days), so near-term scheduling uses one long hold invoice | Planned |
+| HTTP 402 for AI agents   | An API endpoint that answers `402 Payment Required` with a Fiber hold invoice, so an AI agent can buy a top-up or bill programmatically and only pay on delivery                                                           | Planned |
+| Scheduled top-ups        | Pay now, deliver at a chosen time later. Delivery must fall inside the hold window (minutes to hours, not days), so near-term scheduling uses one long hold invoice                                                        | Planned |
 
 ### Stretch
 
@@ -135,16 +135,15 @@ Agent and POS reseller network, bulk business top-ups, RUSD-denominated pricing,
 
 Monorepo (`chukwuma619/fibup`), Bun workspaces + Turborepo.
 
-| Path | Role | Status |
-|---|---|---|
-| `apps/web` | Next.js 16 App Router + shadcn/ui | Scaffold only (starter page, not the checkout UI) |
-| `apps/worker` | Order state machine; the only process that talks to `fnn` and the provider or holds preimages | Planned |
-| `packages/fiber` | Typed Fiber JSON-RPC client and hold-invoice helpers | Built |
-| `packages/pricing` | CKB→NGN quotes (CoinGecko + Binance cross-check, 2% spread, 10-minute TTL) | Built |
-| `packages/providers` | `Provider` interface, `MockProvider`, VTpass sandbox adapter | Built (this step) |
-| `packages/ui` | Shared shadcn/ui components | Built (template) |
-| `scripts/hold-spike.ts` | CLI to create, wait, settle, or cancel a hold invoice against a local/testnet `fnn` | Built |
-| Postgres / Neon schema | Orders, encrypted preimage at rest | Planned |
+| Path                    | Role                                                                                          | Status                                            |
+| ----------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `apps/web`              | Next.js 16 App Router + shadcn/ui                                                             | Scaffold only (starter page, not the checkout UI) |
+| `apps/worker`           | Order state machine; the only process that talks to `fnn` and the provider or holds preimages | Planned                                           |
+| `packages/fiber`        | Typed Fiber JSON-RPC client and hold-invoice helpers                                          | Built                                             |
+| `packages/pricing`      | CKB→NGN quotes (CoinGecko + Binance cross-check, 2% spread, 10-minute TTL)                    | Built                                             |
+| `packages/providers`    | `Provider` interface, `MockProvider`, VTpass sandbox adapter                                  | Built                                             |
+| `scripts/hold-spike.ts` | CLI to create, wait, settle, or cancel a hold invoice against a local/testnet `fnn`           | Built                                             |
+| Postgres / Neon schema  | Orders, encrypted preimage at rest                                                            | Planned                                           |
 
 `apps/web` must never call `fnn` or see the preimage. API routes will only create an order row and read status; the worker will own settlement.
 
@@ -166,7 +165,9 @@ bun run dev          # turbo dev (starts apps/web)
 bun run build
 bun run lint
 bun run format
+bun run format:check
 bun run typecheck
+bun run test
 
 bun test packages/fiber
 bun test packages/pricing

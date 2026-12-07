@@ -17,7 +17,6 @@ export type VtpassConfig = {
   publicKey: string
   secretKey: string
   fetch?: typeof fetch
-  now?: () => Date
 }
 
 type CallResult =
