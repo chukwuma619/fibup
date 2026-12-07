@@ -39,6 +39,7 @@ yarn-error.log*
 
 # hold-invoice spike (contains the payment preimage)
 scripts/.hold-spike-state.json
+scripts/.hold-spike-state.json.tmp
 
 # vercel
 .vercel

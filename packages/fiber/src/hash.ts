@@ -1,5 +1,5 @@
-import { blake2b } from "@noble/hashes/blake2"
-import { sha256 } from "@noble/hashes/sha2"
+import { blake2b } from "@noble/hashes/blake2.js"
+import { sha256 } from "@noble/hashes/sha2.js"
 
 import { bytesToHex, isHash256 } from "./hex.ts"
 
