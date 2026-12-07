@@ -7,7 +7,8 @@
     "dev": "turbo dev",
     "lint": "turbo lint",
     "format": "turbo format",
-    "typecheck": "turbo typecheck"
+    "typecheck": "turbo typecheck",
+    "hold-spike": "bun scripts/hold-spike.ts"
   },
   "devDependencies": {
     "@workspace/eslint-config": "workspace:*",
