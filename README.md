@@ -204,7 +204,7 @@ bun run format:check
 bun run typecheck
 bun run test
 
-bun test packages/fiber
+bun test packages/fiber/test
 bun test packages/pricing
 bun test packages/providers
 ```
