@@ -116,6 +116,10 @@ export function Storefront({
           Airtime, travel eSIMs, gift cards &amp; bills across Nigeria and
           worldwide.
         </p>
+        <p className="mt-3 max-w-xl text-xs text-muted-foreground sm:text-sm">
+          Delivery is mocked for now. Fiber payments are real testnet CKB.
+          Later, Fibup can partner with providers to fulfill these services.
+        </p>
 
         {/* Centered Pill Search */}
         <form

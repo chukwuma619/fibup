@@ -1,6 +1,6 @@
 # @workspace/providers
 
-Fibup's own fulfillment provider. It returns dummy airtime, data, electricity, and TV results and never calls another biller.
+Fibup's own fulfillment provider for the hackathon. It returns mock airtime, data, electricity, and TV results. Later, Fibup can partner with providers to fulfill these services for real.
 
 `08011111111` is delivered, `201000000000` stays pending, and any other phone fails. `300000000000` times out, `400000000000` returns an empty body, and `500000000000` returns a body that is not a fulfillment response. Those three are errors. A timeout or a missing body is requeried before the top-up is treated as failed.
 

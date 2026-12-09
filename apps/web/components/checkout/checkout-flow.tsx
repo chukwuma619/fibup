@@ -438,7 +438,7 @@ export function CheckoutFlow({
             <LockIcon data-icon="inline-start" />
             Pay-on-Delivery Hold Invoices
           </Badge>
-          <Badge variant="outline">Simulated delivery</Badge>
+          <Badge variant="outline">Mock delivery for now</Badge>
           {demoBuyerEnabled && (
             <Badge variant="outline">Hosted Testnet Demo Wallet Ready</Badge>
           )}
@@ -449,8 +449,9 @@ export function CheckoutFlow({
         </h1>
         <p className="max-w-2xl text-sm text-muted-foreground">
           Pay a Fiber hold invoice from Fiber Studio (or test live with one
-          click). If delivery fails or times out, Fibup cancels the invoice and
-          your HTLC fails back automatically.
+          click). Delivery is mocked for now; later, Fibup can partner with
+          providers to fulfill these services. If delivery fails or times out,
+          Fibup cancels the invoice and your HTLC fails back automatically.
         </p>
       </section>
 

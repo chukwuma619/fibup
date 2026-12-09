@@ -50,7 +50,7 @@ The incumbent crypto top-up store, Bitrefill, settles Lightning payments immedia
 1. **Quote.** You pick a Nigerian phone number, prepaid electricity meter, or TV smartcard and a naira amount. `apps/worker` polls CoinGecko's CKB/NGN rate (with a free Demo API key) and cross-checks it against Binance `CKBUSDT` from the non-US VPS, writing verified ticks to Postgres so `apps/web` on Vercel avoids Binance HTTP 451 and keyless CoinGecko 429s. Fibup adds a 2% spread and locks the commercial quote for 10 minutes. Testnet CKB has no market price; the quote uses the mainnet rate and is labelled as such.
 2. **Hold invoice.** Fibup generates a 32-byte preimage and keeps it on the server. It creates a Fiber invoice with only the `payment_hash` (and no `payment_preimage`). That is a hold invoice: the node can accept the payment and hold it, but it cannot settle until it learns the preimage.
 3. **You pay.** Copy the invoice string into your Fiber wallet (Fiber Studio → Send Payment) and pay it. A held payment shows as **Inflight** in the wallet. That is expected.
-4. **Delivery.** Once the Fibup node sees the invoice as `Received` (an HTLC has arrived and is held), the worker asks Fibup's own fulfillment provider for a dummy delivery. The website and the Fiber payment are real testnet CKB.
+4. **Delivery.** Once the Fibup node sees the invoice as `Received` (an HTLC has arrived and is held), the worker asks Fibup's own fulfillment provider for a mock delivery. This is temporary: later, Fibup can partner with providers to fulfill these services for real. The website and the Fiber payment are real testnet CKB.
 5. **Settle or refund.**
    - If the provider confirms delivery, Fibup calls `settle_invoice` with the preimage. Prepaid electricity waits until the meter token is present. The HTLC settles, the invoice becomes `Paid`, and the receipt can show the preimage so you can check `hash(preimage) == payment_hash`.
    - If the provider explicitly fails, or the hold ends before a vend is submitted, Fibup calls `cancel_invoice`. The HTLC fails back. Your wallet should show a failed payment and an unchanged balance.
@@ -151,13 +151,13 @@ Fibup is more than "pay for airtime with CKB". These are the features planned fo
 
 ### Beyond the hackathon
 
-Agent and POS reseller network, bulk business top-ups, RUSD-denominated pricing, recurring top-ups (once Fiber has a pre-authorisation primitive), and Fibup as a spend sink other Fiber apps can plug into.
+Partner with airtime, data, electricity, TV, eSIM, and gift-card providers so mock delivery becomes a real top-up. Also: an agent and POS reseller network, bulk business top-ups, RUSD-denominated pricing, recurring top-ups (once Fiber has a pre-authorisation primitive), and Fibup as a spend sink other Fiber apps can plug into.
 
 ## Providers and integrations
 
 | Partner / Integration         | Role in Fibup                                                                                                                                                                                                                                                                                                             | Status                                                            |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| **Fibup fulfillment**         | The only top-up provider. `MockProvider` returns deterministic dummy airtime, data, electricity, and TV results. It does not call another biller.                                                                                                                                                                         | Built                                                             |
+| **Fibup fulfillment**         | Mock for now. `MockProvider` returns deterministic dummy airtime, data, electricity, and TV results. Later, Fibup can partner with providers to fulfill these services for real.                                                                                                                                          | Built (mock)                                                      |
 | **CoinGecko + Binance**       | `apps/worker` polls mainnet `nervos-network` CKB/NGN (with a free Demo API key) cross-checked against Binance `CKBUSDT` from the non-US VPS and caches verified ticks in Postgres (rejects >5% divergence, 60s cache, 5-minute staleness stop) so `apps/web` on Vercel avoids Binance HTTP 451 and keyless CoinGecko 429s | Worker cache built                                                |
 | **Fiber Studio + Studio LSP** | Recommended non-custodial buyer wallet and inbound liquidity channel pair                                                                                                                                                                                                                                                 | External wallet                                                   |
 | **Postgres / Neon**           | Persistent Better Auth tables (`user`, `session`, `account`, `verification`, `passkey`), orders, AES-256-GCM encrypted preimages, saved recipients, and pay-for-me requests                                                                                                                                               | Orders and price ticks built (`packages/db`); auth tables planned |
@@ -295,7 +295,7 @@ Still to build: Better Auth tables in `packages/db` and Better Auth itself (`ano
 Be explicit in demos and in judging materials:
 
 - **Payments** are Fiber **testnet** CKB (`Fibt`), quoted at the mainnet CKB price.
-- **Top-ups** are dummy results from Fibup's own provider. There is no other biller. Fixtures:
+- **Top-ups** are mock for now. Fibup's own provider returns dummy results, and no partner biller is connected yet. Later, Fibup can partner with providers to fulfill these services for real. Fixtures:
   - Airtime & data: `08011111111` (success), `201000000000` (pending), `300000000000` (timeout), `400000000000` (no response), `500000000000` (unexpected response); other numbers fail.
   - Electricity: `1111111111111` (prepaid success), `1010101010101` (postpaid success); other numbers fail.
   - Cable TV: `1212121212` (smartcard success); other numbers fail.
