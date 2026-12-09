@@ -110,12 +110,7 @@ export default async function RootLayout({
 
               <div className="flex flex-col gap-2.5 text-xs">
                 <span className="font-semibold text-foreground">Resources</span>
-                <Link
-                  href="/evidence"
-                  className="transition-colors hover:text-foreground"
-                >
-                  Security &amp; Proof
-                </Link>
+                
                 <Link
                   href="/agents"
                   className="transition-colors hover:text-foreground"
