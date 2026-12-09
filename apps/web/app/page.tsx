@@ -1,19 +1,27 @@
 import { redirect } from "next/navigation"
-import { freshPriceTick, latestPriceTick } from "@workspace/db/web"
 
 import { Storefront } from "@/components/shop/storefront"
 import {
-  DEFAULT_NGN_PER_CKB,
-  STORE_CATEGORIES,
   resolveSlugFromLegacyQuery,
   type StoreCategory,
 } from "@/lib/store-catalog"
 
 export const dynamic = "force-dynamic"
 
-function parseCategory(raw?: string): StoreCategory {
-  const valid = STORE_CATEGORIES.some((c) => c.id === raw)
-  return valid ? (raw as StoreCategory) : "all"
+type TabCategory = Exclude<StoreCategory, "all">
+
+const VALID_TABS = new Set<TabCategory>([
+  "phone-refill",
+  "esim",
+  "gift-cards",
+  "bills",
+])
+
+function parseTabCategory(raw?: string): TabCategory {
+  if (raw && VALID_TABS.has(raw as TabCategory)) {
+    return raw as TabCategory
+  }
+  return "phone-refill"
 }
 
 export default async function HomePage({
@@ -21,6 +29,7 @@ export default async function HomePage({
 }: {
   searchParams: Promise<{
     category?: string
+    q?: string
     product?: string
     network?: string
     recipient?: string
@@ -41,27 +50,14 @@ export default async function HomePage({
     redirect(qs ? `/shop/${legacySlug}?${qs}` : `/shop/${legacySlug}`)
   }
 
-  let ngnPerCkb = DEFAULT_NGN_PER_CKB
-  try {
-    const [freshTick, latestTick] = await Promise.all([
-      freshPriceTick(new Date()),
-      latestPriceTick(),
-    ])
-    const displayTick = freshTick ?? latestTick
-    if (displayTick && displayTick.coingeckoNgn > 0) {
-      ngnPerCkb = displayTick.coingeckoNgn
-    }
-  } catch {
-    // Database may not be running in frontend-only mode; keep default rate.
-  }
-
-  const initialCategory = parseCategory(query.category)
+  const initialCategory = parseTabCategory(query.category)
+  const initialQuery = query.q?.trim() ?? ""
 
   return (
     <Storefront
-      key={initialCategory}
+      key={`${initialCategory}:${initialQuery}`}
       initialCategory={initialCategory}
-      ngnPerCkb={ngnPerCkb}
+      initialQuery={initialQuery}
     />
   )
 }

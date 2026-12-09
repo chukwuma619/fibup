@@ -200,7 +200,7 @@ export function AccountDialog({ user }: { user: ServerUser | null }) {
       <DialogTrigger
         render={
           <Button
-            variant={isGuest ? "outline" : "secondary"}
+            variant={isGuest ? "ghost" : "secondary"}
             size="sm"
             className="fibup-press gap-1.5"
           />

@@ -1,14 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 250" width="400" height="250">
-  <defs>
-    <linearGradient id="spot-bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#18181B" />
-      <stop offset="100%" stop-color="#09090B" />
-    </linearGradient>
-  </defs>
-  <rect width="400" height="250" fill="url(#spot-bg)" />
-  <circle cx="200" cy="95" r="95" fill="#1DB954" opacity="0.12" />
-  <circle cx="200" cy="95" r="38" fill="#1DB954" />
-  <path d="M180 84c14-4 28-3 40 3M183 96c11-3 23-2 33 3M186 108c9-2 18-1 26 2" stroke="#111827" stroke-width="4.5" stroke-linecap="round" fill="none" />
-  <text x="200" y="168" text-anchor="middle" font-family="Inter, system-ui, -apple-system, sans-serif" font-weight="800" font-size="28" letter-spacing="-0.5" fill="#FFFFFF">Spotify</text>
-  <text x="200" y="198" text-anchor="middle" font-family="Inter, system-ui, -apple-system, sans-serif" font-weight="600" font-size="12.5" letter-spacing="1.8" fill="#1DB954">PREMIUM GIFT CARD</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240" width="400" height="240">
+  <rect width="400" height="240" fill="#121212" />
+  <g transform="translate(98, 92)">
+    <circle cx="28" cy="28" r="26" fill="#1DB954" />
+    <path d="M14 20c10-3 20-2 29 2.5M16 29c8-2 17-1.5 24 2M18 37c6.5-1.5 13-1 19 1.5" stroke="#121212" stroke-width="3.5" stroke-linecap="round" fill="none" />
+    <text x="68" y="40" font-family="Inter, system-ui, -apple-system, sans-serif" font-weight="800" font-size="34" letter-spacing="-0.8" fill="#FFFFFF">Spotify</text>
+  </g>
 </svg>

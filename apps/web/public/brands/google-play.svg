@@ -1,18 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 250" width="400" height="250">
-  <defs>
-    <linearGradient id="gp-bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#F8FAFC" />
-      <stop offset="100%" stop-color="#E2E8F0" />
-    </linearGradient>
-  </defs>
-  <rect width="400" height="250" fill="url(#gp-bg)" />
-  <g transform="translate(170, 48)">
-    <polygon points="8,4 42,36 8,68" fill="#32BBFF" />
-    <polygon points="8,4 42,36 52,26" fill="#32DF79" />
-    <polygon points="8,68 42,36 52,46" fill="#FF3E4E" />
-    <polygon points="42,36 60,36 52,26" fill="#FFD100" />
-    <polygon points="42,36 60,36 52,46" fill="#FF9E00" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240" width="400" height="240">
+  <rect width="400" height="240" fill="#F8FAFC" />
+  <g transform="translate(68, 92)">
+    <polygon points="4,4 34,28 4,52" fill="#32BBFF" />
+    <polygon points="4,4 34,28 43,20" fill="#32DF79" />
+    <polygon points="4,52 34,28 43,36" fill="#FF3E4E" />
+    <polygon points="34,28 50,28 43,20" fill="#FFD100" />
+    <polygon points="34,28 50,28 43,36" fill="#FF9E00" />
+    <text x="64" y="38" font-family="Inter, system-ui, -apple-system, sans-serif" font-weight="700" font-size="30" letter-spacing="-0.6" fill="#0F172A">Google Play</text>
   </g>
-  <text x="200" y="158" text-anchor="middle" font-family="Inter, system-ui, -apple-system, sans-serif" font-weight="700" font-size="28" letter-spacing="-0.6" fill="#0F172A">Google Play</text>
-  <text x="200" y="192" text-anchor="middle" font-family="Inter, system-ui, -apple-system, sans-serif" font-weight="600" font-size="12.5" letter-spacing="1.8" fill="#475569">APPS · GAMES · SUBSCRIPTIONS</text>
 </svg>

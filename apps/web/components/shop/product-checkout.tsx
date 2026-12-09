@@ -4,15 +4,19 @@ import { useMemo, useState } from "react"
 import Image from "next/image"
 import Link from "next/link"
 import {
-  ArrowLeftIcon,
   BookmarkPlusIcon,
   CheckCircle2Icon,
+  CheckIcon,
+  ChevronRightIcon,
   GiftIcon,
+  LinkIcon,
   ShieldCheckIcon,
+  UserCheckIcon,
   UsersIcon,
   ZapIcon,
 } from "lucide-react"
 
+import { BrandCard } from "@/components/shop/brand-card"
 import { FiberCheckoutDialog } from "@/components/shop/fiber-checkout-dialog"
 import {
   Accordion,
@@ -21,21 +25,8 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
-import {
-  Field,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-} from "@/components/ui/field"
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import {
   InputGroup,
@@ -58,6 +49,7 @@ import {
 import { formatNgn } from "@/lib/serialize"
 import {
   STORE_CATEGORIES,
+  STORE_PRODUCTS,
   calculateQuote,
   detectNigerianCarrier,
   formatNigerianPhone,
@@ -132,6 +124,7 @@ export function ProductCheckout({
 
   const [showSaveBox, setShowSaveBox] = useState(false)
   const [saveLabel, setSaveLabel] = useState("")
+  const [copiedLink, setCopiedLink] = useState(false)
 
   const [verifying, setVerifying] = useState(false)
   const [verifyState, setVerifyState] = useState<{
@@ -146,6 +139,15 @@ export function ProductCheckout({
 
   const categoryLabel =
     STORE_CATEGORIES.find((c) => c.id === product.category)?.label ?? "Store"
+
+  const siblingProducts = useMemo(
+    () =>
+      STORE_PRODUCTS.filter(
+        (item) =>
+          item.category === product.category && item.slug !== product.slug
+      ).slice(0, 4),
+    [product.category, product.slug]
+  )
 
   const detectedCarrier = useMemo(() => {
     if (product.subCategory !== "telco") return null
@@ -233,6 +235,17 @@ export function ProductCheckout({
 
   const canCheckout = recipientValid && amountValid && quote !== null
 
+  async function handleCopyProductLink() {
+    try {
+      await navigator.clipboard.writeText(window.location.href)
+      setCopiedLink(true)
+      toast.add({ type: "info", title: "Product link copied" })
+      window.setTimeout(() => setCopiedLink(false), 1800)
+    } catch {
+      // Clipboard unavailable
+    }
+  }
+
   function handleSaveContact() {
     if (!saveLabel.trim() || !recipientValid) return
     saveClientRecipient({
@@ -247,7 +260,7 @@ export function ProductCheckout({
     toast.add({
       type: "success",
       title: "Contact saved",
-      description: `${saveLabel.trim()} added for quick top-ups.`,
+      description: `${saveLabel.trim()} added for quick refills.`,
     })
     setSaveLabel("")
     setShowSaveBox(false)
@@ -329,74 +342,614 @@ export function ProductCheckout({
           : recipient.trim()
       )
     }
-    if (selectedPlanCode && (product.subCategory !== "telco" || telcoMode === "data")) {
+    if (
+      selectedPlanCode &&
+      (product.subCategory !== "telco" || telcoMode === "data")
+    ) {
       params.set("variation", selectedPlanCode)
     }
     return `/pay?${params.toString()}`
-  }, [
-    product,
-    telcoMode,
-    effectiveAmountNgn,
-    recipient,
-    selectedPlanCode,
-  ])
+  }, [product, telcoMode, effectiveAmountNgn, recipient, selectedPlanCode])
 
   return (
-    <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6">
-      {/* Breadcrumb */}
-      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <Button
-          variant="ghost"
-          size="xs"
-          render={<Link href="/" />}
-          nativeButton={false}
-          className="fibup-press -ml-2"
-        >
-          <ArrowLeftIcon data-icon="inline-start" />
-          Store
-        </Button>
-        <span>/</span>
-        <Link
-          href={`/?category=${product.category}`}
-          className="transition-colors hover:text-foreground"
-        >
-          {categoryLabel}
-        </Link>
-        <span>/</span>
-        <span className="font-medium text-foreground">{product.name}</span>
-      </div>
+    <main className="mx-auto flex w-full max-w-7xl flex-col px-4 pt-6 pb-20 sm:px-8">
+      {/* Main 2-Column Split */}
+      <div className="grid gap-10 lg:grid-cols-[0.95fr_1.05fr] lg:items-start lg:gap-16">
+        {/* Left: Serene Brand Showcase Stage */}
+        <div className="relative flex aspect-[4/3] items-center justify-center rounded-2xl bg-muted/55 p-8 sm:aspect-square sm:p-14">
+          <button
+            type="button"
+            onClick={handleCopyProductLink}
+            aria-label="Copy product link"
+            className="fibup-press absolute top-4 right-4 flex size-9 items-center justify-center rounded-full bg-background/85 text-muted-foreground shadow-xs transition-colors hover:bg-background hover:text-foreground"
+          >
+            {copiedLink ? (
+              <CheckIcon className="size-4 text-primary" />
+            ) : (
+              <LinkIcon className="size-4" />
+            )}
+          </button>
 
-      <div className="grid gap-8 lg:grid-cols-[0.95fr_1.15fr] lg:items-start">
-        {/* Left Column: Product Showcase & Details */}
-        <div className="flex flex-col gap-6">
-          <div className="aspect-[16/10] w-full overflow-hidden rounded-3xl bg-muted shadow-sm ring-1 ring-foreground/8">
+          <div className="aspect-[5/3] w-full max-w-[360px] overflow-hidden rounded-xl shadow-md ring-1 ring-foreground/8">
             <Image
               src={product.image}
               alt={product.name}
               width={400}
-              height={250}
+              height={240}
               unoptimized
               className="size-full object-cover"
             />
           </div>
+        </div>
 
-          <div className="flex flex-col gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="secondary">{product.country}</Badge>
-              <Badge variant="outline" className="gap-1 text-primary">
-                <ZapIcon className="size-3" />
-                {product.deliveryMethod}
-              </Badge>
-            </div>
-            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-              {product.name}
-            </h1>
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              {product.description}
-            </p>
+        {/* Right: Clean Unboxed Purchase Controls */}
+        <div className="flex flex-col">
+          {/* Quiet Breadcrumb */}
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <span>{product.country}</span>
+            <ChevronRightIcon className="size-3.5" />
+            <Link
+              href={`/?category=${product.category}#catalog`}
+              className="transition-colors hover:text-foreground"
+            >
+              {categoryLabel}
+            </Link>
           </div>
 
-          <Accordion defaultValue={["how-it-works"]}>
+          <h1 className="mt-2 text-3xl font-bold tracking-tight">
+            {product.name}
+          </h1>
+
+          <p className="mt-2.5 text-sm leading-relaxed text-muted-foreground">
+            {product.description}
+          </p>
+
+          <div className="mt-4 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+            <span>
+              Works in:{" "}
+              <strong className="font-medium text-foreground">
+                {product.country}
+              </strong>
+            </span>
+            <span>·</span>
+            <span>{product.deliveryMethod}</span>
+          </div>
+
+          <form
+            onSubmit={handleCheckoutSubmit}
+            className="mt-7 flex flex-col gap-5"
+          >
+            <FieldGroup className="gap-5">
+              {/* Telco: Minimal Airtime / Data Switch */}
+              {product.subCategory === "telco" && (
+                <Field>
+                  <ToggleGroup
+                    value={[telcoMode]}
+                    onValueChange={(vals) => {
+                      const next = vals[0]
+                      if (next === "airtime" || next === "data") {
+                        setTelcoMode(next)
+                        if (next === "data" && product.dataPlans?.[0]) {
+                          const fallback =
+                            product.dataPlans.find(
+                              (p) => p.code === selectedPlanCode
+                            ) ?? product.dataPlans[0]
+                          setSelectedPlanCode(fallback.code)
+                        }
+                      }
+                    }}
+                    variant="outline"
+                    className="inline-flex w-fit rounded-full p-1"
+                  >
+                    <ToggleGroupItem
+                      value="airtime"
+                      className="rounded-full px-5"
+                    >
+                      Airtime
+                    </ToggleGroupItem>
+                    <ToggleGroupItem
+                      value="data"
+                      className="rounded-full px-5"
+                    >
+                      Data Bundle
+                    </ToggleGroupItem>
+                  </ToggleGroup>
+                </Field>
+              )}
+
+              {/* Electricity: Prepaid vs Postpaid */}
+              {product.subCategory === "electricity" && product.plans && (
+                <Field>
+                  <FieldLabel>Meter type</FieldLabel>
+                  <div className="grid grid-cols-2 gap-3">
+                    {product.plans.map((plan) => {
+                      const selected = (activePlan?.code ?? "") === plan.code
+                      return (
+                        <button
+                          key={plan.code}
+                          type="button"
+                          onClick={() => setSelectedPlanCode(plan.code)}
+                          className={cn(
+                            "fibup-press flex flex-col items-start gap-0.5 rounded-xl border p-3.5 text-left transition-colors",
+                            selected
+                              ? "border-foreground bg-muted/50"
+                              : "hover:bg-muted/35"
+                          )}
+                        >
+                          <span className="text-sm font-medium text-foreground">
+                            {plan.label}
+                          </span>
+                          {plan.sublabel && (
+                            <span className="text-xs text-muted-foreground">
+                              {plan.sublabel}
+                            </span>
+                          )}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </Field>
+              )}
+
+              {/* Telco Airtime OR Electricity Amount */}
+              {((product.subCategory === "telco" && telcoMode === "airtime") ||
+                product.subCategory === "electricity") && (
+                <Field data-invalid={!amountValid && amountInput.length > 0}>
+                  <FieldLabel htmlFor="shop-amount">
+                    Enter amount (NGN)
+                  </FieldLabel>
+                  <Input
+                    id="shop-amount"
+                    type="number"
+                    min={product.minAmountNgn ?? 100}
+                    max={product.maxAmountNgn ?? 500000}
+                    value={amountInput}
+                    onChange={(e) => setAmountInput(e.target.value)}
+                    aria-invalid={!amountValid && amountInput.length > 0}
+                    className="h-12 rounded-xl font-mono text-base tabular-nums"
+                  />
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {(
+                      product.quickAmountsNgn ?? [500, 1000, 2000, 5000, 10000]
+                    ).map((amt) => {
+                      const selected = effectiveAmountNgn === amt
+                      return (
+                        <button
+                          key={amt}
+                          type="button"
+                          onClick={() => setAmountInput(String(amt))}
+                          className={cn(
+                            "fibup-press rounded-full border px-3.5 py-1.5 text-xs font-medium tabular-nums transition-colors",
+                            selected
+                              ? "border-foreground bg-foreground text-background"
+                              : "text-muted-foreground hover:text-foreground"
+                          )}
+                        >
+                          {formatNgn(amt)}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </Field>
+              )}
+
+              {/* Telco Data Plans */}
+              {product.subCategory === "telco" &&
+                telcoMode === "data" &&
+                product.dataPlans && (
+                  <Field>
+                    <FieldLabel>Select data bundle</FieldLabel>
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      {product.dataPlans.map((plan) => {
+                        const selected =
+                          (activeDataPlan?.code ?? "") === plan.code
+                        return (
+                          <button
+                            key={plan.code}
+                            type="button"
+                            onClick={() => setSelectedPlanCode(plan.code)}
+                            className={cn(
+                              "fibup-press flex items-center justify-between gap-2 rounded-xl border p-3.5 text-left transition-colors",
+                              selected
+                                ? "border-foreground bg-muted/50"
+                                : "hover:bg-muted/35"
+                            )}
+                          >
+                            <div className="flex flex-col gap-0.5">
+                              <span className="text-sm font-medium text-foreground">
+                                {plan.label}
+                              </span>
+                              <span className="text-xs text-muted-foreground">
+                                {plan.sublabel}
+                              </span>
+                            </div>
+                            <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
+                              {formatNgn(plan.amountNgn)}
+                            </span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </Field>
+                )}
+
+              {/* eSIM Packages & TV Bouquets */}
+              {(product.subCategory === "esim" ||
+                product.subCategory === "tv") &&
+                product.plans && (
+                  <Field>
+                    <FieldLabel>
+                      {product.subCategory === "esim"
+                        ? "Select data package"
+                        : "Select bouquet"}
+                    </FieldLabel>
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      {product.plans.map((plan) => {
+                        const selected =
+                          (activePlan?.code ?? "") === plan.code
+                        return (
+                          <button
+                            key={plan.code}
+                            type="button"
+                            onClick={() => setSelectedPlanCode(plan.code)}
+                            className={cn(
+                              "fibup-press flex items-center justify-between gap-2 rounded-xl border p-3.5 text-left transition-colors",
+                              selected
+                                ? "border-foreground bg-muted/50"
+                                : "hover:bg-muted/35"
+                            )}
+                          >
+                            <div className="flex flex-col gap-0.5">
+                              <span className="text-sm font-medium text-foreground">
+                                {plan.label}
+                              </span>
+                              {plan.sublabel && (
+                                <span className="text-xs text-muted-foreground">
+                                  {plan.sublabel}
+                                </span>
+                              )}
+                            </div>
+                            <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
+                              {formatNgn(plan.amountNgn)}
+                            </span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </Field>
+                )}
+
+              {/* Gift Card Denominations */}
+              {product.subCategory === "gift-card" && product.denominations && (
+                <Field>
+                  <FieldLabel>Select amount</FieldLabel>
+                  <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-5">
+                    {product.denominations.map((denom) => {
+                      const selected =
+                        (activeDenomination?.code ?? "") === denom.code
+                      return (
+                        <button
+                          key={denom.code}
+                          type="button"
+                          onClick={() => setSelectedPlanCode(denom.code)}
+                          className={cn(
+                            "fibup-press flex flex-col items-start gap-0.5 rounded-xl border p-3 text-left transition-colors",
+                            selected
+                              ? "border-foreground bg-muted/50"
+                              : "hover:bg-muted/35"
+                          )}
+                        >
+                          <span className="text-sm font-semibold text-foreground tabular-nums">
+                            {denom.label}
+                          </span>
+                          {denom.usdFace !== undefined && (
+                            <span className="text-[11px] text-muted-foreground tabular-nums">
+                              {formatNgn(denom.amountNgn)}
+                            </span>
+                          )}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </Field>
+              )}
+
+              {/* Saved Contacts (only when present) */}
+              {savedRecipients.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="mr-1 text-xs text-muted-foreground">
+                    Saved:
+                  </span>
+                  {savedRecipients.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setRecipient(item.recipient)
+                        setVerifyState(null)
+                      }}
+                      className="fibup-press rounded-full bg-muted px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted/80"
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {/* Recipient Field */}
+              <Field
+                data-invalid={!recipientValid && recipient.trim().length > 0}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <FieldLabel htmlFor="shop-recipient">
+                    {product.subCategory === "telco"
+                      ? "Phone number to refill"
+                      : product.subCategory === "esim"
+                        ? "Email for eSIM QR"
+                        : product.subCategory === "gift-card"
+                          ? "Delivery email"
+                          : product.subCategory === "electricity"
+                            ? "Meter number"
+                            : "Smartcard / IUC number"}
+                  </FieldLabel>
+
+                  {(product.subCategory === "telco" ||
+                    product.subCategory === "electricity" ||
+                    product.subCategory === "tv") && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      onClick={() => setShowSaveBox((v) => !v)}
+                      disabled={!recipientValid}
+                    >
+                      <BookmarkPlusIcon data-icon="inline-start" />
+                      Save
+                    </Button>
+                  )}
+                </div>
+
+                <InputGroup className="h-12 rounded-xl">
+                  {product.subCategory === "telco" && (
+                    <InputGroupAddon
+                      align="inline-start"
+                      className="pl-3.5 font-mono text-xs text-muted-foreground"
+                    >
+                      +234
+                    </InputGroupAddon>
+                  )}
+
+                  <InputGroupInput
+                    id="shop-recipient"
+                    type={
+                      product.subCategory === "esim" ||
+                      product.subCategory === "gift-card"
+                        ? "email"
+                        : "text"
+                    }
+                    inputMode={
+                      product.subCategory === "esim" ||
+                      product.subCategory === "gift-card"
+                        ? "email"
+                        : "tel"
+                    }
+                    value={recipient}
+                    onChange={(e) => {
+                      setRecipient(e.target.value)
+                      setVerifyState(null)
+                    }}
+                    placeholder={
+                      product.subCategory === "telco"
+                        ? "0803 123 4567"
+                        : product.subCategory === "esim" ||
+                            product.subCategory === "gift-card"
+                          ? "you@example.com"
+                          : product.subCategory === "electricity"
+                            ? "Enter 11–13 digit meter number"
+                            : "Enter 10-digit smartcard / IUC"
+                    }
+                    aria-invalid={
+                      !recipientValid && recipient.trim().length > 0
+                    }
+                    className={
+                      product.subCategory === "esim" ||
+                      product.subCategory === "gift-card"
+                        ? "text-base"
+                        : "font-mono text-base"
+                    }
+                  />
+
+                  {(product.subCategory === "electricity" ||
+                    product.subCategory === "tv") && (
+                    <InputGroupAddon align="inline-end" className="pr-1.5">
+                      <InputGroupButton
+                        type="button"
+                        onClick={handleVerifyRecipient}
+                        disabled={!recipientValid || verifying}
+                      >
+                        {verifying && <Spinner data-icon="inline-start" />}
+                        Verify
+                      </InputGroupButton>
+                    </InputGroupAddon>
+                  )}
+                </InputGroup>
+              </Field>
+
+              {carrierMismatch && (
+                <Alert className="fibup-enter">
+                  <AlertTitle className="text-xs font-semibold">
+                    Looks like a {carrierMismatch.shortName} number
+                  </AlertTitle>
+                  <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span>
+                      Switch directly to {carrierMismatch.name}?
+                    </span>
+                    <Button
+                      size="xs"
+                      variant="secondary"
+                      render={
+                        <Link
+                          href={`/shop/${carrierMismatch.slug}?recipient=${encodeURIComponent(
+                            normalizeNigerianPhoneDigits(recipient)
+                          )}`}
+                        />
+                      }
+                      nativeButton={false}
+                    >
+                      Switch to {carrierMismatch.shortName}
+                    </Button>
+                  </AlertDescription>
+                </Alert>
+              )}
+
+              {showSaveBox && (
+                <div className="fibup-enter flex items-center gap-2 rounded-xl border bg-muted/40 p-2.5">
+                  <Input
+                    placeholder="Name (e.g. Mom's MTN)"
+                    value={saveLabel}
+                    onChange={(e) => setSaveLabel(e.target.value)}
+                    className="h-8 text-xs"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={handleSaveContact}
+                    disabled={!saveLabel.trim()}
+                  >
+                    Save
+                  </Button>
+                </div>
+              )}
+
+              {verifyState && (
+                <Alert
+                  variant={verifyState.valid ? "default" : "destructive"}
+                  className="fibup-enter"
+                >
+                  <CheckCircle2Icon />
+                  <AlertTitle>
+                    {verifyState.valid
+                      ? verifyState.customerName
+                      : "Could not verify number"}
+                  </AlertTitle>
+                  <AlertDescription>
+                    {verifyState.valid
+                      ? verifyState.detail
+                      : verifyState.message}
+                  </AlertDescription>
+                </Alert>
+              )}
+
+              {/* Optional Gift Details when toggled via "Purchase as gift" */}
+              {product.subCategory === "gift-card" && isGift && (
+                <div className="fibup-enter flex flex-col gap-3 rounded-xl border bg-muted/35 p-3.5">
+                  <Input
+                    placeholder="Recipient's name (e.g. Tunde)"
+                    value={giftRecipientName}
+                    onChange={(e) => setGiftRecipientName(e.target.value)}
+                    className="h-9 text-xs"
+                  />
+                  <Textarea
+                    rows={2}
+                    placeholder="Personal gift message (optional)"
+                    value={giftMessage}
+                    onChange={(e) => setGiftMessage(e.target.value)}
+                    className="text-xs"
+                  />
+                </div>
+              )}
+            </FieldGroup>
+
+            {/* Quiet 1-Line Live Total */}
+            {quote && (
+              <div className="flex items-center justify-between text-xs text-muted-foreground tabular-nums">
+                <span>
+                  1 CKB ≈ ₦{quote.ngnPerCkb.toFixed(2)} · includes 2% fee
+                </span>
+                <span className="font-semibold text-foreground">
+                  {quote.amountCkb} CKB ({formatNgn(quote.totalNgn)})
+                </span>
+              </div>
+            )}
+
+            {/* Full-Pill CTA Row */}
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <Button
+                type="submit"
+                size="lg"
+                disabled={!canCheckout}
+                className="fibup-press h-12 flex-1 rounded-full text-sm font-semibold"
+              >
+                <ZapIcon data-icon="inline-start" />
+                Pay with Fiber
+              </Button>
+
+              {product.subCategory === "gift-card" ? (
+                <Button
+                  type="button"
+                  size="lg"
+                  variant="secondary"
+                  onClick={() => setIsGift((prev) => !prev)}
+                  className="fibup-press h-12 rounded-full px-6 text-sm"
+                >
+                  <GiftIcon data-icon="inline-start" />
+                  {isGift ? "Gift added" : "Purchase as gift"}
+                </Button>
+              ) : (
+                familyHref && (
+                  <Button
+                    size="lg"
+                    variant="secondary"
+                    render={<Link href={familyHref} />}
+                    nativeButton={false}
+                    className="fibup-press h-12 rounded-full px-6 text-sm"
+                  >
+                    <UsersIcon data-icon="inline-start" />
+                    Ask family to pay
+                  </Button>
+                )
+              )}
+            </div>
+          </form>
+
+          <Separator className="my-7" />
+
+          {/* Quiet 3-Item Horizontal Trust Strip */}
+          <div className="grid grid-cols-3 gap-4 text-center text-xs text-muted-foreground">
+            <div className="flex flex-col items-center gap-1.5">
+              <UserCheckIcon className="size-4 text-primary" />
+              <span>No Account Required</span>
+            </div>
+            <div className="flex flex-col items-center gap-1.5">
+              <ZapIcon className="size-4 text-primary" />
+              <span>Instant Delivery</span>
+            </div>
+            <div className="flex flex-col items-center gap-1.5">
+              <ShieldCheckIcon className="size-4 text-primary" />
+              <span>Private &amp; Safe</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Below the Fold: More in Category & Minimal Details */}
+      <section className="mt-20 flex flex-col gap-16 border-t pt-14">
+        {siblingProducts.length > 0 && (
+          <div className="flex flex-col gap-6">
+            <h2 className="text-xl font-bold tracking-tight">
+              More in {categoryLabel}
+            </h2>
+            <div className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3 lg:grid-cols-4">
+              {siblingProducts.map((item) => (
+                <BrandCard key={item.slug} product={item} />
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="max-w-2xl">
+          <Accordion defaultValue={[]}>
             <AccordionItem value="how-it-works">
               <AccordionTrigger>How it works</AccordionTrigger>
               <AccordionContent className="text-xs leading-relaxed text-muted-foreground">
@@ -422,575 +975,7 @@ export function ProductCheckout({
             </AccordionItem>
           </Accordion>
         </div>
-
-        {/* Right Column: Interactive Purchase Form */}
-        <Card className="shadow-sm">
-          <CardHeader>
-            <CardTitle className="text-lg">
-              Configure {product.shortName}
-            </CardTitle>
-            <CardDescription>
-              Pay privately with CKB over Nervos Fiber.
-            </CardDescription>
-          </CardHeader>
-
-          <CardContent>
-            <form
-              onSubmit={handleCheckoutSubmit}
-              className="flex flex-col gap-6"
-            >
-              <FieldGroup>
-                {/* Telco: Airtime vs Data Toggle */}
-                {product.subCategory === "telco" && (
-                  <Field>
-                    <FieldLabel>Refill Type</FieldLabel>
-                    <ToggleGroup
-                      value={[telcoMode]}
-                      onValueChange={(vals) => {
-                        const next = vals[0]
-                        if (next === "airtime" || next === "data") {
-                          setTelcoMode(next)
-                          if (next === "data" && product.dataPlans?.[0]) {
-                            const fallback =
-                              product.dataPlans.find(
-                                (p) => p.code === selectedPlanCode
-                              ) ?? product.dataPlans[0]
-                            setSelectedPlanCode(fallback.code)
-                          }
-                        }
-                      }}
-                      variant="outline"
-                      className="flex w-full"
-                    >
-                      <ToggleGroupItem value="airtime" className="flex-1">
-                        Airtime
-                      </ToggleGroupItem>
-                      <ToggleGroupItem value="data" className="flex-1">
-                        Data Bundle
-                      </ToggleGroupItem>
-                    </ToggleGroup>
-                  </Field>
-                )}
-
-                {/* Electricity: Prepaid vs Postpaid */}
-                {product.subCategory === "electricity" && product.plans && (
-                  <Field>
-                    <FieldLabel>Meter Type</FieldLabel>
-                    <div className="grid grid-cols-2 gap-2.5">
-                      {product.plans.map((plan) => {
-                        const selected =
-                          (activePlan?.code ?? "") === plan.code
-                        return (
-                          <button
-                            key={plan.code}
-                            type="button"
-                            onClick={() => setSelectedPlanCode(plan.code)}
-                            className={cn(
-                              "fibup-press flex flex-col items-start gap-0.5 rounded-2xl border p-3 text-left transition-colors",
-                              selected
-                                ? "border-primary bg-accent/60"
-                                : "bg-card hover:bg-muted/50"
-                            )}
-                          >
-                            <span className="text-sm font-medium text-foreground">
-                              {plan.label}
-                            </span>
-                            {plan.sublabel && (
-                              <span className="text-xs text-muted-foreground">
-                                {plan.sublabel}
-                              </span>
-                            )}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </Field>
-                )}
-
-                {/* Saved Contacts for Telco / Bills */}
-                {savedRecipients.length > 0 && (
-                  <div className="flex flex-col gap-2">
-                    <span className="text-xs font-medium text-muted-foreground">
-                      Saved contacts
-                    </span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {savedRecipients.map((item) => (
-                        <Button
-                          key={item.id}
-                          type="button"
-                          size="xs"
-                          variant="secondary"
-                          onClick={() => {
-                            setRecipient(item.recipient)
-                            setVerifyState(null)
-                          }}
-                          className="fibup-press"
-                        >
-                          {item.label}
-                        </Button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Recipient Input */}
-                <Field
-                  data-invalid={!recipientValid && recipient.trim().length > 0}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <FieldLabel htmlFor="shop-recipient">
-                      {product.subCategory === "telco"
-                        ? "Phone number"
-                        : product.subCategory === "esim"
-                          ? "Delivery email"
-                          : product.subCategory === "gift-card"
-                            ? "Recipient email"
-                            : product.subCategory === "electricity"
-                              ? "Meter number"
-                              : "Smartcard / IUC number"}
-                    </FieldLabel>
-
-                    {(product.subCategory === "telco" ||
-                      product.subCategory === "electricity" ||
-                      product.subCategory === "tv") && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="xs"
-                        onClick={() => setShowSaveBox((v) => !v)}
-                        disabled={!recipientValid}
-                      >
-                        <BookmarkPlusIcon data-icon="inline-start" />
-                        Save
-                      </Button>
-                    )}
-                  </div>
-
-                  <InputGroup className="h-10 rounded-xl">
-                    {product.subCategory === "telco" && (
-                      <InputGroupAddon
-                        align="inline-start"
-                        className="pl-3 font-mono text-xs text-muted-foreground"
-                      >
-                        +234
-                      </InputGroupAddon>
-                    )}
-
-                    <InputGroupInput
-                      id="shop-recipient"
-                      type={
-                        product.subCategory === "esim" ||
-                        product.subCategory === "gift-card"
-                          ? "email"
-                          : "text"
-                      }
-                      inputMode={
-                        product.subCategory === "esim" ||
-                        product.subCategory === "gift-card"
-                          ? "email"
-                          : "tel"
-                      }
-                      value={recipient}
-                      onChange={(e) => {
-                        setRecipient(e.target.value)
-                        setVerifyState(null)
-                      }}
-                      placeholder={
-                        product.subCategory === "telco"
-                          ? "0803 123 4567"
-                          : product.subCategory === "esim" ||
-                              product.subCategory === "gift-card"
-                            ? "friend@example.com"
-                            : product.subCategory === "electricity"
-                              ? "Enter 11–13 digit meter number"
-                              : "Enter 10-digit smartcard / IUC"
-                      }
-                      aria-invalid={
-                        !recipientValid && recipient.trim().length > 0
-                      }
-                      className={
-                        product.subCategory === "esim" ||
-                        product.subCategory === "gift-card"
-                          ? undefined
-                          : "font-mono"
-                      }
-                    />
-
-                    {(product.subCategory === "electricity" ||
-                      product.subCategory === "tv") && (
-                      <InputGroupAddon align="inline-end" className="pr-1.5">
-                        <InputGroupButton
-                          type="button"
-                          onClick={handleVerifyRecipient}
-                          disabled={!recipientValid || verifying}
-                        >
-                          {verifying && <Spinner data-icon="inline-start" />}
-                          Verify
-                        </InputGroupButton>
-                      </InputGroupAddon>
-                    )}
-                  </InputGroup>
-
-                  <FieldDescription>
-                    {product.subCategory === "telco"
-                      ? "Enter any Nigerian mobile number (0803…, 0802…, 0805…, 0809…)."
-                      : product.subCategory === "esim"
-                        ? "We'll display your eSIM QR immediately and attach it to this email."
-                        : product.subCategory === "gift-card"
-                          ? "Your digital gift code appears right after Fiber checkout."
-                          : "Optional verification confirms the account name before payment."}
-                  </FieldDescription>
-                </Field>
-
-                {/* Auto-detected Carrier Mismatch Hint */}
-                {carrierMismatch && (
-                  <Alert className="fibup-enter">
-                    <AlertTitle className="text-xs font-semibold">
-                      Looks like a {carrierMismatch.shortName} number
-                    </AlertTitle>
-                    <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span>
-                        This prefix usually belongs to {carrierMismatch.name}.
-                      </span>
-                      <Button
-                        size="xs"
-                        variant="secondary"
-                        render={
-                          <Link
-                            href={`/shop/${carrierMismatch.slug}?recipient=${encodeURIComponent(
-                              normalizeNigerianPhoneDigits(recipient)
-                            )}`}
-                          />
-                        }
-                        nativeButton={false}
-                      >
-                        Switch to {carrierMismatch.shortName}
-                      </Button>
-                    </AlertDescription>
-                  </Alert>
-                )}
-
-                {showSaveBox && (
-                  <div className="fibup-enter flex items-center gap-2 rounded-2xl border bg-muted/40 p-2.5">
-                    <Input
-                      placeholder="Name (e.g. Mom's MTN, Lagos Home)"
-                      value={saveLabel}
-                      onChange={(e) => setSaveLabel(e.target.value)}
-                      className="h-8 text-xs"
-                    />
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      onClick={handleSaveContact}
-                      disabled={!saveLabel.trim()}
-                    >
-                      Save
-                    </Button>
-                  </div>
-                )}
-
-                {verifyState && (
-                  <Alert
-                    variant={verifyState.valid ? "default" : "destructive"}
-                    className="fibup-enter"
-                  >
-                    <CheckCircle2Icon />
-                    <AlertTitle>
-                      {verifyState.valid
-                        ? verifyState.customerName
-                        : "Could not verify number"}
-                    </AlertTitle>
-                    <AlertDescription>
-                      {verifyState.valid
-                        ? verifyState.detail
-                        : verifyState.message}
-                    </AlertDescription>
-                  </Alert>
-                )}
-
-                {/* Telco Airtime Amounts OR Electricity Amounts */}
-                {((product.subCategory === "telco" && telcoMode === "airtime") ||
-                  product.subCategory === "electricity") && (
-                  <Field
-                    data-invalid={!amountValid && amountInput.length > 0}
-                  >
-                    <FieldLabel htmlFor="shop-amount">Amount (NGN)</FieldLabel>
-                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-                      {(product.quickAmountsNgn ?? [500, 1000, 2000, 5000]).map(
-                        (amt) => {
-                          const selected = effectiveAmountNgn === amt
-                          return (
-                            <button
-                              key={amt}
-                              type="button"
-                              onClick={() => setAmountInput(String(amt))}
-                              className={cn(
-                                "fibup-press rounded-xl border px-2 py-2 text-xs font-semibold tabular-nums transition-colors",
-                                selected
-                                  ? "border-primary bg-accent text-accent-foreground"
-                                  : "bg-card text-foreground hover:bg-muted/60"
-                              )}
-                            >
-                              {formatNgn(amt)}
-                            </button>
-                          )
-                        }
-                      )}
-                    </div>
-                    <Input
-                      id="shop-amount"
-                      type="number"
-                      min={product.minAmountNgn ?? 100}
-                      max={product.maxAmountNgn ?? 500000}
-                      value={amountInput}
-                      onChange={(e) => setAmountInput(e.target.value)}
-                      aria-invalid={!amountValid && amountInput.length > 0}
-                      className="mt-1 h-10 rounded-xl font-mono tabular-nums"
-                    />
-                  </Field>
-                )}
-
-                {/* Telco Data Plans */}
-                {product.subCategory === "telco" &&
-                  telcoMode === "data" &&
-                  product.dataPlans && (
-                    <Field>
-                      <FieldLabel>Choose Data Bundle</FieldLabel>
-                      <div className="grid gap-2 sm:grid-cols-2">
-                        {product.dataPlans.map((plan) => {
-                          const selected =
-                            (activeDataPlan?.code ?? "") === plan.code
-                          return (
-                            <button
-                              key={plan.code}
-                              type="button"
-                              onClick={() => setSelectedPlanCode(plan.code)}
-                              className={cn(
-                                "fibup-press flex items-center justify-between gap-2 rounded-2xl border p-3 text-left transition-colors",
-                                selected
-                                  ? "border-primary bg-accent/60"
-                                  : "bg-card hover:bg-muted/50"
-                              )}
-                            >
-                              <div className="flex flex-col gap-0.5">
-                                <span className="text-sm font-medium text-foreground">
-                                  {plan.label}
-                                </span>
-                                <span className="text-xs text-muted-foreground">
-                                  {plan.sublabel}
-                                </span>
-                              </div>
-                              <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
-                                {formatNgn(plan.amountNgn)}
-                              </span>
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </Field>
-                  )}
-
-                {/* eSIM Packages & TV Bouquets */}
-                {(product.subCategory === "esim" ||
-                  product.subCategory === "tv") &&
-                  product.plans && (
-                    <Field>
-                      <FieldLabel>
-                        {product.subCategory === "esim"
-                          ? "Select Data Package"
-                          : "Select Bouquet"}
-                      </FieldLabel>
-                      <div className="grid gap-2 sm:grid-cols-2">
-                        {product.plans.map((plan) => {
-                          const selected =
-                            (activePlan?.code ?? "") === plan.code
-                          return (
-                            <button
-                              key={plan.code}
-                              type="button"
-                              onClick={() => setSelectedPlanCode(plan.code)}
-                              className={cn(
-                                "fibup-press flex items-center justify-between gap-2 rounded-2xl border p-3 text-left transition-colors",
-                                selected
-                                  ? "border-primary bg-accent/60"
-                                  : "bg-card hover:bg-muted/50"
-                              )}
-                            >
-                              <div className="flex flex-col gap-0.5">
-                                <div className="flex items-center gap-1.5">
-                                  <span className="text-sm font-medium text-foreground">
-                                    {plan.label}
-                                  </span>
-                                  {plan.tag && (
-                                    <Badge
-                                      variant="secondary"
-                                      className="px-1.5 py-0 text-[10px]"
-                                    >
-                                      {plan.tag}
-                                    </Badge>
-                                  )}
-                                </div>
-                                {plan.sublabel && (
-                                  <span className="text-xs text-muted-foreground">
-                                    {plan.sublabel}
-                                  </span>
-                                )}
-                              </div>
-                              <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
-                                {formatNgn(plan.amountNgn)}
-                              </span>
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </Field>
-                  )}
-
-                {/* Gift Card Denominations & Optional Gift Message */}
-                {product.subCategory === "gift-card" &&
-                  product.denominations && (
-                    <>
-                      <Field>
-                        <FieldLabel>Select Amount</FieldLabel>
-                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                          {product.denominations.map((denom) => {
-                            const selected =
-                              (activeDenomination?.code ?? "") === denom.code
-                            return (
-                              <button
-                                key={denom.code}
-                                type="button"
-                                onClick={() => setSelectedPlanCode(denom.code)}
-                                className={cn(
-                                  "fibup-press flex flex-col items-start gap-0.5 rounded-2xl border p-3 text-left transition-colors",
-                                  selected
-                                    ? "border-primary bg-accent/60"
-                                    : "bg-card hover:bg-muted/50"
-                                )}
-                              >
-                                <span className="text-sm font-semibold text-foreground tabular-nums">
-                                  {denom.label}
-                                </span>
-                                {denom.usdFace !== undefined && (
-                                  <span className="text-xs text-muted-foreground tabular-nums">
-                                    {formatNgn(denom.amountNgn)}
-                                  </span>
-                                )}
-                              </button>
-                            )
-                          })}
-                        </div>
-                      </Field>
-
-                      <div className="flex flex-col gap-3 rounded-2xl border bg-muted/30 p-3.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-2 text-xs font-medium text-foreground">
-                            <GiftIcon className="size-3.5 text-primary" />
-                            Send as a gift to a friend
-                          </span>
-                          <Button
-                            type="button"
-                            size="xs"
-                            variant={isGift ? "secondary" : "outline"}
-                            onClick={() => setIsGift((prev) => !prev)}
-                            className="fibup-press"
-                          >
-                            {isGift ? "Gift enabled" : "Add gift note"}
-                          </Button>
-                        </div>
-
-                        {isGift && (
-                          <div className="fibup-enter flex flex-col gap-3 pt-1">
-                            <Input
-                              placeholder="Friend's name (e.g. Tunde)"
-                              value={giftRecipientName}
-                              onChange={(e) =>
-                                setGiftRecipientName(e.target.value)
-                              }
-                              className="h-9 text-xs"
-                            />
-                            <Textarea
-                              rows={2}
-                              placeholder="Personal note (optional)"
-                              value={giftMessage}
-                              onChange={(e) => setGiftMessage(e.target.value)}
-                              className="text-xs"
-                            />
-                          </div>
-                        )}
-                      </div>
-                    </>
-                  )}
-              </FieldGroup>
-
-              {/* Price Summary Panel */}
-              <div className="flex flex-col gap-2 rounded-2xl border bg-muted/40 p-4 text-sm tabular-nums">
-                {quote ? (
-                  <>
-                    <div className="flex items-center justify-between text-xs text-muted-foreground">
-                      <span>Subtotal</span>
-                      <span>{formatNgn(quote.amountNgn)}</span>
-                    </div>
-                    <div className="flex items-center justify-between text-xs text-muted-foreground">
-                      <span>Service fee (2%)</span>
-                      <span>{formatNgn(quote.feeNgn)}</span>
-                    </div>
-                    <Separator className="my-0.5" />
-                    <div className="flex items-center justify-between">
-                      <span className="font-medium text-foreground">
-                        Total in CKB
-                      </span>
-                      <div className="text-right">
-                        <div className="text-lg font-bold text-foreground">
-                          {quote.amountCkb} CKB
-                        </div>
-                        <div className="text-[11px] text-muted-foreground">
-                          ≈ {formatNgn(quote.totalNgn)} · 1 CKB ≈ ₦
-                          {quote.ngnPerCkb.toFixed(2)}
-                        </div>
-                      </div>
-                    </div>
-                  </>
-                ) : (
-                  <p className="text-xs text-muted-foreground">
-                    Select a package or enter a valid amount to see your live
-                    CKB total.
-                  </p>
-                )}
-              </div>
-
-              <div className="flex flex-col gap-2.5">
-                <Button
-                  type="submit"
-                  size="lg"
-                  disabled={!canCheckout}
-                  className="fibup-press h-11 w-full rounded-2xl text-sm font-semibold"
-                >
-                  <ZapIcon data-icon="inline-start" />
-                  Pay with Fiber
-                </Button>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-                  <span className="inline-flex items-center gap-1.5">
-                    <ShieldCheckIcon className="size-3.5 text-primary" />
-                    Instant refund if delivery fails
-                  </span>
-                  {familyHref && (
-                    <Link
-                      href={familyHref}
-                      className="inline-flex items-center gap-1 font-medium text-foreground transition-colors hover:text-primary"
-                    >
-                      <UsersIcon className="size-3.5" />
-                      Ask someone else to pay
-                    </Link>
-                  )}
-                </div>
-              </div>
-            </form>
-          </CardContent>
-        </Card>
-      </div>
+      </section>
 
       <FiberCheckoutDialog
         order={activeOrder}

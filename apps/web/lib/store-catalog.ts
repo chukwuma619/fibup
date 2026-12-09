@@ -558,6 +558,13 @@ export const STORE_PRODUCTS: readonly StoreProduct[] = [
   },
 ]
 
+export const POPULAR_HERO_SLUGS: readonly string[] = [
+  "mtn-nigeria",
+  "airtel-nigeria",
+  "nigeria-esim",
+  "steam-gift-card",
+]
+
 export const FEATURED_SLUGS: readonly string[] = [
   "mtn-nigeria",
   "airtel-nigeria",
@@ -568,6 +575,30 @@ export const FEATURED_SLUGS: readonly string[] = [
   "ikeja-electric",
   "glo-nigeria",
 ]
+
+export function priceRangeLabel(product: StoreProduct): string {
+  if (product.subCategory === "telco") {
+    return "₦100 – ₦50,000"
+  }
+  if (product.subCategory === "electricity") {
+    return "₦500 – ₦500,000"
+  }
+  if (product.subCategory === "gift-card" && product.denominations?.length) {
+    const first = product.denominations[0]!
+    const last = product.denominations[product.denominations.length - 1]!
+    return `${first.label} – ${last.label}`
+  }
+  if (product.plans?.length) {
+    const amounts = product.plans.map((p) => p.amountNgn)
+    const min = Math.min(...amounts)
+    const max = Math.max(...amounts)
+    if (product.subCategory === "esim") {
+      return `From ₦${min.toLocaleString("en-NG")}`
+    }
+    return `₦${min.toLocaleString("en-NG")} – ₦${max.toLocaleString("en-NG")}`
+  }
+  return product.country
+}
 
 export function getProductBySlug(slug: string): StoreProduct | undefined {
   return STORE_PRODUCTS.find((item) => item.slug === slug)

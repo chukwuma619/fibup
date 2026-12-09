@@ -49,8 +49,8 @@ export default async function RootLayout({
           <SessionBootstrap hasSession={session !== null} />
           <SiteHeader user={session?.user ?? null} />
           <div className="flex-1">{children}</div>
-          <footer className="border-t bg-card/60 py-10 text-sm text-muted-foreground">
-            <div className="mx-auto grid max-w-6xl gap-8 px-4 sm:grid-cols-2 sm:px-6 lg:grid-cols-4">
+          <footer className="mt-20 border-t py-14 text-sm text-muted-foreground">
+            <div className="mx-auto grid max-w-7xl gap-8 px-4 sm:grid-cols-2 sm:px-8 lg:grid-cols-4">
               <div className="flex flex-col gap-3">
                 <Link href="/" className="w-fit">
                   <FibupLogo size="sm" />

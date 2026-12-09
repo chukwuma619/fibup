@@ -1,14 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 250" width="400" height="250">
-  <defs>
-    <linearGradient id="jumia-bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#FF9900" />
-      <stop offset="100%" stop-color="#E67300" />
-    </linearGradient>
-  </defs>
-  <rect width="400" height="250" fill="url(#jumia-bg)" />
-  <circle cx="65" cy="45" r="90" fill="#FFFFFF" opacity="0.12" />
-  <circle cx="200" cy="84" r="24" fill="#FFFFFF" />
-  <polygon points="200,68 204,79 216,79 206,86 210,98 200,91 190,98 194,86 184,79 196,79" fill="#F68B1E" />
-  <text x="200" y="152" text-anchor="middle" font-family="Inter, system-ui, -apple-system, sans-serif" font-weight="900" font-size="38" letter-spacing="2" fill="#FFFFFF">JUMIA</text>
-  <text x="200" y="194" text-anchor="middle" font-family="Inter, system-ui, -apple-system, sans-serif" font-weight="600" font-size="13" letter-spacing="1.8" fill="#FFF7ED">NIGERIA SHOPPING VOUCHER</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240" width="400" height="240">
+  <rect width="400" height="240" fill="#F68B1E" />
+  <g transform="translate(90, 96)">
+    <circle cx="24" cy="24" r="20" fill="#FFFFFF" />
+    <polygon points="24,11 27,20 36,20 29,26 32,35 24,29 16,35 19,26 12,20 21,20" fill="#F68B1E" />
+    <text x="58" y="38" font-family="Inter, system-ui, -apple-system, sans-serif" font-weight="900" font-size="40" letter-spacing="1.5" fill="#FFFFFF">JUMIA</text>
+  </g>
 </svg>

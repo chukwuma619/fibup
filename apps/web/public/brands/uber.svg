@@ -1,12 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 250" width="400" height="250">
-  <defs>
-    <linearGradient id="uber-bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#18181B" />
-      <stop offset="100%" stop-color="#050507" />
-    </linearGradient>
-  </defs>
-  <rect width="400" height="250" fill="url(#uber-bg)" />
-  <circle cx="340" cy="40" r="100" fill="#FFFFFF" opacity="0.04" />
-  <text x="200" y="128" text-anchor="middle" font-family="Inter, system-ui, -apple-system, sans-serif" font-weight="700" font-size="52" letter-spacing="-2" fill="#FFFFFF">Uber</text>
-  <text x="200" y="182" text-anchor="middle" font-family="Inter, system-ui, -apple-system, sans-serif" font-weight="500" font-size="13.5" letter-spacing="1.8" fill="#A1A1AA">RIDES &amp; EATS GIFT CARD</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240" width="400" height="240">
+  <rect width="400" height="240" fill="#09090B" />
+  <text x="200" y="138" text-anchor="middle" font-family="Inter, system-ui, -apple-system, sans-serif" font-weight="700" font-size="56" letter-spacing="-2.5" fill="#FFFFFF">Uber</text>
 </svg>
