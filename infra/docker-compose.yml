@@ -86,7 +86,7 @@ services:
       - app
       - fiber
     environment:
-      DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-fibup}:${POSTGRES_PASSWORD:-fibup}@postgres:5432/${POSTGRES_DB:-fibup}}
+      DATABASE_URL: postgres://fibup_worker:${WORKER_DATABASE_PASSWORD:?Set WORKER_DATABASE_PASSWORD}@postgres:5432/${POSTGRES_DB:-fibup}
       APP_SECRET: ${APP_SECRET:?Set APP_SECRET}
       COINGECKO_API_KEY: ${COINGECKO_API_KEY:?Set COINGECKO_API_KEY}
       FIBER_RPC_URL: http://fnn:8227
@@ -111,7 +111,7 @@ services:
     networks:
       - app
     environment:
-      DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-fibup}:${POSTGRES_PASSWORD:-fibup}@postgres:5432/${POSTGRES_DB:-fibup}}
+      DATABASE_URL: postgres://fibup_web:${WEB_DATABASE_PASSWORD:?Set WEB_DATABASE_PASSWORD}@postgres:5432/${POSTGRES_DB:-fibup}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET}
       BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:3000}
       RESEND_API_KEY: ${RESEND_API_KEY:-}

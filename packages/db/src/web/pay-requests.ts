@@ -14,6 +14,7 @@ import {
   toPublicOrder,
 } from "../mappers.ts"
 import { MAX_ORDER_AMOUNT_NGN } from "../limits.ts"
+import { publicOrderColumns } from "../order-columns.ts"
 import { orders, payRequests } from "../schema/index.ts"
 import type { NewPayRequest, PayRequest, PublicOrder } from "../types.ts"
 
@@ -78,7 +79,7 @@ export async function getPayRequestBySlug(
   let latestOrder: PublicOrder | null = null
   if (row.latestOrderId !== null) {
     const orderRows = await getDb()
-      .select()
+      .select(publicOrderColumns)
       .from(orders)
       .where(eq(orders.id, row.latestOrderId))
       .limit(1)

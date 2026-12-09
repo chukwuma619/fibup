@@ -74,7 +74,7 @@ Receiving a payment needs inbound liquidity on the Fibup node (a channel whose r
 sequenceDiagram
   actor Buyer
   participant Web as Fibup web (Vercel)
-  participant DB as Postgres (Neon)
+  participant DB as Postgres (local)
   participant Worker as Fibup worker (VPS)
   participant Fnn as Fibup fnn node
   participant Wallet as Buyer's Fiber wallet
@@ -111,7 +111,7 @@ The diagram is the intended product flow. The order API and checkout UI are not 
 
 ## User flows and authentication
 
-Fibup uses **[Better Auth](https://www.better-auth.com)** (`better-auth` + `@better-auth/passkey`) mounted at `/api/auth/[...all]` in `apps/web` and backed by Neon Postgres (`packages/db`). It is designed so buyers, wallet-less Nigerian family requesters, judges, and AI agents can transact immediately without hitting a mandatory login wall, while letting returning users upgrade to a persistent cross-device account:
+Fibup uses **[Better Auth](https://www.better-auth.com)** (`better-auth` + `@better-auth/passkey`) mounted at `/api/auth/[...all]` in `apps/web` and backed by local Postgres (`packages/db`). It is designed so buyers, wallet-less Nigerian family requesters, judges, and AI agents can transact immediately without hitting a mandatory login wall, while letting returning users upgrade to a persistent cross-device account:
 
 - **Anonymous guest sessions (default — zero login wall).** On first visit, Better Auth's `anonymous` plugin issues an HTTP-only DB-backed session so anyone can lock a 10-minute CKB quote, pay a Fiber hold invoice (via Fiber Studio or the optional hosted testnet demo buyer wallet), watch the live dual-track timeline, save recipients, and create pay-for-me links immediately. Receipts also remain accessible via unguessable capability URLs (`/orders/[id]?token=...`).
 - **Optional passwordless upgrade (Email OTP + Passkeys).** Returning users who want cross-device order history, saved recipients, and pay-for-me management sign in with a **6-digit Email OTP** (sent via Resend; logged to console in local dev) or a **WebAuthn Passkey** (Face ID, Touch ID, or hardware security key). Better Auth's `anonymous({ onLinkAccount })` hook automatically migrates the guest session's orders, saved recipients, and pay-for-me links into the permanent user account.
@@ -160,7 +160,7 @@ Partner with airtime, data, electricity, TV, eSIM, and gift-card providers so mo
 | **Fibup fulfillment**         | Mock for now. `MockProvider` returns deterministic dummy airtime, data, eSIM install codes, gift-card vouchers, electricity tokens, and TV confirmations. Later, Fibup can partner with providers to fulfill these services for real.                                                                                     | Built (mock)                                                      |
 | **CoinGecko + Binance**       | `apps/worker` polls mainnet `nervos-network` CKB/NGN (with a free Demo API key) cross-checked against Binance `CKBUSDT` from the non-US VPS and caches verified ticks in Postgres (rejects >5% divergence, 60s cache, 5-minute staleness stop) so `apps/web` on Vercel avoids Binance HTTP 451 and keyless CoinGecko 429s | Worker cache built                                                |
 | **Fiber Studio + Studio LSP** | Recommended non-custodial buyer wallet and inbound liquidity channel pair                                                                                                                                                                                                                                                 | External wallet                                                   |
-| **Postgres / Neon**           | Persistent Better Auth tables (`user`, `session`, `account`, `verification`, `passkey`), orders, AES-256-GCM encrypted preimages, saved recipients, and pay-for-me requests                                                                                                                                               | Orders and price ticks built (`packages/db`); auth tables planned |
+| **Postgres**                  | Local Homebrew Postgres. Persistent Better Auth tables (`user`, `session`, `account`, `verification`, `passkey`), orders, AES-256-GCM encrypted preimages, saved recipients, and pay-for-me requests                                                                                                                      | Orders and price ticks built (`packages/db`); auth tables planned |
 | **Better Auth + Resend**      | Self-hosted passwordless auth in `apps/web`: `anonymous` guest sessions (`onLinkAccount` guest-to-user migration), WebAuthn Passkeys (`@better-auth/passkey`), and 6-digit Email OTP (`emailOTP` via Resend)                                                                                                              | Planned                                                           |
 
 ## Architecture
@@ -172,14 +172,14 @@ Monorepo (`chukwuma619/fibup`), Bun workspaces + Turborepo. Shared ESLint (`esli
 | `apps/web`                  | Next.js 16 App Router, shadcn/ui, SSE order live view, and Better Auth (`/api/auth/[...all]`); imports only `@workspace/db/web`                 | Built (checkout, auth, `/pay`, `/agents`, `/evidence`) |
 | `apps/worker`               | Order state machine & `Dockerfile`; the only process that talks to `fnn` and the provider or holds preimages (`@workspace/db/worker`)           | Built                                                  |
 | `infra`                     | Git-tracked VPS Compose stack (`docker-compose.yml`, `Caddyfile`) and Fiber testnet config (`fnn/config.testnet.yml`)                           | Built                                                  |
-| `packages/db`               | Neon / Postgres schema (Better Auth, orders, saved recipients, pay links), `@workspace/db/web` vs `@workspace/db/worker`, AES-256-GCM preimages | Built                                                  |
+| `packages/db`               | Local Postgres schema (Better Auth, orders, saved recipients, pay links), `@workspace/db/web` vs `@workspace/db/worker`, AES-256-GCM preimages | Built                                                  |
 | `packages/fiber`            | Typed Fiber JSON-RPC client, hold-invoice helpers, and browser-safe `ckb_hash` / hex verification utilities                                     | Built                                                  |
 | `packages/pricing`          | CKB→NGN quotes (CoinGecko + Binance cross-check, 2% spread, 10-minute TTL)                                                                      | Built                                                  |
 | `packages/providers`        | Fibup `MockProvider` for dummy airtime, data, eSIMs, gift cards, electricity, and TV, plus the browser catalog                                  | Built                                                  |
 | `scripts/hold-spike.ts`     | CLI to create, wait, settle, or cancel a hold invoice against a local/testnet `fnn`                                                             | Built                                                  |
 | `scripts/agent-402-demo.ts` | End-to-end HTTP 402 AI agent demo client over Fiber (`bun run agent-402`)                                                                       | Built                                                  |
 
-`apps/web` and `apps/worker` communicate exclusively through Postgres/Neon (no public HTTP port is needed on the VPS). `apps/web` never calls `fnn` (including the demo buyer node) and never sees preimages. API routes only read cached price ticks, write/read order rows, and set rate-limited `demo_pay_requested` flags while the worker owns invoice creation, simulated fulfillment, and settlement.
+`apps/web` and `apps/worker` communicate exclusively through local Postgres (no public HTTP port is needed on the VPS). `apps/web` never calls `fnn` (including the demo buyer node) and never sees preimages. API routes only read cached price ticks, write/read order rows, and set rate-limited `demo_pay_requested` flags while the worker owns invoice creation, simulated fulfillment, and settlement.
 
 ## Tech stack
 
@@ -187,7 +187,7 @@ Monorepo (`chukwuma619/fibup`), Bun workspaces + Turborepo. Shared ESLint (`esli
 - [Turborepo](https://turbo.build)
 - TypeScript, Node `>=20.9.0`
 - Next.js 16 (App Router) and shadcn/ui for the web app
-- [Better Auth](https://www.better-auth.com) (anonymous guest sessions, WebAuthn Passkeys, Email OTP via Resend) on Neon Postgres
+- [Better Auth](https://www.better-auth.com) (anonymous guest sessions, WebAuthn Passkeys, Email OTP via Resend) on local Postgres
 - Fiber Network `fnn` on testnet (currency `Fibt`) for payments
 - Fibup's own `MockProvider` for dummy airtime, data, eSIMs, gift cards, electricity, and TV. The website and Fiber payments stay real testnet CKB.
 
@@ -243,7 +243,9 @@ Defaults: the merchant node at `http://127.0.0.1:8227`, currency `Fibt`, amount 
 Used today (`postgres`, `fnn`, `apps/worker`, and hold-invoice spike):
 
 ```
-DATABASE_URL=postgres://fibup:fibup@localhost:5432/fibup
+MIGRATE_DATABASE_URL=postgres://fibup:fibup@localhost:5432/fibup
+DATABASE_URL=postgres://fibup_web:fibup_web@localhost:5432/fibup
+WORKER_DATABASE_URL=postgres://fibup_worker:fibup_worker@localhost:5432/fibup
 APP_SECRET=                  # 32-byte hex; encrypts preimages at rest
 COINGECKO_API_KEY=           # Free CoinGecko Demo API key (x-cg-demo-api-key) polled by worker
 FIBER_RPC_URL=http://127.0.0.1:8227   # Optional locally. Compose worker uses http://fnn:8227.

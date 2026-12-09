@@ -32,7 +32,10 @@ export function readWorkerConfig(
   env: Record<string, string | undefined>
 ): WorkerConfig {
   return {
-    databaseUrl: required(env.DATABASE_URL, "DATABASE_URL"),
+    databaseUrl: required(
+      env.WORKER_DATABASE_URL?.trim() || env.DATABASE_URL,
+      "WORKER_DATABASE_URL"
+    ),
     appSecret: parseAppSecret(required(env.APP_SECRET, "APP_SECRET")),
     fiberRpcUrl: readRpc(env.FIBER_RPC_URL),
     demoBuyerFiberRpcUrl: readOptionalRpc(

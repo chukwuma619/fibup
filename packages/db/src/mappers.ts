@@ -81,7 +81,12 @@ export function toNodeLiquidity(row: NodeLiquidityRow): NodeLiquidity {
   }
 }
 
-export function toPublicOrder(row: OrderRow): PublicOrder {
+export function toPublicOrder(
+  row: Omit<
+    OrderRow,
+    "preimageCiphertext" | "preimageNonce" | "preimageTag" | "invoiceClaimedAt"
+  >
+): PublicOrder {
   return {
     id: row.id,
     userId: row.userId,

@@ -15,7 +15,8 @@ import { normalizeTarget, type ProviderName } from "@workspace/providers"
 import { getDb } from "../client.ts"
 import { OrderConflict } from "../errors.ts"
 import { notifyOrderEvent } from "../events.ts"
-import { getOrderRow } from "../internal.ts"
+import { getPublicOrderRow } from "../internal.ts"
+import { publicOrderColumns } from "../order-columns.ts"
 import {
   capabilityTokenMatches,
   hashCapabilityToken,
@@ -127,7 +128,7 @@ export async function createOrder(
       createdAt: now,
       updatedAt: now,
     })
-    .returning()
+    .returning(publicOrderColumns)
   const row = requiredRow(rows[0], "order insert returned no row")
   await notifyOrderEvent({
     orderId: row.id,
@@ -142,7 +143,7 @@ export async function readOrder(
   capabilityToken: string
 ): Promise<PublicOrder | null> {
   if (!isUuid(id)) return null
-  const row = await getOrderRow(id)
+  const row = await getPublicOrderRow(id)
   if (row === null) return null
   if (!capabilityTokenMatches(capabilityToken, row.capabilityTokenHash)) {
     return null
@@ -155,7 +156,7 @@ export async function readOrderForUser(
   userId: string
 ): Promise<PublicOrder | null> {
   if (!isUuid(id) || userId.trim().length === 0) return null
-  const row = await getOrderRow(id)
+  const row = await getPublicOrderRow(id)
   if (row === null || row.userId !== userId) return null
   return toPublicOrder(row)
 }
@@ -165,7 +166,7 @@ export async function readOrderAuthorized(
   auth: { capabilityToken?: string | null; userId?: string | null }
 ): Promise<PublicOrder | null> {
   if (!isUuid(id)) return null
-  const row = await getOrderRow(id)
+  const row = await getPublicOrderRow(id)
   if (row === null) return null
   if (
     auth.capabilityToken &&
@@ -185,7 +186,7 @@ export async function listOrdersForUser(
 ): Promise<PublicOrder[]> {
   if (userId.trim().length === 0) return []
   const rows = await getDb()
-    .select()
+    .select(publicOrderColumns)
     .from(orders)
     .where(eq(orders.userId, userId))
     .orderBy(desc(orders.createdAt))
@@ -257,7 +258,7 @@ export async function requestDemoPay(
         eq(orders.demoPayStatus, "none")
       )
     )
-    .returning()
+    .returning(publicOrderColumns)
   const row = updated[0]
   if (row === undefined) {
     const refreshed = await readOrderAuthorized(id, auth)
