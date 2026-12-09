@@ -196,7 +196,10 @@ export function CheckoutFlow({
     [product, network]
   )
   const amountNgn = Number(amountInput)
-  const recipientValid = /^\d{10,16}$/.test(recipient.trim())
+  const recipientValid =
+    product === "esim" || product === "gift-card"
+      ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient.trim())
+      : /^\d{10,16}$/.test(recipient.trim())
   const amountValid =
     Number.isSafeInteger(amountNgn) &&
     amountNgn > 0 &&
@@ -219,6 +222,8 @@ export function CheckoutFlow({
       setRecipient("08011111111")
     } else if (next === "electricity") {
       setRecipient("1111111111111")
+    } else if (next === "esim" || next === "gift-card") {
+      setRecipient("buyer@example.com")
     } else {
       setRecipient("1212121212")
     }
@@ -577,7 +582,11 @@ export function CheckoutFlow({
                           ? "Meter Type"
                           : product === "tv"
                             ? "Bouquet"
-                            : "Data Plan"}
+                            : product === "gift-card"
+                              ? "Denomination"
+                              : product === "esim"
+                                ? "eSIM Plan"
+                                : "Data Plan"}
                       </FieldLabel>
                       <Select
                         items={variationItems}

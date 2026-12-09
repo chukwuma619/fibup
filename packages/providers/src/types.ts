@@ -1,4 +1,11 @@
-export const PRODUCTS = ["airtime", "data", "electricity", "tv"] as const
+export const PRODUCTS = [
+  "airtime",
+  "data",
+  "esim",
+  "gift-card",
+  "electricity",
+  "tv",
+] as const
 
 export type Product = (typeof PRODUCTS)[number]
 
@@ -19,10 +26,32 @@ export const ELECTRICITY_NETWORKS = [
 
 export const TV_NETWORKS = ["dstv", "gotv", "startimes", "showmax"] as const
 
+export const ESIM_NETWORKS = [
+  "nigeria-esim",
+  "africa-esim",
+  "global-esim",
+  "europe-esim",
+] as const
+
+export const GIFT_CARD_NETWORKS = [
+  "apple",
+  "amazon",
+  "steam",
+  "playstation",
+  "netflix",
+  "spotify",
+  "google-play",
+  "uber",
+  "jumia",
+  "shoprite",
+] as const
+
 export const NETWORKS = [
   ...TELCO_NETWORKS,
   ...ELECTRICITY_NETWORKS,
   ...TV_NETWORKS,
+  ...ESIM_NETWORKS,
+  ...GIFT_CARD_NETWORKS,
 ] as const
 
 export type Network = (typeof NETWORKS)[number]
@@ -58,7 +87,10 @@ export type TopupResult = {
   status: TopupStatus
   requestId: string
   ref: string
-  /** Meter token or bill confirmation. Absent for airtime and data. */
+  /**
+   * Delivery artifact. Meter token, TV confirmation, eSIM activation code,
+   * or gift-card voucher. Absent for airtime and data.
+   */
   token?: string
 }
 
@@ -107,6 +139,10 @@ export function isNetworkForProduct(
       return (ELECTRICITY_NETWORKS as readonly string[]).includes(network)
     case "tv":
       return (TV_NETWORKS as readonly string[]).includes(network)
+    case "esim":
+      return (ESIM_NETWORKS as readonly string[]).includes(network)
+    case "gift-card":
+      return (GIFT_CARD_NETWORKS as readonly string[]).includes(network)
     default: {
       const exhaustive: never = product
       throw new Error(`unsupported product: ${String(exhaustive)}`)

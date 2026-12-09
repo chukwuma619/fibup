@@ -3,6 +3,8 @@
 import { useMemo, useState } from "react"
 import Image from "next/image"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
+import type { Product } from "@workspace/providers/types"
 import {
   BookmarkPlusIcon,
   CheckCircle2Icon,
@@ -17,7 +19,6 @@ import {
 } from "lucide-react"
 
 import { BrandCard } from "@/components/shop/brand-card"
-import { FiberCheckoutDialog } from "@/components/shop/fiber-checkout-dialog"
 import {
   Accordion,
   AccordionContent,
@@ -40,11 +41,9 @@ import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
-  createClientOrder,
   saveClientRecipient,
   simulateRecipientLookup,
   useClientSavedRecipients,
-  type ClientOrder,
 } from "@/lib/client-orders"
 import { formatNgn } from "@/lib/serialize"
 import {
@@ -52,7 +51,6 @@ import {
   STORE_PRODUCTS,
   calculateQuote,
   detectNigerianCarrier,
-  formatNigerianPhone,
   normalizeNigerianPhoneDigits,
   validateNigerianPhone,
   type StoreProduct,
@@ -75,6 +73,7 @@ export function ProductCheckout({
   ngnPerCkb: number
   prefill: ProductPrefill
 }) {
+  const router = useRouter()
   const savedRecipients = useClientSavedRecipients().filter(
     (item) => item.productSlug === product.slug
   )
@@ -95,8 +94,7 @@ export function ProductCheckout({
     product.plans?.find((p) => p.code === prefill.variation) ??
     product.plans?.[0]
 
-  const initialDenom =
-    product.denominations?.[1] ?? product.denominations?.[0]
+  const initialDenom = product.denominations?.[1] ?? product.denominations?.[0]
 
   const [selectedPlanCode, setSelectedPlanCode] = useState<string>(() => {
     if (product.subCategory === "telco") return initialDataPlan?.code ?? ""
@@ -134,8 +132,8 @@ export function ProductCheckout({
     message?: string
   } | null>(null)
 
-  const [activeOrder, setActiveOrder] = useState<ClientOrder | null>(null)
-  const [dialogOpen, setDialogOpen] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
 
   const categoryLabel =
     STORE_CATEGORIES.find((c) => c.id === product.category)?.label ?? "Store"
@@ -276,52 +274,66 @@ export function ProductCheckout({
     }, 350)
   }
 
-  function handleCheckoutSubmit(e: React.FormEvent) {
+  function checkoutProduct(): Product | null {
+    if (
+      product.backendProduct === undefined ||
+      product.backendNetwork === undefined
+    ) {
+      return null
+    }
+    if (product.subCategory === "telco") {
+      return telcoMode === "data" ? "data" : "airtime"
+    }
+    return product.backendProduct
+  }
+
+  async function handleCheckoutSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!canCheckout || !quote) return
-
-    let planLabel = "Instant Top-Up"
-    if (product.subCategory === "telco") {
-      planLabel =
-        telcoMode === "data" && activeDataPlan
-          ? activeDataPlan.label
-          : `${formatNgn(quote.amountNgn)} Airtime`
-    } else if (product.subCategory === "esim" && activePlan) {
-      planLabel = activePlan.label
-    } else if (product.subCategory === "gift-card" && activeDenomination) {
-      planLabel = activeDenomination.label
-    } else if (product.subCategory === "electricity" && activePlan) {
-      planLabel = `${activePlan.label} · ${formatNgn(quote.amountNgn)}`
-    } else if (product.subCategory === "tv" && activePlan) {
-      planLabel = activePlan.label
+    const apiProduct = checkoutProduct()
+    if (apiProduct === null || product.backendNetwork === undefined) {
+      setSubmitError("This product cannot open a Fiber invoice.")
+      return
     }
-
-    const displayRecipient =
+    const variationCode =
+      apiProduct === "airtime" ? undefined : selectedPlanCode
+    if (variationCode !== undefined && variationCode.trim() === "") {
+      setSubmitError("Choose a plan before paying.")
+      return
+    }
+    const orderRecipient =
       product.subCategory === "telco"
-        ? formatNigerianPhone(recipient)
+        ? normalizeNigerianPhoneDigits(recipient)
         : recipient.trim()
 
-    const created = createClientOrder({
-      product,
-      planLabel,
-      recipient: displayRecipient,
-      giftRecipientName:
-        product.subCategory === "gift-card" && isGift
-          ? giftRecipientName.trim() || undefined
-          : undefined,
-      giftMessage:
-        product.subCategory === "gift-card" && isGift
-          ? giftMessage.trim() || undefined
-          : undefined,
-      amountNgn: quote.amountNgn,
-      feeNgn: quote.feeNgn,
-      totalNgn: quote.totalNgn,
-      amountCkb: quote.amountCkb,
-      ngnPerCkb: quote.ngnPerCkb,
-    })
-
-    setActiveOrder(created)
-    setDialogOpen(true)
+    setSubmitting(true)
+    setSubmitError(null)
+    try {
+      const res = await fetch("/api/orders", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          product: apiProduct,
+          network: product.backendNetwork,
+          recipient: orderRecipient,
+          variationCode,
+          amountNgn: quote.amountNgn,
+        }),
+      })
+      const data = (await res.json()) as {
+        orderUrl?: string
+        error?: string
+      }
+      if (!res.ok || !data.orderUrl) {
+        setSubmitError(data.error ?? "Could not create the Fiber invoice")
+        return
+      }
+      router.push(data.orderUrl)
+    } catch {
+      setSubmitError("Network error while creating the Fiber invoice")
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   const familyHref = useMemo(() => {
@@ -447,10 +459,7 @@ export function ProductCheckout({
                     >
                       Airtime
                     </ToggleGroupItem>
-                    <ToggleGroupItem
-                      value="data"
-                      className="rounded-full px-5"
-                    >
+                    <ToggleGroupItem value="data" className="rounded-full px-5">
                       Data Bundle
                     </ToggleGroupItem>
                   </ToggleGroup>
@@ -563,7 +572,7 @@ export function ProductCheckout({
                                 {plan.sublabel}
                               </span>
                             </div>
-                            <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
+                            <span className="font-mono text-xs font-semibold text-foreground tabular-nums">
                               {formatNgn(plan.amountNgn)}
                             </span>
                           </button>
@@ -585,8 +594,7 @@ export function ProductCheckout({
                     </FieldLabel>
                     <div className="grid gap-2.5 sm:grid-cols-2">
                       {product.plans.map((plan) => {
-                        const selected =
-                          (activePlan?.code ?? "") === plan.code
+                        const selected = (activePlan?.code ?? "") === plan.code
                         return (
                           <button
                             key={plan.code}
@@ -609,7 +617,7 @@ export function ProductCheckout({
                                 </span>
                               )}
                             </div>
-                            <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
+                            <span className="font-mono text-xs font-semibold text-foreground tabular-nums">
                               {formatNgn(plan.amountNgn)}
                             </span>
                           </button>
@@ -781,9 +789,7 @@ export function ProductCheckout({
                     Looks like a {carrierMismatch.shortName} number
                   </AlertTitle>
                   <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span>
-                      Switch directly to {carrierMismatch.name}?
-                    </span>
+                    <span>Switch directly to {carrierMismatch.name}?</span>
                     <Button
                       size="xs"
                       variant="secondary"
@@ -873,16 +879,26 @@ export function ProductCheckout({
               </div>
             )}
 
+            {submitError && (
+              <p className="text-sm text-destructive" role="alert">
+                {submitError}
+              </p>
+            )}
+
             {/* Full-Pill CTA Row */}
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <Button
                 type="submit"
                 size="lg"
-                disabled={!canCheckout}
+                disabled={!canCheckout || submitting}
                 className="fibup-press h-12 flex-1 rounded-full text-sm font-semibold"
               >
-                <ZapIcon data-icon="inline-start" />
-                Pay with Fiber
+                {submitting ? (
+                  <Spinner data-icon="inline-start" />
+                ) : (
+                  <ZapIcon data-icon="inline-start" />
+                )}
+                {submitting ? "Creating Fiber invoice…" : "Pay with Fiber"}
               </Button>
 
               {product.subCategory === "gift-card" ? (
@@ -976,13 +992,6 @@ export function ProductCheckout({
           </Accordion>
         </div>
       </section>
-
-      <FiberCheckoutDialog
-        order={activeOrder}
-        open={dialogOpen}
-        onOpenChange={setDialogOpen}
-        onOrderUpdated={(updated) => setActiveOrder(updated)}
-      />
     </main>
   )
 }

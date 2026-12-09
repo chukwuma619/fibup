@@ -9,10 +9,8 @@ import {
   ReceiptTextIcon,
   RefreshCwIcon,
   Trash2Icon,
-  WalletIcon,
 } from "lucide-react"
 
-import { FiberCheckoutDialog } from "@/components/shop/fiber-checkout-dialog"
 import { OrderReceiptBody } from "@/components/shop/order-receipt-body"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -56,7 +54,6 @@ export function HistoryView({
   const [activeTab, setActiveTab] = useState<"orders" | "contacts">("orders")
 
   const [receiptOrder, setReceiptOrder] = useState<ClientOrder | null>(null)
-  const [payDialogOrder, setPayDialogOrder] = useState<ClientOrder | null>(null)
 
   async function removeServerRecipient(id: string) {
     try {
@@ -220,13 +217,13 @@ export function HistoryView({
                       </Button>
                     ) : (
                       <Button
-                        type="button"
                         size="sm"
-                        onClick={() => setPayDialogOrder(order)}
+                        variant="outline"
+                        render={<Link href={`/shop/${order.productSlug}`} />}
+                        nativeButton={false}
                         className="fibup-press rounded-full px-4"
                       >
-                        <WalletIcon data-icon="inline-start" />
-                        Pay Invoice
+                        Place on Fiber
                       </Button>
                     )}
                   </div>
@@ -303,7 +300,9 @@ export function HistoryView({
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <Badge variant={req.fulfilledAt ? "secondary" : "outline"}>
+                      <Badge
+                        variant={req.fulfilledAt ? "secondary" : "outline"}
+                      >
                         {req.fulfilledAt ? "Fulfilled" : "Open"}
                       </Badge>
                       <Button
@@ -498,16 +497,6 @@ export function HistoryView({
           )}
         </DialogContent>
       </Dialog>
-
-      {/* Pending Payment Resume Dialog */}
-      <FiberCheckoutDialog
-        order={payDialogOrder}
-        open={payDialogOrder !== null}
-        onOpenChange={(open) => {
-          if (!open) setPayDialogOrder(null)
-        }}
-        onOrderUpdated={(updated) => setPayDialogOrder(updated)}
-      />
     </main>
   )
 }

@@ -149,8 +149,8 @@ export default async function EvidencePage() {
             <CardTitle>Simulated</CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-muted-foreground">
-            Mock for now: airtime, data, electricity, and TV are dummy
-            deliveries. Fiber invoices use real testnet{" "}
+            Mock for now: airtime, data, eSIMs, gift cards, electricity, and TV
+            are dummy deliveries. Fiber invoices use real testnet{" "}
             <code className="font-mono">Fibt</code>. Later, Fibup can partner
             with providers to fulfill these services. Demo buyer wallet:{" "}
             {isDemoBuyerEnabled() ? "enabled" : "disabled"}.
@@ -246,7 +246,8 @@ export default async function EvidencePage() {
               <strong className="text-foreground">
                 Simulated fulfillment:
               </strong>{" "}
-              For now, airtime, data, electricity meters (
+              For now, airtime, data, eSIM install codes, gift-card vouchers,
+              electricity meters (
               <code className="font-mono">1111111111111</code>), and smartcards
               (<code className="font-mono">1212121212</code>) are mock
               deliveries from Fibup&apos;s own provider. Later, Fibup can

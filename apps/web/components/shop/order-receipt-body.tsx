@@ -82,10 +82,52 @@ export function OrderReceiptBody({ order }: { order: ClientOrder }) {
           </div>
           {order.giftRecipientName && (
             <p className="text-xs text-muted-foreground">
-              Gift for <strong className="text-foreground">{order.giftRecipientName}</strong>
+              Gift for{" "}
+              <strong className="text-foreground">
+                {order.giftRecipientName}
+              </strong>
               {order.giftMessage ? ` — "${order.giftMessage}"` : ""}
             </p>
           )}
+        </div>
+      )}
+
+      {fulfillment.confirmationCode && (
+        <div className="flex flex-col gap-3 rounded-2xl border bg-muted/40 p-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+              <CheckCircle2Icon className="size-3.5 text-primary" />
+              {order.subCategory === "tv"
+                ? "Subscription code"
+                : "Bill reference"}
+            </span>
+            <Badge variant="secondary">Confirmed</Badge>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-3.5 py-2.5">
+            <code className="font-mono text-base font-semibold tracking-wider text-foreground">
+              {fulfillment.confirmationCode}
+            </code>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                copyValue(
+                  "confirm",
+                  fulfillment.confirmationCode!,
+                  "Confirmation"
+                )
+              }
+              className="fibup-press"
+            >
+              {copiedKey === "confirm" ? (
+                <CheckIcon data-icon="inline-start" />
+              ) : (
+                <CopyIcon data-icon="inline-start" />
+              )}
+              {copiedKey === "confirm" ? "Copied" : "Copy"}
+            </Button>
+          </div>
         </div>
       )}
 
@@ -153,6 +195,12 @@ export function OrderReceiptBody({ order }: { order: ClientOrder }) {
                 </code>
               </div>
               <div className="flex flex-col gap-1 rounded-xl border bg-card p-2.5">
+                <span className="text-[11px] text-muted-foreground">ICCID</span>
+                <code className="font-mono font-medium text-foreground">
+                  {fulfillment.esimActivation.iccid}
+                </code>
+              </div>
+              <div className="flex flex-col gap-1 rounded-xl border bg-card p-2.5">
                 <span className="text-[11px] text-muted-foreground">
                   Activation Code
                 </span>
@@ -190,20 +238,21 @@ export function OrderReceiptBody({ order }: { order: ClientOrder }) {
       {/* Clean Receipt Rows */}
       <div className="flex flex-col gap-2 text-xs tabular-nums">
         <ReceiptRow label="Order ID" value={order.id} mono />
-        <ReceiptRow label="Product" value={`${order.productName} · ${order.planLabel}`} />
+        <ReceiptRow
+          label="Product"
+          value={`${order.productName} · ${order.planLabel}`}
+        />
         <ReceiptRow label="Recipient" value={order.recipient} mono />
         <ReceiptRow
           label="Total Paid"
           value={`${order.amountCkb} CKB (${formatNgn(order.totalNgn)})`}
         />
-        <ReceiptRow
-          label="Reference"
-          value={fulfillment.providerRef}
-          mono
-        />
+        <ReceiptRow label="Reference" value={fulfillment.providerRef} mono />
         <ReceiptRow
           label="Date"
-          value={new Date(order.deliveredAt ?? order.createdAt).toLocaleString()}
+          value={new Date(
+            order.deliveredAt ?? order.createdAt
+          ).toLocaleString()}
         />
         <div className="flex items-center justify-between gap-2 pt-1 text-[11px] text-muted-foreground">
           <span className="inline-flex items-center gap-1">

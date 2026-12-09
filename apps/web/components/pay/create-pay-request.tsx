@@ -355,7 +355,9 @@ export function CreatePayRequest({
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field>
                     <FieldLabel htmlFor="req-recipient">
-                      Phone / Meter / Smartcard
+                      {product === "esim" || product === "gift-card"
+                        ? "Delivery email"
+                        : "Phone / Meter / Smartcard"}
                     </FieldLabel>
                     <Input
                       id="req-recipient"
@@ -365,7 +367,9 @@ export function CreatePayRequest({
                           ? "Enter meter number"
                           : product === "tv"
                             ? "Enter smartcard / IUC"
-                            : "0803 123 4567"
+                            : product === "esim" || product === "gift-card"
+                              ? "buyer@example.com"
+                              : "0803 123 4567"
                       }
                       value={recipient}
                       onChange={(e) => setRecipient(e.target.value)}

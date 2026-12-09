@@ -1,5 +1,4 @@
-import { createHash } from "node:crypto"
-
+import { fulfillDemo } from "./demo.ts"
 import { ProviderError } from "./errors.ts"
 import { normalizeTopup, sameTopup } from "./purchase.ts"
 import {
@@ -143,26 +142,23 @@ export class MockProvider implements Provider {
       requestId: request.requestId,
       ref: `mock:${request.requestId}`,
     }
-    if (status === "delivered" && request.product === "electricity") {
+    if (status === "delivered") {
+      const artifact = fulfillDemo({
+        product: request.product,
+        brand: request.network,
+        planLabel: request.variationCode ?? request.product,
+        recipient: request.recipient,
+        amountNgn: request.amountNgn,
+        seed: request.requestId,
+      })
       base.token =
-        request.variationCode === "postpaid"
-          ? `POSTPAID-${request.requestId.slice(-8)}`
-          : deterministicMeterToken(request.requestId)
-    } else if (status === "delivered" && request.product === "tv") {
-      base.token = `TV-${request.variationCode ?? "active"}-${request.requestId.slice(-6)}`
+        artifact.voucherCode ??
+        artifact.meterToken ??
+        artifact.confirmationCode ??
+        artifact.esimActivation?.activationCode
     }
     return base
   }
-}
-
-function deterministicMeterToken(requestId: string): string {
-  const digest = createHash("sha256").update(requestId).digest()
-  let digits = ""
-  for (let i = 0; digits.length < 20; i += 1) {
-    const byte = digest[i % digest.length] ?? 0
-    digits += String(byte % 10)
-  }
-  return digits.match(/.{1,4}/g)?.join("-") ?? digits
 }
 
 function sandboxStatus(
@@ -181,6 +177,9 @@ function sandboxStatus(
   }
   if (request.product === "tv") {
     return request.recipient === SANDBOX_SMARTCARD ? "delivered" : "failed"
+  }
+  if (request.product === "esim" || request.product === "gift-card") {
+    return "delivered"
   }
   switch (request.recipient) {
     case SANDBOX_SUCCESS_PHONE:

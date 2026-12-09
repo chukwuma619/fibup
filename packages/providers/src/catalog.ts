@@ -80,6 +80,25 @@ export const PRODUCT_CATALOG: readonly ProductCatalogEntry[] = [
     minAmountNgn: 500,
     maxAmountNgn: 200_000,
   },
+  {
+    id: "esim",
+    label: "eSIM",
+    description: "Travel eSIM with a mock install code",
+    recipientLabel: "Email for the QR code",
+    recipientPlaceholder: "buyer@example.com",
+    minAmountNgn: 1000,
+    maxAmountNgn: 200_000,
+  },
+  {
+    id: "gift-card",
+    label: "Gift Card",
+    description:
+      "Digital voucher code, mocked until a gift-card partner is live",
+    recipientLabel: "Delivery email",
+    recipientPlaceholder: "buyer@example.com",
+    minAmountNgn: 1000,
+    maxAmountNgn: 200_000,
+  },
 ] as const
 
 const TELCO_OPTIONS: readonly OperatorOption[] = [
@@ -125,12 +144,34 @@ const TV_OPTIONS: readonly OperatorOption[] = [
   { id: "showmax", label: "Showmax", shortLabel: "Showmax" },
 ]
 
+const ESIM_OPTIONS: readonly OperatorOption[] = [
+  { id: "nigeria-esim", label: "Nigeria 5G eSIM", shortLabel: "Nigeria" },
+  { id: "africa-esim", label: "Africa Regional eSIM", shortLabel: "Africa" },
+  { id: "global-esim", label: "Global Travel eSIM", shortLabel: "Global" },
+  { id: "europe-esim", label: "UK & Europe eSIM", shortLabel: "Europe" },
+]
+
+const GIFT_CARD_OPTIONS: readonly OperatorOption[] = [
+  { id: "apple", label: "Apple Gift Card", shortLabel: "Apple" },
+  { id: "amazon", label: "Amazon.com Gift Card", shortLabel: "Amazon" },
+  { id: "steam", label: "Steam Wallet Code", shortLabel: "Steam" },
+  { id: "playstation", label: "PlayStation Store", shortLabel: "PlayStation" },
+  { id: "netflix", label: "Netflix Gift Card", shortLabel: "Netflix" },
+  { id: "spotify", label: "Spotify Premium", shortLabel: "Spotify" },
+  { id: "google-play", label: "Google Play", shortLabel: "Google Play" },
+  { id: "uber", label: "Uber & Uber Eats", shortLabel: "Uber" },
+  { id: "jumia", label: "Jumia Nigeria", shortLabel: "Jumia" },
+  { id: "shoprite", label: "Shoprite Nigeria", shortLabel: "Shoprite" },
+]
+
 export const OPERATORS_BY_PRODUCT: Record<Product, readonly OperatorOption[]> =
   {
     airtime: TELCO_OPTIONS,
     data: TELCO_OPTIONS,
     electricity: ELECTRICITY_OPTIONS,
     tv: TV_OPTIONS,
+    esim: ESIM_OPTIONS,
+    "gift-card": GIFT_CARD_OPTIONS,
   }
 
 export const DATA_VARIATIONS: Record<string, readonly VariationOption[]> = {
@@ -267,6 +308,42 @@ export const SANDBOX_PRESETS: readonly SandboxPreset[] = [
   },
 ] as const
 
+const ESIM_VARIATIONS: Record<string, readonly VariationOption[]> = {
+  "nigeria-esim": [
+    { code: "ng-1gb-7d", label: "1 GB · 7 Days", amountNgn: 4740 },
+    { code: "ng-5gb-30d", label: "5 GB · 30 Days", amountNgn: 18960 },
+  ],
+  "africa-esim": [
+    { code: "af-1gb-7d", label: "1 GB · 7 Days", amountNgn: 7900 },
+    { code: "af-5gb-30d", label: "5 GB · 30 Days", amountNgn: 30020 },
+  ],
+  "global-esim": [
+    { code: "gl-1gb-7d", label: "1 GB · 7 Days", amountNgn: 11060 },
+    { code: "gl-5gb-30d", label: "5 GB · 30 Days", amountNgn: 37920 },
+  ],
+  "europe-esim": [
+    { code: "eu-3gb-15d", label: "3 GB · 15 Days", amountNgn: 10270 },
+    { code: "eu-10gb-30d", label: "10 GB · 30 Days", amountNgn: 26860 },
+  ],
+}
+
+const GIFT_CARD_VARIATIONS: Record<string, readonly VariationOption[]> = {
+  jumia: [
+    { code: "ngn-5000", label: "₦5,000", amountNgn: 5000 },
+    { code: "ngn-10000", label: "₦10,000", amountNgn: 10000 },
+  ],
+  shoprite: [
+    { code: "ngn-5000", label: "₦5,000", amountNgn: 5000 },
+    { code: "ngn-10000", label: "₦10,000", amountNgn: 10000 },
+  ],
+}
+
+const USD_GIFT_VARIATIONS: readonly VariationOption[] = [
+  { code: "usd-10", label: "$10", amountNgn: 15800 },
+  { code: "usd-25", label: "$25", amountNgn: 39500 },
+  { code: "usd-50", label: "$50", amountNgn: 79000 },
+]
+
 export function variationsForSelection(
   product: Product,
   network: Network
@@ -280,6 +357,10 @@ export function variationsForSelection(
       return ELECTRICITY_VARIATIONS
     case "tv":
       return TV_VARIATIONS[network] ?? []
+    case "esim":
+      return ESIM_VARIATIONS[network] ?? []
+    case "gift-card":
+      return GIFT_CARD_VARIATIONS[network] ?? USD_GIFT_VARIATIONS
     default: {
       const exhaustive: never = product
       throw new Error(`unsupported product: ${String(exhaustive)}`)

@@ -2,11 +2,10 @@
 
 import { useSyncExternalStore } from "react"
 
-import {
-  formatNigerianPhone,
-  type ProductSubCategory,
-  type StoreProduct,
-} from "@/lib/store-catalog"
+import { fulfillDemo } from "@workspace/providers/demo"
+import type { Product } from "@workspace/providers/types"
+
+import type { ProductSubCategory, StoreProduct } from "@/lib/store-catalog"
 
 export type ClientOrderStatus = "awaiting_payment" | "holding" | "delivered"
 
@@ -16,6 +15,7 @@ export type ClientOrderFulfillment = {
   voucherCode?: string
   meterToken?: string
   meterUnits?: string
+  confirmationCode?: string
   esimActivation?: {
     smdpAddress: string
     activationCode: string
@@ -103,7 +103,9 @@ function readOrdersSnapshot(): ClientOrder[] {
   }
   try {
     const parsed = JSON.parse(raw)
-    cachedOrders = Array.isArray(parsed) ? (parsed as ClientOrder[]) : EMPTY_ORDERS
+    cachedOrders = Array.isArray(parsed)
+      ? (parsed as ClientOrder[])
+      : EMPTY_ORDERS
   } catch {
     cachedOrders = EMPTY_ORDERS
   }
@@ -147,11 +149,7 @@ function writeRecipients(next: ClientSavedRecipient[]) {
 }
 
 export function useClientOrders(): ClientOrder[] {
-  return useSyncExternalStore(
-    subscribe,
-    readOrdersSnapshot,
-    () => EMPTY_ORDERS
-  )
+  return useSyncExternalStore(subscribe, readOrdersSnapshot, () => EMPTY_ORDERS)
 }
 
 export function useClientSavedRecipients(): ClientSavedRecipient[] {
@@ -181,82 +179,46 @@ function randomFromAlphabet(alphabet: string, length: number): string {
 const BECH32_CHARS = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
 const HEX_CHARS = "0123456789abcdef"
 const ALPHANUM_UPPER = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-const DIGITS = "0123456789"
+
+function demoProduct(product: StoreProduct, planLabel: string): Product {
+  switch (product.subCategory) {
+    case "telco": {
+      const label = planLabel.toLowerCase()
+      return label.includes("gb") || label.includes("mb") ? "data" : "airtime"
+    }
+    case "esim":
+      return "esim"
+    case "gift-card":
+      return "gift-card"
+    case "electricity":
+      return "electricity"
+    case "tv":
+      return "tv"
+    default: {
+      const exhaustive: never = product.subCategory
+      throw new Error(`unsupported store product: ${String(exhaustive)}`)
+    }
+  }
+}
 
 function buildFulfillment(input: {
   product: StoreProduct
   planLabel: string
   recipient: string
   amountNgn: number
+  seed: string
   giftRecipientName?: string
 }): ClientOrderFulfillment {
-  const ref = `FBP-NG-${randomFromAlphabet(ALPHANUM_UPPER, 8)}`
-  const { product, planLabel, recipient, amountNgn, giftRecipientName } = input
-
-  if (product.subCategory === "telco") {
-    const formattedPhone = formatNigerianPhone(recipient)
-    const isData = planLabel.toLowerCase().includes("gb") || planLabel.toLowerCase().includes("mb")
-    return {
-      providerRef: ref,
-      deliverySummary: isData
-        ? `${planLabel} (${product.shortName}) activated on ${formattedPhone}`
-        : `₦${amountNgn.toLocaleString("en-NG")} ${product.shortName} airtime sent to ${formattedPhone}`,
-    }
-  }
-
-  if (product.subCategory === "esim") {
-    const smdpAddress = "smdp.fibup.io"
-    const matchingId = `FBP-${randomFromAlphabet(ALPHANUM_UPPER, 5)}-${randomFromAlphabet(ALPHANUM_UPPER, 5)}`
-    return {
-      providerRef: ref,
-      deliverySummary: `${product.name} (${planLabel}) is ready to install`,
-      esimActivation: {
-        smdpAddress,
-        activationCode: `LPA:1$${smdpAddress}$${matchingId}`,
-        iccid: `89234001${randomFromAlphabet(DIGITS, 11)}`,
-      },
-    }
-  }
-
-  if (product.subCategory === "gift-card") {
-    const voucherCode = `${randomFromAlphabet(ALPHANUM_UPPER, 4)}-${randomFromAlphabet(ALPHANUM_UPPER, 4)}-${randomFromAlphabet(ALPHANUM_UPPER, 4)}-${randomFromAlphabet(ALPHANUM_UPPER, 4)}`
-    return {
-      providerRef: ref,
-      deliverySummary: giftRecipientName
-        ? `${product.name} (${planLabel}) issued for ${giftRecipientName}`
-        : `${product.name} (${planLabel}) code is ready`,
-      voucherCode,
-    }
-  }
-
-  if (product.subCategory === "electricity") {
-    const isPostpaid = planLabel.toLowerCase().includes("postpaid")
-    if (isPostpaid) {
-      return {
-        providerRef: ref,
-        deliverySummary: `₦${amountNgn.toLocaleString("en-NG")} ${product.shortName} postpaid bill paid for meter ${recipient}`,
-      }
-    }
-    const meterToken = [
-      randomFromAlphabet(DIGITS, 4),
-      randomFromAlphabet(DIGITS, 4),
-      randomFromAlphabet(DIGITS, 4),
-      randomFromAlphabet(DIGITS, 4),
-      randomFromAlphabet(DIGITS, 4),
-    ].join("-")
-    const kwh = (amountNgn / 209.5).toFixed(1)
-    return {
-      providerRef: ref,
-      deliverySummary: `₦${amountNgn.toLocaleString("en-NG")} ${product.shortName} token generated for meter ${recipient}`,
-      meterToken,
-      meterUnits: `${kwh} kWh`,
-    }
-  }
-
-  return {
-    providerRef: ref,
-    deliverySummary: `${planLabel} renewed on ${product.shortName} (${recipient})`,
-  }
+  const delivered = fulfillDemo({
+    product: demoProduct(input.product, input.planLabel),
+    brand: input.product.shortName,
+    planLabel: input.planLabel,
+    recipient: input.recipient,
+    amountNgn: input.amountNgn,
+    seed: input.seed,
+    giftRecipientName: input.giftRecipientName,
+  })
+  return delivered
 }
 
 export function createClientOrder(input: {
@@ -272,7 +234,14 @@ export function createClientOrder(input: {
   ngnPerCkb: number
 }): ClientOrder {
   const orderId = `FBP-${randomFromAlphabet(ALPHANUM_UPPER, 6)}`
-  const ckbDigits = Math.max(10, Math.round(Number(input.amountCkb.replace(/,/g, "")) || 100))
+  const fulfillment = buildFulfillment({
+    ...input,
+    seed: orderId,
+  })
+  const ckbDigits = Math.max(
+    10,
+    Math.round(Number(input.amountCkb.replace(/,/g, "")) || 100)
+  )
   const fiberInvoice = `fibt${ckbDigits}000000001p${randomFromAlphabet(BECH32_CHARS, 176)}`
   const paymentHash = `0x${randomFromAlphabet(HEX_CHARS, 64)}`
 
@@ -295,7 +264,7 @@ export function createClientOrder(input: {
     fiberInvoice,
     paymentHash,
     createdAt: new Date().toISOString(),
-    fulfillment: buildFulfillment(input),
+    fulfillment,
   }
 
   const current = readOrdersSnapshot()
@@ -316,7 +285,7 @@ export function markClientOrderStatus(
       status,
       deliveredAt:
         status === "delivered"
-          ? item.deliveredAt ?? new Date().toISOString()
+          ? (item.deliveredAt ?? new Date().toISOString())
           : item.deliveredAt,
     }
     return updatedOrder

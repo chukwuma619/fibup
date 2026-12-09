@@ -88,7 +88,7 @@ describe("mock provider", () => {
       variationCode: "dstv-yanga",
       requestId: lagosRequestId(NOW, "tv"),
     })
-    expect(tv.token).toContain("dstv-yanga")
+    expect(tv.token?.startsWith("TV-")).toBe(true)
 
     await expect(
       provider.verifyRecipient({
@@ -104,5 +104,30 @@ describe("mock provider", () => {
         recipient: "0000000000",
       })
     ).resolves.toMatchObject({ valid: false })
+  })
+
+  test("issues an eSIM install code and a gift-card voucher", async () => {
+    const provider = new MockProvider(() => NOW)
+    const esim = await provider.purchase({
+      product: "esim",
+      network: "nigeria-esim",
+      recipient: "buyer@example.com",
+      amountNgn: 18960,
+      variationCode: "ng-5gb-30d",
+      requestId: lagosRequestId(NOW, "esim"),
+    })
+    expect(esim.status).toBe("delivered")
+    expect(esim.token).toMatch(/^LPA:1\$smdp\.fibup\.io\$FBP-/)
+
+    const card = await provider.purchase({
+      product: "gift-card",
+      network: "steam",
+      recipient: "Buyer@Example.com",
+      amountNgn: 15800,
+      variationCode: "usd-10",
+      requestId: lagosRequestId(NOW, "card"),
+    })
+    expect(card.status).toBe("delivered")
+    expect(card.token).toMatch(/^[A-Z0-9]{4}(-[A-Z0-9]{4}){3}$/)
   })
 })
