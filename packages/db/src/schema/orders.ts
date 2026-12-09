@@ -26,6 +26,7 @@ export const ORDER_STATUSES = [
   "refunding",
   "refunded",
   "expired",
+  "reconciling",
 ] as const
 
 /** Dual-track provider column. `pending` matches a VTpass requery that is not done. */

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { MAX_ORDER_AMOUNT_NGN } from "@workspace/db/limits"
 import {
   OPERATORS_BY_PRODUCT,
   PRODUCT_CATALOG,
@@ -198,7 +199,10 @@ export function CheckoutFlow({
   )
   const amountNgn = Number(amountInput)
   const recipientValid = /^\d{10,16}$/.test(recipient.trim())
-  const amountValid = Number.isSafeInteger(amountNgn) && amountNgn > 0
+  const amountValid =
+    Number.isSafeInteger(amountNgn) &&
+    amountNgn > 0 &&
+    amountNgn <= MAX_ORDER_AMOUNT_NGN
 
   function switchProduct(next: Product) {
     setProduct(next)
@@ -715,6 +719,12 @@ export function CheckoutFlow({
                     aria-invalid={!amountValid && amountInput.length > 0}
                     className="font-mono tabular-nums"
                   />
+                  {amountInput.length > 0 && !amountValid ? (
+                    <p className="text-xs text-destructive">
+                      Enter a whole naira amount up to{" "}
+                      {MAX_ORDER_AMOUNT_NGN.toLocaleString("en-NG")}.
+                    </p>
+                  ) : null}
                   <div className="flex flex-wrap gap-1.5 pt-1">
                     {QUICK_NGN.map((presetAmt) => (
                       <Button

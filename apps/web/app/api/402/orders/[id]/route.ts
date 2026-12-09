@@ -42,6 +42,10 @@ export async function GET(
       return Response.json(payload, { status: 409 })
     case "expired":
       return Response.json(payload, { status: 410 })
+    case "reconciling":
+      return Response.json(payload, {
+        status: serialized.providerStatus === "failed" ? 422 : 202,
+      })
     case "purchasing":
     case "settling":
     case "refunding":
@@ -52,5 +56,12 @@ export async function GET(
       })
     case "creating_invoice":
       return Response.json(payload, { status: 402 })
+    default: {
+      const exhaustive: never = serialized.status
+      return Response.json(
+        { error: `unsupported order status: ${String(exhaustive)}` },
+        { status: 500 }
+      )
+    }
   }
 }

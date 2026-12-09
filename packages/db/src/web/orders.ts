@@ -1,4 +1,13 @@
-import { and, count, desc, eq, gte, isNotNull } from "drizzle-orm"
+import {
+  and,
+  count,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+} from "drizzle-orm"
 
 import { lockQuote } from "@workspace/pricing"
 import { normalizeTarget, type ProviderName } from "@workspace/providers"
@@ -16,10 +25,16 @@ import {
   toPriceTick,
   toPublicOrder,
 } from "../mappers.ts"
+import {
+  MAX_OPEN_ANONYMOUS_HOLDS,
+  MAX_OPEN_HOLDS_PER_PAYER,
+  MAX_OPEN_HOLDS_PER_RECIPIENT,
+  MAX_ORDER_AMOUNT_NGN,
+  OPEN_HOLD_STATUSES,
+} from "../limits.ts"
 import { orders, priceTicks, type FiberAsset } from "../schema/index.ts"
 import type { NewOrder, PublicOrder } from "../types.ts"
 
-const MAX_ORDER_AMOUNT_NGN = 10_000_000
 export const MAX_SCHEDULE_LEAD_MS = 50 * 60 * 1_000
 const DEMO_PAY_WINDOW_MS = 10 * 60 * 1_000
 const DEMO_PAY_MAX_PER_WINDOW = 15
@@ -31,7 +46,9 @@ export async function createOrder(
   const provider = knownProvider(input.provider)
   const asset = knownAsset(input.asset ?? "CKB")
   if (input.amountNgn > MAX_ORDER_AMOUNT_NGN) {
-    throw new OrderConflict("amountNgn exceeds the maximum order limit")
+    throw new OrderConflict(
+      `amountNgn exceeds the maximum order of ₦${MAX_ORDER_AMOUNT_NGN.toLocaleString("en-NG")}`
+    )
   }
   const now = input.now ?? new Date()
   const quotedAt = input.quotedAt ?? now
@@ -79,6 +96,11 @@ export async function createOrder(
   if (quote.quoteExpiresAt.getTime() <= now.getTime()) {
     throw new OrderConflict("quote has already expired")
   }
+
+  await assertOpenHoldCapacity({
+    userId: input.userId,
+    recipient: target.recipient,
+  })
 
   const capabilityToken = newCapabilityToken()
   const rows = await getDb()
@@ -248,6 +270,59 @@ export async function requestDemoPay(
     kind: "updated",
   })
   return { ok: true, order: toPublicOrder(row) }
+}
+
+async function assertOpenHoldCapacity(input: {
+  userId?: string
+  recipient: string
+}): Promise<void> {
+  const payerId = input.userId?.trim() ?? ""
+  if (payerId.length > 0) {
+    const payer = await getDb()
+      .select({ value: count() })
+      .from(orders)
+      .where(
+        and(
+          eq(orders.userId, payerId),
+          inArray(orders.status, [...OPEN_HOLD_STATUSES])
+        )
+      )
+    if (Number(payer[0]?.value ?? 0) >= MAX_OPEN_HOLDS_PER_PAYER) {
+      throw new OrderConflict(
+        `You already have ${MAX_OPEN_HOLDS_PER_PAYER} open payments. Finish one before starting another.`
+      )
+    }
+  } else {
+    const anonymous = await getDb()
+      .select({ value: count() })
+      .from(orders)
+      .where(
+        and(
+          isNull(orders.userId),
+          inArray(orders.status, [...OPEN_HOLD_STATUSES])
+        )
+      )
+    if (Number(anonymous[0]?.value ?? 0) >= MAX_OPEN_ANONYMOUS_HOLDS) {
+      throw new OrderConflict(
+        "Too many open payments right now. Wait for one to finish and try again."
+      )
+    }
+  }
+
+  const recipient = await getDb()
+    .select({ value: count() })
+    .from(orders)
+    .where(
+      and(
+        eq(orders.recipient, input.recipient),
+        inArray(orders.status, [...OPEN_HOLD_STATUSES])
+      )
+    )
+  if (Number(recipient[0]?.value ?? 0) >= MAX_OPEN_HOLDS_PER_RECIPIENT) {
+    throw new OrderConflict(
+      "This number or meter already has an open payment. Wait for it to finish before starting another."
+    )
+  }
 }
 
 function knownProvider(provider: ProviderName): ProviderName {

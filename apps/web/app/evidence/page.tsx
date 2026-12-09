@@ -56,7 +56,13 @@ const STATES = [
     order: "refunding → refunded",
     fiber: "Received → Cancelled",
     provider: "failed / pending timeout",
-    rule: "Final requery runs once at hold_deadline_at; unresolved or failed orders cancel the hold invoice before Fiber's ~161m TLC safety cutoff.",
+    rule: "Final requery at hold_deadline_at. An explicit failure, or a hold with no vend submitted, cancels the invoice. A submitted vend that is still unresolved is captured instead.",
+  },
+  {
+    order: "reconciling",
+    fiber: "Received → Paid",
+    provider: "pending → delivered / failed",
+    rule: "Unresolved vend settles the hold. The same request id is requeried afterward. A later failure stays paid and is a float make-good. Prepaid electricity stays pending until a meter token exists.",
   },
 ] as const
 

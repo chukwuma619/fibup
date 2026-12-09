@@ -3,6 +3,7 @@ import {
   decryptOrderPreimage,
   listByStatus,
   listSettlingActive,
+  markCaptured,
   markDelivered,
   markRefunded,
   recordFiberStatus,
@@ -56,6 +57,16 @@ export async function settleOrder(
 
   const snapshot = await ctx.fiber.getInvoice(order.paymentHash)
   if (snapshot.status === "Paid") {
+    if (order.status === "reconciling") {
+      const captured = await markCaptured(order.id, {
+        preimage,
+        appSecret: ctx.appSecret,
+        nextCheckAt: ctx.now,
+        now: ctx.now,
+      })
+      if (captured?.fiberStatus === "Paid") ctx.result.settled += 1
+      return
+    }
     const delivered = await markDelivered(order.id, {
       preimage,
       appSecret: ctx.appSecret,

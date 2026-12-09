@@ -62,7 +62,9 @@ export function OrderLiveView({
     ? `?token=${encodeURIComponent(capabilityToken)}`
     : ""
 
-  const isTerminal = TERMINAL_STATUSES.has(order.status)
+  const isTerminal =
+    TERMINAL_STATUSES.has(order.status) ||
+    (order.status === "reconciling" && order.providerStatus === "failed")
 
   useEffect(() => {
     if (isTerminal) return
@@ -294,9 +296,7 @@ export function OrderLiveView({
         <Card>
           <CardHeader>
             <div className="flex items-center justify-between gap-2">
-              <CardTitle className="text-base">
-                Fiber Hold Invoice
-              </CardTitle>
+              <CardTitle className="text-base">Fiber Hold Invoice</CardTitle>
               <Badge variant="outline">
                 {order.fiberStatus ?? order.status}
               </Badge>
@@ -337,26 +337,42 @@ export function OrderLiveView({
               }
             />
             <TrackStep
-              done={order.status === "delivered" || order.status === "refunded"}
+              done={
+                order.status === "delivered" ||
+                order.status === "refunded" ||
+                (order.status === "reconciling" && order.fiberStatus === "Paid")
+              }
               active={
-                order.status === "settling" || order.status === "refunding"
+                order.status === "settling" ||
+                order.status === "refunding" ||
+                order.status === "reconciling"
               }
               destructive={
-                order.status === "refunding" || order.status === "refunded"
+                order.status === "refunding" ||
+                order.status === "refunded" ||
+                (order.status === "reconciling" &&
+                  order.providerStatus === "failed")
               }
               title={
                 order.status === "refunding" || order.status === "refunded"
                   ? "3. Cancelled & refunded automatically"
-                  : "3. Settled via preimage reveal"
+                  : order.status === "reconciling"
+                    ? "3. Payment captured"
+                    : "3. Settled via preimage reveal"
               }
               detail={
                 order.status === "delivered"
                   ? "Preimage revealed on Fiber; invoice Paid."
-                  : order.status === "refunded"
-                    ? "Invoice cancelled; held CKB failed back to buyer wallet."
-                    : order.status === "refunding"
-                      ? "Cancelling hold invoice on fnn…"
-                      : "Waiting for provider outcome before settling."
+                  : order.status === "reconciling" &&
+                      order.providerStatus === "failed"
+                    ? "Invoice Paid. The provider failed afterward, so Fibup owes a make-good."
+                    : order.status === "reconciling"
+                      ? "Invoice Paid while the provider is still confirming this vend."
+                      : order.status === "refunded"
+                        ? "Invoice cancelled; held CKB failed back to buyer wallet."
+                        : order.status === "refunding"
+                          ? "Cancelling hold invoice on fnn…"
+                          : "Waiting for provider outcome before settling."
               }
             />
           </CardContent>
@@ -365,9 +381,7 @@ export function OrderLiveView({
         <Card>
           <CardHeader>
             <div className="flex items-center justify-between gap-2">
-              <CardTitle className="text-base">
-                Delivery Status
-              </CardTitle>
+              <CardTitle className="text-base">Delivery Status</CardTitle>
               <Badge variant="outline">{order.providerStatus}</Badge>
             </div>
             <CardDescription>
@@ -395,11 +409,14 @@ export function OrderLiveView({
               }
               title="2. Telco / disco processing"
               detail={
-                order.providerStatus === "pending"
-                  ? "Requerying idempotent requestId before hold deadline."
-                  : order.providerStatus === "purchasing"
-                    ? "Calling provider /pay API…"
-                    : "Waiting for held HTLC."
+                order.providerStatus === "pending" &&
+                order.status === "reconciling"
+                  ? "Payment captured. Still requerying the same request id."
+                  : order.providerStatus === "pending"
+                    ? "Requerying idempotent requestId before hold deadline."
+                    : order.providerStatus === "purchasing"
+                      ? "Calling provider /pay API…"
+                      : "Waiting for held HTLC."
               }
             />
             <TrackStep
@@ -410,9 +427,14 @@ export function OrderLiveView({
               active={false}
               destructive={order.providerStatus === "failed"}
               title={
-                order.providerStatus === "failed"
-                  ? "3. Delivery failed — refund triggered"
-                  : "3. Delivery confirmed"
+                order.providerStatus === "failed" &&
+                order.status === "reconciling"
+                  ? "3. Provider failed after capture"
+                  : order.providerStatus === "failed"
+                    ? "3. Delivery failed — refund triggered"
+                    : order.providerStatus === "delivered"
+                      ? "3. Delivery confirmed"
+                      : "3. Waiting for provider confirmation"
               }
               detail={
                 order.providerRef
@@ -524,7 +546,7 @@ export function OrderLiveView({
       )}
 
       {/* Preimage Cryptographic Verifier (once delivered) */}
-      {order.status === "delivered" &&
+      {(order.status === "delivered" || order.status === "reconciling") &&
         order.revealedPreimage &&
         order.paymentHash && (
           <PreimageVerifier
@@ -545,7 +567,7 @@ export function OrderLiveView({
           </AlertTitle>
           <AlertDescription>
             {order.status === "refunded"
-              ? "Because delivery could not be confirmed in time, Fibup cancelled the hold invoice without revealing the preimage. Your CKB returned automatically in-protocol with zero support ticket needed."
+              ? "The provider rejected the top-up, or the payment never became a vend. The hold invoice was cancelled and your CKB returned."
               : "The 10-minute commercial quote expired before payment arrived, and the invoice was cancelled cleanly."}
           </AlertDescription>
         </Alert>
@@ -679,6 +701,23 @@ function describeOrderStatus(order: SerializedOrder): {
         detail: "Check the cryptographic receipt proof below.",
         variant: "default",
       }
+    case "reconciling":
+      if (order.providerStatus === "failed") {
+        return {
+          label: "Needs follow-up",
+          headline: "Payment captured — provider did not complete the top-up",
+          detail:
+            "Fibup will make this good from its float. Your CKB payment has settled.",
+          variant: "destructive",
+        }
+      }
+      return {
+        label: "Confirming delivery",
+        headline: "Payment captured — confirming the top-up",
+        detail:
+          "The provider accepted the order and has not finished. Fibup settled the invoice and will attach the reference when it arrives.",
+        variant: "secondary",
+      }
     case "refunding":
       return {
         label: "Auto-Refunding",
@@ -700,6 +739,10 @@ function describeOrderStatus(order: SerializedOrder): {
         detail: "The 10-minute quote window elapsed before payment arrived.",
         variant: "outline",
       }
+    default: {
+      const exhaustive: never = order.status
+      throw new Error(`unsupported order status: ${String(exhaustive)}`)
+    }
   }
 }
 

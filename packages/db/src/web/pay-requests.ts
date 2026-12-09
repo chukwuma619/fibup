@@ -13,10 +13,9 @@ import {
   toPayRequest,
   toPublicOrder,
 } from "../mappers.ts"
+import { MAX_ORDER_AMOUNT_NGN } from "../limits.ts"
 import { orders, payRequests } from "../schema/index.ts"
 import type { NewPayRequest, PayRequest, PublicOrder } from "../types.ts"
-
-const MAX_AMOUNT_NGN = 10_000_000
 
 export type PayRequestWithOrder = {
   request: PayRequest
@@ -35,9 +34,11 @@ export async function createPayRequest(
   if (
     !Number.isSafeInteger(input.amountNgn) ||
     input.amountNgn <= 0 ||
-    input.amountNgn > MAX_AMOUNT_NGN
+    input.amountNgn > MAX_ORDER_AMOUNT_NGN
   ) {
-    throw new OrderConflict("amountNgn must be a positive whole number")
+    throw new OrderConflict(
+      `amountNgn must be a positive whole number up to ₦${MAX_ORDER_AMOUNT_NGN.toLocaleString("en-NG")}`
+    )
   }
   const now = input.now ?? new Date()
   const slug = randomBytes(7).toString("base64url")

@@ -1,5 +1,9 @@
 import { processDemoBuyer } from "./jobs/demo-buyer.ts"
-import { enforceDeadlines, requeryPurchasing } from "./jobs/fulfill.ts"
+import {
+  enforceDeadlines,
+  reconcileCaptured,
+  requeryPurchasing,
+} from "./jobs/fulfill.ts"
 import { expireUnpaidOrders, watchAwaitingPayment } from "./jobs/holds.ts"
 import { createInvoices } from "./jobs/invoices.ts"
 import { finishRefunds, settlePending } from "./jobs/settle.ts"
@@ -37,6 +41,7 @@ export async function runOnce(input: RunOnceInput): Promise<RunOnceResult> {
   await enforceDeadlines(ctx)
   await settlePending(ctx)
   await finishRefunds(ctx)
+  await reconcileCaptured(ctx)
   await createInvoices(ctx)
   await processDemoBuyer(ctx)
   return ctx.result

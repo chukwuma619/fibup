@@ -139,6 +139,13 @@ async function main(): Promise<void> {
       console.log(`   Web Receipt: ${BASE_URL}${payload.receiptUrl}`)
       return
     }
+    if (poll.status === 422) {
+      console.log(
+        "\nCAPTURED — Fiber payment settled, and the provider failed afterward. Fibup owes a make-good from its float."
+      )
+      console.log(`   Web Receipt: ${BASE_URL}${payload.receiptUrl}`)
+      return
+    }
     await Bun.sleep(1500)
   }
 }

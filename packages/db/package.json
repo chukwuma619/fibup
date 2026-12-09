@@ -30,6 +30,7 @@
     "./web": "./src/web/index.ts",
     "./worker": "./src/worker/index.ts",
     "./types": "./src/types.ts",
-    "./testing": "./src/testing.ts"
+    "./testing": "./src/testing.ts",
+    "./limits": "./src/limits.ts"
   }
 }

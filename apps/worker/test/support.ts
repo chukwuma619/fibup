@@ -12,6 +12,8 @@ import {
 import type { PriceSources } from "@workspace/pricing"
 import {
   MockProvider,
+  type Network,
+  type Product,
   type Provider,
   type ProviderName,
   type TopupRequest,
@@ -36,19 +38,28 @@ export async function placeOrder(
   recipient = "08011111111",
   now = QUOTED_AT,
   provider: ProviderName = "mock",
-  options: { deliverAt?: Date } = {}
+  options: {
+    deliverAt?: Date
+    product?: Product
+    network?: Network
+    variationCode?: string
+    userId?: string
+    amountNgn?: number
+  } = {}
 ): Promise<WorkerOrder> {
   const tick = await insertPriceTick({
     ...sources,
     fetchedAt: new Date(now.getTime() - 1_000),
   })
   const placed = await createOrder({
-    product: "airtime",
-    network: "mtn",
+    product: options.product ?? "airtime",
+    network: options.network ?? "mtn",
     recipient,
-    amountNgn: 100,
+    variationCode: options.variationCode,
+    amountNgn: options.amountNgn ?? 100,
     priceTickId: tick.id,
     provider,
+    userId: options.userId,
     deliverAt: options.deliverAt,
     quotedAt: now,
     now,

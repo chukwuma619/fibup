@@ -1,9 +1,14 @@
 import {
+  beginCapture,
   beginPurchase,
+  completeCapturedDelivery,
   listDuePurchasing,
+  listDueReconciliation,
   listHeldPastDeadline,
+  markCaptureFailed,
   markPurchasePendingRequery,
   recordProviderResult,
+  scheduleCaptureCheck,
   scheduleRequery,
   switchProviderForFailover,
   type WorkerOrder,
@@ -40,6 +45,11 @@ export async function enforceDeadlines(ctx: JobContext): Promise<void> {
   await runEach(orders, ctx.result, (order) => deadline(ctx, order))
 }
 
+export async function reconcileCaptured(ctx: JobContext): Promise<void> {
+  const orders = await listDueReconciliation(ctx.now)
+  await runEach(orders, ctx.result, (order) => reconcile(ctx, order))
+}
+
 export async function buyOrder(
   ctx: JobContext,
   order: WorkerOrder
@@ -62,7 +72,7 @@ export async function buyOrder(
     return
   }
   if (outcome.kind === "invalid") {
-    await failPurchase(ctx, started, started.requestId)
+    await failoverOrRefund(ctx, started, started.requestId, outcome.error)
     return
   }
   ctx.result.purchased += 1
@@ -116,22 +126,75 @@ async function requery(ctx: JobContext, order: WorkerOrder): Promise<void> {
 
 async function deadline(ctx: JobContext, order: WorkerOrder): Promise<void> {
   ctx.seenOrderIds.add(order.id)
-  if (order.providerStatus === "delivered" || order.status === "settling") {
+  if (order.status === "refunding") {
+    await finishRefund(ctx, order)
+    return
+  }
+  if (order.status === "reconciling" || order.status === "settling") {
     await settleOrder(ctx, order)
     return
   }
-  if (order.status === "purchasing" && order.requestId !== null) {
-    const provider = providerFor(ctx.providers, order.provider)
-    const finalOutcome = await readTopup(provider.requery(order.requestId))
-    if (
-      finalOutcome.kind === "result" &&
-      finalOutcome.result.status === "delivered"
-    ) {
-      await applyProvider(ctx, order, finalOutcome.result)
-      return
-    }
+  if (
+    order.providerStatus === "delivered" &&
+    deliveryConfirmed(order, {
+      status: "delivered",
+      requestId: order.requestId ?? "",
+      ref: order.providerRef ?? order.requestId ?? "provider",
+      token: order.providerToken ?? undefined,
+    })
+  ) {
+    await settleOrder(ctx, order)
+    return
   }
-  await refundHeld(ctx, order)
+  if (order.requestId === null) {
+    await refundHeld(ctx, order)
+    return
+  }
+
+  const provider = providerFor(ctx.providers, order.provider)
+  const finalOutcome = await readTopup(provider.requery(order.requestId))
+  if (
+    finalOutcome.kind === "result" &&
+    deliveryConfirmed(order, finalOutcome.result)
+  ) {
+    await applyProvider(ctx, order, finalOutcome.result)
+    return
+  }
+  if (
+    finalOutcome.kind === "result" &&
+    finalOutcome.result.status === "failed" &&
+    order.providerStatus !== "purchasing"
+  ) {
+    await refundFailed(ctx, order, finalOutcome.result.ref)
+    return
+  }
+  const ref =
+    finalOutcome.kind === "result" ? finalOutcome.result.ref : order.requestId
+  await captureUnresolved(ctx, order, ref)
+}
+
+async function reconcile(ctx: JobContext, order: WorkerOrder): Promise<void> {
+  if (order.requestId === null || order.fiberStatus !== "Paid") return
+  const outcome = await readTopup(
+    providerFor(ctx.providers, order.provider).requery(order.requestId)
+  )
+  if (outcome.kind === "result" && deliveryConfirmed(order, outcome.result)) {
+    await completeCapturedDelivery(
+      order.id,
+      { ref: outcome.result.ref, token: outcome.result.token },
+      ctx.now
+    )
+    return
+  }
+  if (outcome.kind === "result" && outcome.result.status === "failed") {
+    await markCaptureFailed(order.id, { ref: outcome.result.ref, now: ctx.now })
+    return
+  }
+  await scheduleCaptureCheck(order.id, {
+    nextCheckAt: nextRequeryAt(order.attemptCount, ctx.now),
+    error: outcome.kind === "result" ? undefined : outcome.error,
+    now: ctx.now,
+  })
 }
 
 async function applyProvider(
@@ -140,7 +203,20 @@ async function applyProvider(
   result: TopupResult
 ): Promise<void> {
   if (result.status === "failed") {
-    await failoverOrRefund(ctx, order, result.ref, "provider returned failed")
+    await refundFailed(ctx, order, result.ref)
+    return
+  }
+
+  if (result.status === "delivered" && !deliveryConfirmed(order, result)) {
+    await recordProviderResult(
+      order.id,
+      {
+        status: "pending",
+        ref: result.ref,
+        nextCheckAt: nextRequeryAt(order.attemptCount, ctx.now),
+      },
+      ctx.now
+    )
     return
   }
 
@@ -238,6 +314,38 @@ async function failPurchase(
   )
   if (failed === null) return
   await finishRefund(ctx, failed)
+}
+
+async function refundFailed(
+  ctx: JobContext,
+  order: WorkerOrder,
+  ref: string
+): Promise<void> {
+  const failed = await recordProviderResult(
+    order.id,
+    { status: "failed", ref },
+    ctx.now
+  )
+  if (failed === null) return
+  await finishRefund(ctx, failed)
+}
+
+async function captureUnresolved(
+  ctx: JobContext,
+  order: WorkerOrder,
+  ref: string
+): Promise<void> {
+  const captured = await beginCapture(order.id, { ref, now: ctx.now })
+  if (captured === null) return
+  await settleOrder(ctx, captured)
+}
+
+function deliveryConfirmed(order: WorkerOrder, result: TopupResult): boolean {
+  if (result.status !== "delivered") return false
+  if (order.product !== "electricity" || order.variationCode !== "prepaid") {
+    return true
+  }
+  return result.token !== undefined && result.token.trim().length > 0
 }
 
 function topupRequest(order: WorkerOrder, requestId: string): TopupRequest {

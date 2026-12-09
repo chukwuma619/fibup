@@ -52,8 +52,9 @@ The incumbent crypto top-up store, Bitrefill, settles Lightning payments immedia
 3. **You pay.** Copy the invoice string into your Fiber wallet (Fiber Studio → Send Payment) and pay it. A held payment shows as **Inflight** in the wallet. That is expected.
 4. **Delivery.** Once the Fibup node sees the invoice as `Received` (an HTLC has arrived and is held), the worker calls the top-up provider (VTpass sandbox in the demo).
 5. **Settle or refund.**
-   - If the provider confirms delivery, Fibup calls `settle_invoice` with the preimage. The HTLC settles, the invoice becomes `Paid`, and the receipt can show the preimage so you can check `hash(preimage) == payment_hash`.
-   - If the provider fails, or the attempt is still pending at the deadline, Fibup calls `cancel_invoice`. The HTLC fails back. Your wallet should show a failed payment and an unchanged balance.
+   - If the provider confirms delivery, Fibup calls `settle_invoice` with the preimage. Prepaid electricity waits until the meter token is present. The HTLC settles, the invoice becomes `Paid`, and the receipt can show the preimage so you can check `hash(preimage) == payment_hash`.
+   - If the provider explicitly fails, or the hold ends before a vend is submitted, Fibup calls `cancel_invoice`. The HTLC fails back. Your wallet should show a failed payment and an unchanged balance.
+   - If a vend was submitted and is still unresolved when the hold deadline hits, Fibup settles and keeps checking that same request. A later provider failure is reconciled from Fibup's float.
 
 ### Timing
 
@@ -67,7 +68,7 @@ The incumbent crypto top-up store, Bitrefill, settles Lightning payments immedia
 Receiving a payment needs inbound liquidity on the Fibup node (a channel whose remote side has funds). Bind the Fiber RPC to localhost; never expose it.
 
 - Unpaid `Open` invoices are proactively cancelled via `cancel_invoice` once `quote_expires_at` (10 minutes) passes so stale quotes cannot be paid late; as defense-in-depth, any HTLC arriving (`Received`) after `quote_expires_at` is immediately cancelled without attempting delivery.
-- A `Received` hold is not cut off by invoice `expiry`. It lasts until the worker calls `settle_invoice` or `cancel_invoice`, or until the TLC is within ~161 minutes of its expiry: the release-build safety window is 160 minutes (two thirds of the default 1-epoch commitment delay) plus the 60-second channel check. With a 4-hour `final_expiry_delta`, that is about 79 minutes after payment. Provider requeries and scheduled deliveries have to finish inside that window. If they do not, the worker must cancel. Fiber will not refund at the 75-minute mark on its own.
+- A `Received` hold is not cut off by invoice `expiry`. It lasts until the worker calls `settle_invoice` or `cancel_invoice`, or until the TLC is within ~161 minutes of its expiry: the release-build safety window is 160 minutes (two thirds of the default 1-epoch commitment delay) plus the 60-second channel check. With a 4-hour `final_expiry_delta`, that is about 79 minutes after payment. Provider requeries and scheduled deliveries have to finish inside that window. A submitted vend that is still unresolved is settled and then reconciled. An explicit failure, or a hold with no vend, is cancelled. Fiber will not refund at the 75-minute mark on its own.
 
 ```mermaid
 sequenceDiagram

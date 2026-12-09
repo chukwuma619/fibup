@@ -564,6 +564,164 @@ export async function recordProviderResult(
   }
 }
 
+/** A submitted vend is still unresolved when the Fiber hold must close. Capture the payment. */
+export async function beginCapture(
+  id: string,
+  input: { ref?: string; now?: Date } = {}
+): Promise<WorkerOrder | null> {
+  const now = input.now ?? new Date()
+  const row = await getOrderRow(id)
+  if (row === null) return null
+  if (row.status === "reconciling") return toWorkerOrder(row)
+  if (row.status !== "purchasing" && row.status !== "settling") return null
+  if (row.requestId === null) {
+    throw new OrderConflict("a vend must be submitted before capture")
+  }
+  if (row.fiberStatus !== "Received") {
+    throw new OrderConflict("payment is not held")
+  }
+  const ref =
+    input.ref === undefined
+      ? row.providerRef
+      : requiredText(input.ref, "ref", 256)
+  return notifyUpdated(
+    await updateOrder(
+      id,
+      ["purchasing", "settling"],
+      {
+        status: "reconciling",
+        providerStatus: "pending",
+        providerRef: ref,
+        nextCheckAt: null,
+        lastError: null,
+        updatedAt: now,
+      },
+      and(eq(orders.fiberStatus, "Received"), isNotNull(orders.requestId))
+    )
+  )
+}
+
+export async function markCaptured(
+  id: string,
+  input: {
+    preimage: Uint8Array
+    appSecret: Uint8Array
+    nextCheckAt: Date
+    now?: Date
+  }
+): Promise<WorkerOrder | null> {
+  const now = input.now ?? new Date()
+  const revealed = bytesToHex(input.preimage)
+  const row = await getOrderRow(id)
+  if (row === null) return null
+  if (
+    row.status === "reconciling" &&
+    row.fiberStatus === "Paid" &&
+    row.revealedPreimage === revealed
+  ) {
+    return toWorkerOrder(row)
+  }
+  if (row.status !== "reconciling") return null
+  const stored = decryptHeld(toWorkerOrder(row), input.appSecret)
+  if (!preimagesMatch(stored, input.preimage)) {
+    throw new OrderConflict(
+      "revealed preimage does not match the held preimage"
+    )
+  }
+  return notifyUpdated(
+    await updateOrder(id, ["reconciling"], {
+      fiberStatus: "Paid",
+      revealedPreimage: revealed,
+      providerStatus: "pending",
+      nextCheckAt: input.nextCheckAt,
+      lastError: null,
+      ...CLEARED_PREIMAGE,
+      updatedAt: now,
+    })
+  )
+}
+
+export async function scheduleCaptureCheck(
+  id: string,
+  input: { nextCheckAt: Date; error?: string; now?: Date }
+): Promise<WorkerOrder | null> {
+  const now = input.now ?? new Date()
+  const row = await getOrderRow(id)
+  if (row === null || row.status !== "reconciling") return null
+  if (row.providerStatus !== "pending") return null
+  const updated = await updateOrder(id, ["reconciling"], {
+    nextCheckAt: input.nextCheckAt,
+    attemptCount: row.attemptCount + 1,
+    lastError:
+      input.error === undefined ? row.lastError : errorText(input.error),
+    updatedAt: now,
+  })
+  return updated === null ? null : toWorkerOrder(updated)
+}
+
+export async function completeCapturedDelivery(
+  id: string,
+  result: { ref: string; token?: string },
+  now: Date = new Date()
+): Promise<WorkerOrder | null> {
+  const ref = requiredText(result.ref, "ref", 256)
+  const token =
+    result.token === undefined ? null : requiredText(result.token, "token", 128)
+  const row = await getOrderRow(id)
+  if (row === null) return null
+  if (row.status === "delivered" && row.providerRef === ref) {
+    return toWorkerOrder(row)
+  }
+  if (row.status !== "reconciling" || row.fiberStatus !== "Paid") return null
+  const updated = await updateOrder(
+    id,
+    ["reconciling"],
+    {
+      status: "delivered",
+      providerStatus: "delivered",
+      providerRef: ref,
+      providerToken: token,
+      nextCheckAt: null,
+      lastError: null,
+      updatedAt: now,
+    },
+    eq(orders.fiberStatus, "Paid")
+  )
+  if (updated !== null) await markPayRequestFulfilled(updated.payRequestId, now)
+  return notifyUpdated(updated)
+}
+
+export const CAPTURE_MAKEGOOD =
+  "Provider failed after the Fiber payment was captured. Fibup owes a make-good from its float."
+
+export async function markCaptureFailed(
+  id: string,
+  input: { ref: string; now?: Date }
+): Promise<WorkerOrder | null> {
+  const now = input.now ?? new Date()
+  const ref = requiredText(input.ref, "ref", 256)
+  const row = await getOrderRow(id)
+  if (row === null) return null
+  if (row.status === "reconciling" && row.providerStatus === "failed") {
+    return toWorkerOrder(row)
+  }
+  if (row.status !== "reconciling" || row.fiberStatus !== "Paid") return null
+  return notifyUpdated(
+    await updateOrder(
+      id,
+      ["reconciling"],
+      {
+        providerStatus: "failed",
+        providerRef: ref,
+        nextCheckAt: null,
+        lastError: CAPTURE_MAKEGOOD,
+        updatedAt: now,
+      },
+      eq(orders.fiberStatus, "Paid")
+    )
+  )
+}
+
 export async function recordOrderError(
   id: string,
   input: { error: string; now?: Date }
@@ -650,10 +808,7 @@ export async function markDelivered(
     updatedAt: now,
   })
   if (updated !== null && updated.payRequestId !== null) {
-    await getDb()
-      .update(payRequests)
-      .set({ fulfilledAt: now, updatedAt: now })
-      .where(eq(payRequests.id, updated.payRequestId))
+    await markPayRequestFulfilled(updated.payRequestId, now)
   }
   return notifyUpdated(updated)
 }
@@ -703,6 +858,26 @@ export async function listDuePurchasing(
     .where(
       and(
         eq(orders.status, "purchasing"),
+        or(isNull(orders.nextCheckAt), lte(orders.nextCheckAt, now))
+      )
+    )
+    .orderBy(asc(orders.createdAt))
+    .limit(limit)
+  return rows.map(toWorkerOrder)
+}
+
+export async function listDueReconciliation(
+  now: Date,
+  limit = 50
+): Promise<WorkerOrder[]> {
+  const rows = await getDb()
+    .select()
+    .from(orders)
+    .where(
+      and(
+        eq(orders.status, "reconciling"),
+        eq(orders.fiberStatus, "Paid"),
+        eq(orders.providerStatus, "pending"),
         or(isNull(orders.nextCheckAt), lte(orders.nextCheckAt, now))
       )
     )
@@ -779,6 +954,7 @@ export async function listHeldPastDeadline(
           "purchasing",
           "settling",
           "refunding",
+          "reconciling",
         ]),
         eq(orders.fiberStatus, "Received"),
         lte(orders.holdDeadlineAt, now)
@@ -883,6 +1059,17 @@ async function notifyUpdated(
 
 function orderAad(orderId: string): Uint8Array {
   return new TextEncoder().encode(orderId)
+}
+
+async function markPayRequestFulfilled(
+  payRequestId: string | null,
+  now: Date
+): Promise<void> {
+  if (payRequestId === null) return
+  await getDb()
+    .update(payRequests)
+    .set({ fulfilledAt: now, updatedAt: now })
+    .where(eq(payRequests.id, payRequestId))
 }
 
 function errorText(message: string): string {

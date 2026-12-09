@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react"
 import Link from "next/link"
+import { MAX_ORDER_AMOUNT_NGN } from "@workspace/db/limits"
 import {
   OPERATORS_BY_PRODUCT,
   PRODUCT_CATALOG,
@@ -78,9 +79,7 @@ export function CreatePayRequest({
   const [note, setNote] = useState("")
   const [product, setProduct] = useState<Product>(initialProduct)
   const [network, setNetwork] = useState<Network>(initialNet)
-  const [recipient, setRecipient] = useState(
-    prefill.recipient?.trim() || ""
-  )
+  const [recipient, setRecipient] = useState(prefill.recipient?.trim() || "")
   const [variationCode, setVariationCode] = useState(
     prefill.variation || initialVars[0]?.code || ""
   )
@@ -108,8 +107,20 @@ export function CreatePayRequest({
     setRecipient("")
   }
 
+  const amountNgn = Number(amountInput)
+  const amountValid =
+    Number.isSafeInteger(amountNgn) &&
+    amountNgn > 0 &&
+    amountNgn <= MAX_ORDER_AMOUNT_NGN
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+    if (!amountValid) {
+      setError(
+        `Enter a whole naira amount up to ${MAX_ORDER_AMOUNT_NGN.toLocaleString("en-NG")}.`
+      )
+      return
+    }
     setBusy(true)
     setError(null)
     try {
@@ -372,6 +383,12 @@ export function CreatePayRequest({
                       onChange={(e) => setAmountInput(e.target.value)}
                       className="font-mono tabular-nums"
                     />
+                    {amountInput.length > 0 && !amountValid ? (
+                      <p className="text-xs text-destructive">
+                        Enter a whole naira amount up to{" "}
+                        {MAX_ORDER_AMOUNT_NGN.toLocaleString("en-NG")}.
+                      </p>
+                    ) : null}
                   </Field>
                 </div>
 
@@ -401,7 +418,7 @@ export function CreatePayRequest({
               <Button
                 type="submit"
                 size="lg"
-                disabled={busy}
+                disabled={busy || !amountValid}
                 className="fibup-press"
               >
                 {busy && <Spinner data-icon="inline-start" />}
