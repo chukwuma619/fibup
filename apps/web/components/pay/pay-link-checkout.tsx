@@ -105,8 +105,8 @@ export function PayLinkCheckout({
             </div>
             {ngnPerCkb !== null && (
               <span className="text-xs text-muted-foreground">
-                1 CKB = ₦{ngnPerCkb.toFixed(4)} · Testnet Fibt · Auto-refunds on
-                failed delivery
+                1 CKB = ₦{ngnPerCkb.toFixed(4)} · Powered by Nervos Fiber ·
+                Auto-refunds on failed delivery
               </span>
             )}
           </div>

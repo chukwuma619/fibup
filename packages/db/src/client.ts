@@ -13,8 +13,29 @@ export function createDb(databaseUrl: string): Database {
     throw new Error("DATABASE_URL is not set")
   }
   const client = postgres(databaseUrl, { max: 10, onnotice: () => {} })
+  const database = drizzle({ client, schema })
+  // Drizzle replaces postgres.js timestamptz serializers with an identity
+  // function. postgres.js 4 then rejects raw Date parameters. Stringify them
+  // after Drizzle installs that override.
+  stringifyDateParameters(client)
   clientSingleton = client
-  return drizzle({ client, schema })
+  return database
+}
+
+const DATE_OIDS = ["1184", "1082", "1083", "1114", "1182", "1185", "1115"]
+
+function stringifyDateParameters(client: Sql): void {
+  const serializers = client.options.serializers as Record<
+    string,
+    ((value: unknown) => unknown) | undefined
+  >
+  for (const oid of DATE_OIDS) {
+    const current = serializers[oid]
+    serializers[oid] = (value: unknown) => {
+      if (value instanceof Date) return value.toISOString()
+      return current === undefined ? value : current(value)
+    }
+  }
 }
 
 /** The process-wide connection. Tests replace it with `setDb`. */

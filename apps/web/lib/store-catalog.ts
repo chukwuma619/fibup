@@ -1,0 +1,705 @@
+import type { Network, Product } from "@workspace/providers/types"
+
+export type StoreCategory =
+  | "all"
+  | "phone-refill"
+  | "esim"
+  | "gift-cards"
+  | "bills"
+
+export type ProductSubCategory =
+  | "telco"
+  | "esim"
+  | "gift-card"
+  | "electricity"
+  | "tv"
+
+export type ProductPlan = {
+  code: string
+  label: string
+  sublabel?: string
+  amountNgn: number
+  tag?: string
+}
+
+export type GiftDenomination = {
+  code: string
+  label: string
+  amountNgn: number
+  usdFace?: number
+}
+
+export type StoreProduct = {
+  slug: string
+  name: string
+  shortName: string
+  category: Exclude<StoreCategory, "all">
+  subCategory: ProductSubCategory
+  country: string
+  image: string
+  badge?: string
+  description: string
+  deliveryMethod: string
+  quickAmountsNgn?: readonly number[]
+  minAmountNgn?: number
+  maxAmountNgn?: number
+  dataPlans?: readonly ProductPlan[]
+  plans?: readonly ProductPlan[]
+  denominations?: readonly GiftDenomination[]
+  /** Mapped backend catalog IDs when linking to Family Pay-for-Me requests */
+  backendProduct?: Product
+  backendNetwork?: Network
+}
+
+export const STORE_CATEGORIES: readonly {
+  id: StoreCategory
+  label: string
+}[] = [
+  { id: "all", label: "All Products" },
+  { id: "phone-refill", label: "Phone Refill" },
+  { id: "esim", label: "eSIMs" },
+  { id: "gift-cards", label: "Gift Cards" },
+  { id: "bills", label: "Bills & Utilities" },
+]
+
+export const USD_TO_NGN = 1580
+export const DEFAULT_NGN_PER_CKB = 16.5
+
+const USD_GIFT_DENOMINATIONS: readonly GiftDenomination[] = [
+  { code: "usd-5", label: "$5", amountNgn: 5 * USD_TO_NGN, usdFace: 5 },
+  { code: "usd-10", label: "$10", amountNgn: 10 * USD_TO_NGN, usdFace: 10 },
+  { code: "usd-25", label: "$25", amountNgn: 25 * USD_TO_NGN, usdFace: 25 },
+  { code: "usd-50", label: "$50", amountNgn: 50 * USD_TO_NGN, usdFace: 50 },
+  { code: "usd-100", label: "$100", amountNgn: 100 * USD_TO_NGN, usdFace: 100 },
+]
+
+const NGN_VOUCHER_DENOMINATIONS: readonly GiftDenomination[] = [
+  { code: "ngn-5000", label: "₦5,000", amountNgn: 5000 },
+  { code: "ngn-10000", label: "₦10,000", amountNgn: 10000 },
+  { code: "ngn-25000", label: "₦25,000", amountNgn: 25000 },
+  { code: "ngn-50000", label: "₦50,000", amountNgn: 50000 },
+]
+
+const ELECTRICITY_AMOUNTS = [2000, 5000, 10000, 20000, 50000] as const
+const ELECTRICITY_PLANS: readonly ProductPlan[] = [
+  {
+    code: "prepaid",
+    label: "Prepaid Meter",
+    sublabel: "20-digit electricity token",
+    amountNgn: 5000,
+  },
+  {
+    code: "postpaid",
+    label: "Postpaid Bill",
+    sublabel: "Monthly meter bill payment",
+    amountNgn: 5000,
+  },
+]
+
+export const STORE_PRODUCTS: readonly StoreProduct[] = [
+  // Phone Refill (Nigeria Carriers)
+  {
+    slug: "mtn-nigeria",
+    name: "MTN Nigeria",
+    shortName: "MTN",
+    category: "phone-refill",
+    subCategory: "telco",
+    country: "Nigeria",
+    image: "/brands/mtn.svg",
+    badge: "Popular",
+    description:
+      "Send instant MTN airtime or mobile data bundles to any MTN Nigeria line.",
+    deliveryMethod: "Direct carrier top-up",
+    quickAmountsNgn: [500, 1000, 2000, 5000, 10000],
+    minAmountNgn: 100,
+    maxAmountNgn: 50000,
+    dataPlans: [
+      { code: "mtn-10mb-100", label: "100MB Daily", sublabel: "1 Day", amountNgn: 100 },
+      { code: "mtn-20hrs-1000", label: "1.5GB Monthly", sublabel: "30 Days", amountNgn: 1000 },
+      { code: "mtn-3gb-1500", label: "3GB Monthly", sublabel: "30 Days", amountNgn: 1500 },
+      { code: "mtn-data-3000", label: "10GB Monthly", sublabel: "30 Days", amountNgn: 3000, tag: "Best value" },
+      { code: "mtn-20gb-5500", label: "20GB Monthly", sublabel: "30 Days", amountNgn: 5500 },
+    ],
+    backendProduct: "airtime",
+    backendNetwork: "mtn",
+  },
+  {
+    slug: "airtel-nigeria",
+    name: "Airtel Nigeria",
+    shortName: "Airtel",
+    category: "phone-refill",
+    subCategory: "telco",
+    country: "Nigeria",
+    image: "/brands/airtel.svg",
+    badge: "Popular",
+    description:
+      "Instant Airtel Nigeria airtime and 4G/5G data bundles delivered in seconds.",
+    deliveryMethod: "Direct carrier top-up",
+    quickAmountsNgn: [500, 1000, 2000, 5000, 10000],
+    minAmountNgn: 100,
+    maxAmountNgn: 50000,
+    dataPlans: [
+      { code: "airt-500", label: "750MB Smart", sublabel: "14 Days", amountNgn: 500 },
+      { code: "airt-1000", label: "1.5GB Monthly", sublabel: "30 Days", amountNgn: 1000 },
+      { code: "airt-1500", label: "3GB Monthly", sublabel: "30 Days", amountNgn: 1500 },
+      { code: "airt-3000", label: "10GB Monthly", sublabel: "30 Days", amountNgn: 3000, tag: "Popular" },
+      { code: "airt-5000", label: "20GB Monthly", sublabel: "30 Days", amountNgn: 5000 },
+    ],
+    backendProduct: "airtime",
+    backendNetwork: "airtel",
+  },
+  {
+    slug: "glo-nigeria",
+    name: "Glo Nigeria",
+    shortName: "Glo",
+    category: "phone-refill",
+    subCategory: "telco",
+    country: "Nigeria",
+    image: "/brands/glo.svg",
+    description:
+      "Recharge any Glo Mobile line with instant airtime or high-value data plans.",
+    deliveryMethod: "Direct carrier top-up",
+    quickAmountsNgn: [500, 1000, 2000, 5000, 10000],
+    minAmountNgn: 100,
+    maxAmountNgn: 50000,
+    dataPlans: [
+      { code: "glo500", label: "1.35GB Data", sublabel: "14 Days", amountNgn: 500 },
+      { code: "glo1000", label: "2.9GB Data", sublabel: "30 Days", amountNgn: 1000 },
+      { code: "glo2000", label: "5.8GB Data", sublabel: "30 Days", amountNgn: 2000, tag: "Best value" },
+      { code: "glo4000", label: "14GB Data", sublabel: "30 Days", amountNgn: 4000 },
+    ],
+    backendProduct: "airtime",
+    backendNetwork: "glo",
+  },
+  {
+    slug: "9mobile-nigeria",
+    name: "9mobile Nigeria",
+    shortName: "9mobile",
+    category: "phone-refill",
+    subCategory: "telco",
+    country: "Nigeria",
+    image: "/brands/9mobile.svg",
+    description:
+      "Top up 9mobile Nigeria airtime and data bundles directly to any phone number.",
+    deliveryMethod: "Direct carrier top-up",
+    quickAmountsNgn: [500, 1000, 2000, 5000, 10000],
+    minAmountNgn: 100,
+    maxAmountNgn: 50000,
+    dataPlans: [
+      { code: "eti-500", label: "650MB Data", sublabel: "14 Days", amountNgn: 500 },
+      { code: "eti-1000", label: "1.5GB Data", sublabel: "30 Days", amountNgn: 1000 },
+      { code: "eti-2000", label: "4.5GB Data", sublabel: "30 Days", amountNgn: 2000 },
+    ],
+    backendProduct: "airtime",
+    backendNetwork: "etisalat",
+  },
+
+  // eSIMs
+  {
+    slug: "nigeria-esim",
+    name: "Nigeria 5G eSIM",
+    shortName: "Nigeria eSIM",
+    category: "esim",
+    subCategory: "esim",
+    country: "Nigeria",
+    image: "/brands/esim-nigeria.svg",
+    badge: "5G",
+    description:
+      "High-speed local 5G/LTE data eSIM for Lagos, Abuja, and nationwide Nigeria. Scan the QR code to activate in seconds.",
+    deliveryMethod: "Instant eSIM QR & activation code",
+    plans: [
+      { code: "ng-1gb-7d", label: "1 GB · 7 Days", sublabel: "$3.00", amountNgn: 4740 },
+      { code: "ng-3gb-15d", label: "3 GB · 15 Days", sublabel: "$7.50", amountNgn: 11850 },
+      { code: "ng-5gb-30d", label: "5 GB · 30 Days", sublabel: "$12.00", amountNgn: 18960, tag: "Popular" },
+      { code: "ng-10gb-30d", label: "10 GB · 30 Days", sublabel: "$21.00", amountNgn: 33180 },
+      { code: "ng-20gb-30d", label: "20 GB · 30 Days", sublabel: "$36.00", amountNgn: 56880 },
+    ],
+  },
+  {
+    slug: "africa-esim",
+    name: "Africa Regional eSIM",
+    shortName: "Africa eSIM",
+    category: "esim",
+    subCategory: "esim",
+    country: "25+ Countries",
+    image: "/brands/esim-africa.svg",
+    description:
+      "Seamless roaming across Nigeria, Ghana, Kenya, South Africa, Egypt, Morocco, and 20+ African destinations.",
+    deliveryMethod: "Instant eSIM QR & activation code",
+    plans: [
+      { code: "af-1gb-7d", label: "1 GB · 7 Days", sublabel: "$5.00", amountNgn: 7900 },
+      { code: "af-3gb-15d", label: "3 GB · 15 Days", sublabel: "$12.00", amountNgn: 18960 },
+      { code: "af-5gb-30d", label: "5 GB · 30 Days", sublabel: "$19.00", amountNgn: 30020, tag: "Popular" },
+      { code: "af-10gb-30d", label: "10 GB · 30 Days", sublabel: "$34.00", amountNgn: 53720 },
+    ],
+  },
+  {
+    slug: "global-esim",
+    name: "Global Travel eSIM",
+    shortName: "Global eSIM",
+    category: "esim",
+    subCategory: "esim",
+    country: "140+ Countries",
+    image: "/brands/esim-global.svg",
+    badge: "140+ Countries",
+    description:
+      "One travel eSIM for 140+ countries worldwide. Stay connected the moment you land with zero roaming surprises.",
+    deliveryMethod: "Instant eSIM QR & activation code",
+    plans: [
+      { code: "gl-1gb-7d", label: "1 GB · 7 Days", sublabel: "$7.00", amountNgn: 11060 },
+      { code: "gl-3gb-15d", label: "3 GB · 15 Days", sublabel: "$16.00", amountNgn: 25280 },
+      { code: "gl-5gb-30d", label: "5 GB · 30 Days", sublabel: "$24.00", amountNgn: 37920, tag: "Best value" },
+      { code: "gl-10gb-30d", label: "10 GB · 30 Days", sublabel: "$42.00", amountNgn: 66360 },
+      { code: "gl-20gb-30d", label: "20 GB · 30 Days", sublabel: "$68.00", amountNgn: 107440 },
+    ],
+  },
+  {
+    slug: "uk-europe-esim",
+    name: "UK & Europe 5G eSIM",
+    shortName: "UK & Europe",
+    category: "esim",
+    subCategory: "esim",
+    country: "38 Countries",
+    image: "/brands/esim-europe.svg",
+    description:
+      "High-speed 5G coverage across the United Kingdom and 37 European destinations with instant QR setup.",
+    deliveryMethod: "Instant eSIM QR & activation code",
+    plans: [
+      { code: "eu-3gb-15d", label: "3 GB · 15 Days", sublabel: "$6.50", amountNgn: 10270 },
+      { code: "eu-5gb-30d", label: "5 GB · 30 Days", sublabel: "$10.00", amountNgn: 15800 },
+      { code: "eu-10gb-30d", label: "10 GB · 30 Days", sublabel: "$17.00", amountNgn: 26860, tag: "Popular" },
+      { code: "eu-20gb-30d", label: "20 GB · 30 Days", sublabel: "$28.00", amountNgn: 44240 },
+    ],
+  },
+
+  // Gift Cards
+  {
+    slug: "apple-gift-card",
+    name: "Apple Gift Card",
+    shortName: "Apple",
+    category: "gift-cards",
+    subCategory: "gift-card",
+    country: "United States · USD",
+    image: "/brands/apple.svg",
+    badge: "Popular",
+    description:
+      "Redeem on the App Store, Apple Music, iCloud+, Apple TV+, games, and apps.",
+    deliveryMethod: "Instant digital voucher code",
+    denominations: USD_GIFT_DENOMINATIONS,
+  },
+  {
+    slug: "amazon-gift-card",
+    name: "Amazon.com Gift Card",
+    shortName: "Amazon",
+    category: "gift-cards",
+    subCategory: "gift-card",
+    country: "United States · USD",
+    image: "/brands/amazon.svg",
+    description:
+      "Shop millions of products on Amazon.com with instant digital claim code delivery.",
+    deliveryMethod: "Instant digital voucher code",
+    denominations: USD_GIFT_DENOMINATIONS,
+  },
+  {
+    slug: "steam-gift-card",
+    name: "Steam Wallet Code",
+    shortName: "Steam",
+    category: "gift-cards",
+    subCategory: "gift-card",
+    country: "Global · USD",
+    image: "/brands/steam.svg",
+    badge: "Popular",
+    description:
+      "Add funds directly to your Steam Wallet for PC games, DLC, and in-game items.",
+    deliveryMethod: "Instant digital voucher code",
+    denominations: USD_GIFT_DENOMINATIONS,
+  },
+  {
+    slug: "playstation-gift-card",
+    name: "PlayStation Store",
+    shortName: "PlayStation",
+    category: "gift-cards",
+    subCategory: "gift-card",
+    country: "United States · USD",
+    image: "/brands/playstation.svg",
+    description:
+      "Top up your PlayStation Network wallet for PS5/PS4 games, add-ons, and PS Plus.",
+    deliveryMethod: "Instant digital voucher code",
+    denominations: USD_GIFT_DENOMINATIONS.slice(1),
+  },
+  {
+    slug: "netflix-gift-card",
+    name: "Netflix Gift Card",
+    shortName: "Netflix",
+    category: "gift-cards",
+    subCategory: "gift-card",
+    country: "Global · USD",
+    image: "/brands/netflix.svg",
+    description:
+      "Pay for your Netflix subscription or send a digital streaming gift code to friends.",
+    deliveryMethod: "Instant digital voucher code",
+    denominations: [
+      { code: "usd-15", label: "$15", amountNgn: 15 * USD_TO_NGN, usdFace: 15 },
+      { code: "usd-25", label: "$25", amountNgn: 25 * USD_TO_NGN, usdFace: 25 },
+      { code: "usd-50", label: "$50", amountNgn: 50 * USD_TO_NGN, usdFace: 50 },
+      { code: "usd-100", label: "$100", amountNgn: 100 * USD_TO_NGN, usdFace: 100 },
+    ],
+  },
+  {
+    slug: "spotify-gift-card",
+    name: "Spotify Premium",
+    shortName: "Spotify",
+    category: "gift-cards",
+    subCategory: "gift-card",
+    country: "United States · USD",
+    image: "/brands/spotify.svg",
+    description:
+      "Enjoy ad-free music and podcasts on Spotify Premium with an instant gift PIN.",
+    deliveryMethod: "Instant digital voucher code",
+    denominations: [
+      { code: "usd-10", label: "$10", amountNgn: 10 * USD_TO_NGN, usdFace: 10 },
+      { code: "usd-30", label: "$30", amountNgn: 30 * USD_TO_NGN, usdFace: 30 },
+      { code: "usd-60", label: "$60", amountNgn: 60 * USD_TO_NGN, usdFace: 60 },
+    ],
+  },
+  {
+    slug: "google-play-gift-card",
+    name: "Google Play",
+    shortName: "Google Play",
+    category: "gift-cards",
+    subCategory: "gift-card",
+    country: "United States · USD",
+    image: "/brands/google-play.svg",
+    description:
+      "Apps, games, movies, and Google One storage with instant digital code delivery.",
+    deliveryMethod: "Instant digital voucher code",
+    denominations: USD_GIFT_DENOMINATIONS,
+  },
+  {
+    slug: "uber-gift-card",
+    name: "Uber & Uber Eats",
+    shortName: "Uber",
+    category: "gift-cards",
+    subCategory: "gift-card",
+    country: "United States · USD",
+    image: "/brands/uber.svg",
+    description:
+      "Redeem for Uber rides and Uber Eats orders in supported cities worldwide.",
+    deliveryMethod: "Instant digital voucher code",
+    denominations: [
+      { code: "usd-15", label: "$15", amountNgn: 15 * USD_TO_NGN, usdFace: 15 },
+      { code: "usd-25", label: "$25", amountNgn: 25 * USD_TO_NGN, usdFace: 25 },
+      { code: "usd-50", label: "$50", amountNgn: 50 * USD_TO_NGN, usdFace: 50 },
+      { code: "usd-100", label: "$100", amountNgn: 100 * USD_TO_NGN, usdFace: 100 },
+    ],
+  },
+  {
+    slug: "jumia-nigeria",
+    name: "Jumia Nigeria",
+    shortName: "Jumia",
+    category: "gift-cards",
+    subCategory: "gift-card",
+    country: "Nigeria",
+    image: "/brands/jumia.svg",
+    badge: "Nigeria",
+    description:
+      "Shop electronics, fashion, groceries, and home essentials on Jumia.com.ng.",
+    deliveryMethod: "Instant digital voucher code",
+    denominations: NGN_VOUCHER_DENOMINATIONS,
+  },
+  {
+    slug: "shoprite-nigeria",
+    name: "Shoprite Nigeria",
+    shortName: "Shoprite",
+    category: "gift-cards",
+    subCategory: "gift-card",
+    country: "Nigeria",
+    image: "/brands/shoprite.svg",
+    badge: "Nigeria",
+    description:
+      "Digital shopping voucher redeemable at Shoprite stores across Nigeria.",
+    deliveryMethod: "Instant digital voucher code",
+    denominations: NGN_VOUCHER_DENOMINATIONS,
+  },
+
+  // Bills & Utilities (Nigeria)
+  {
+    slug: "ikeja-electric",
+    name: "Ikeja Electric (IKEDC)",
+    shortName: "Ikeja Electric",
+    category: "bills",
+    subCategory: "electricity",
+    country: "Nigeria",
+    image: "/brands/ikeja-electric.svg",
+    badge: "Popular",
+    description:
+      "Pay IKEDC prepaid or postpaid electricity meters and receive your 20-digit token immediately.",
+    deliveryMethod: "Instant 20-digit meter token",
+    quickAmountsNgn: ELECTRICITY_AMOUNTS,
+    minAmountNgn: 500,
+    maxAmountNgn: 500000,
+    plans: ELECTRICITY_PLANS,
+    backendProduct: "electricity",
+    backendNetwork: "ikeja-electric",
+  },
+  {
+    slug: "eko-electric",
+    name: "Eko Electric (EKEDC)",
+    shortName: "Eko Electric",
+    category: "bills",
+    subCategory: "electricity",
+    country: "Nigeria",
+    image: "/brands/eko-electric.svg",
+    description:
+      "Instant EKEDC prepaid meter tokens and postpaid electricity bill settlement.",
+    deliveryMethod: "Instant 20-digit meter token",
+    quickAmountsNgn: ELECTRICITY_AMOUNTS,
+    minAmountNgn: 500,
+    maxAmountNgn: 500000,
+    plans: ELECTRICITY_PLANS,
+    backendProduct: "electricity",
+    backendNetwork: "eko-electric",
+  },
+  {
+    slug: "abuja-electric",
+    name: "Abuja Electric (AEDC)",
+    shortName: "Abuja Electric",
+    category: "bills",
+    subCategory: "electricity",
+    country: "Nigeria",
+    image: "/brands/abuja-electric.svg",
+    description:
+      "Buy AEDC prepaid meter tokens or settle postpaid bills across FCT Abuja and environs.",
+    deliveryMethod: "Instant 20-digit meter token",
+    quickAmountsNgn: ELECTRICITY_AMOUNTS,
+    minAmountNgn: 500,
+    maxAmountNgn: 500000,
+    plans: ELECTRICITY_PLANS,
+    backendProduct: "electricity",
+    backendNetwork: "abuja-electric",
+  },
+  {
+    slug: "dstv",
+    name: "DStv Nigeria",
+    shortName: "DStv",
+    category: "bills",
+    subCategory: "tv",
+    country: "Nigeria",
+    image: "/brands/dstv.svg",
+    badge: "Popular",
+    description:
+      "Renew your DStv bouquet in seconds by entering your smartcard / IUC number.",
+    deliveryMethod: "Direct smartcard activation",
+    plans: [
+      { code: "dstv-padi", label: "DStv Padi", sublabel: "1 Month", amountNgn: 3600 },
+      { code: "dstv-yanga", label: "DStv Yanga", sublabel: "1 Month", amountNgn: 5100 },
+      { code: "dstv-confam", label: "DStv Confam", sublabel: "1 Month", amountNgn: 9300, tag: "Popular" },
+      { code: "dstv79", label: "DStv Compact", sublabel: "1 Month", amountNgn: 15700 },
+    ],
+    backendProduct: "tv",
+    backendNetwork: "dstv",
+  },
+  {
+    slug: "gotv",
+    name: "GOtv Nigeria",
+    shortName: "GOtv",
+    category: "bills",
+    subCategory: "tv",
+    country: "Nigeria",
+    image: "/brands/gotv.svg",
+    description:
+      "Instant GOtv subscription renewal for any active IUC decoder number.",
+    deliveryMethod: "Direct smartcard activation",
+    plans: [
+      { code: "gotv-smallie", label: "GOtv Smallie", sublabel: "1 Month", amountNgn: 1575 },
+      { code: "gotv-jinja", label: "GOtv Jinja", sublabel: "1 Month", amountNgn: 3300 },
+      { code: "gotv-jolli", label: "GOtv Jolli", sublabel: "1 Month", amountNgn: 4850, tag: "Popular" },
+      { code: "gotv-max", label: "GOtv Max", sublabel: "1 Month", amountNgn: 7200 },
+    ],
+    backendProduct: "tv",
+    backendNetwork: "gotv",
+  },
+  {
+    slug: "startimes",
+    name: "StarTimes Nigeria",
+    shortName: "StarTimes",
+    category: "bills",
+    subCategory: "tv",
+    country: "Nigeria",
+    image: "/brands/startimes.svg",
+    description:
+      "Top up your StarTimes smartcard with Nova, Basic, or Smart bouquets.",
+    deliveryMethod: "Direct smartcard activation",
+    plans: [
+      { code: "nova", label: "StarTimes Nova", sublabel: "1 Month", amountNgn: 1700 },
+      { code: "basic", label: "StarTimes Basic", sublabel: "1 Month", amountNgn: 3300 },
+      { code: "smart", label: "StarTimes Smart", sublabel: "1 Month", amountNgn: 4200 },
+    ],
+    backendProduct: "tv",
+    backendNetwork: "startimes",
+  },
+  {
+    slug: "showmax",
+    name: "Showmax Nigeria",
+    shortName: "Showmax",
+    category: "bills",
+    subCategory: "tv",
+    country: "Nigeria",
+    image: "/brands/showmax.svg",
+    description:
+      "Activate Showmax Entertainment or Premier League Mobile passes immediately.",
+    deliveryMethod: "Instant subscription pass",
+    plans: [
+      { code: "mobile_only", label: "Showmax Entertainment", sublabel: "1 Month", amountNgn: 1600 },
+      { code: "full", label: "Showmax Pro Mobile", sublabel: "1 Month", amountNgn: 3200, tag: "Live Sports" },
+    ],
+    backendProduct: "tv",
+    backendNetwork: "showmax",
+  },
+]
+
+export const FEATURED_SLUGS: readonly string[] = [
+  "mtn-nigeria",
+  "airtel-nigeria",
+  "nigeria-esim",
+  "apple-gift-card",
+  "steam-gift-card",
+  "dstv",
+  "ikeja-electric",
+  "glo-nigeria",
+]
+
+export function getProductBySlug(slug: string): StoreProduct | undefined {
+  return STORE_PRODUCTS.find((item) => item.slug === slug)
+}
+
+export function resolveSlugFromLegacyQuery(
+  product?: string,
+  network?: string
+): string | null {
+  if (!product && !network) return null
+  if (network) {
+    const byNetwork = STORE_PRODUCTS.find(
+      (item) => item.backendNetwork === network
+    )
+    if (byNetwork) return byNetwork.slug
+  }
+  switch (product) {
+    case "airtime":
+    case "data":
+      return "mtn-nigeria"
+    case "electricity":
+      return "ikeja-electric"
+    case "tv":
+      return "dstv"
+    default:
+      return null
+  }
+}
+
+const MTN_PREFIXES = new Set([
+  "0703",
+  "0704",
+  "0706",
+  "0803",
+  "0806",
+  "0810",
+  "0813",
+  "0814",
+  "0816",
+  "0903",
+  "0906",
+  "0913",
+  "0916",
+])
+
+const AIRTEL_PREFIXES = new Set([
+  "0701",
+  "0708",
+  "0802",
+  "0808",
+  "0812",
+  "0901",
+  "0902",
+  "0904",
+  "0907",
+  "0911",
+  "0912",
+])
+
+const GLO_PREFIXES = new Set([
+  "0705",
+  "0805",
+  "0807",
+  "0811",
+  "0815",
+  "0905",
+  "0915",
+])
+
+const NINE_MOBILE_PREFIXES = new Set([
+  "0809",
+  "0817",
+  "0818",
+  "0908",
+  "0909",
+])
+
+export function normalizeNigerianPhoneDigits(raw: string): string {
+  const digits = raw.replace(/\D/g, "")
+  if (digits.startsWith("234") && digits.length >= 13) {
+    return `0${digits.slice(3, 13)}`
+  }
+  if (digits.length === 10 && !digits.startsWith("0")) {
+    return `0${digits}`
+  }
+  return digits.slice(0, 11)
+}
+
+export function detectNigerianCarrier(rawPhone: string): StoreProduct | null {
+  const local = normalizeNigerianPhoneDigits(rawPhone)
+  if (local.length < 4) return null
+  const prefix = local.slice(0, 4)
+  if (MTN_PREFIXES.has(prefix)) return getProductBySlug("mtn-nigeria") ?? null
+  if (AIRTEL_PREFIXES.has(prefix)) return getProductBySlug("airtel-nigeria") ?? null
+  if (GLO_PREFIXES.has(prefix)) return getProductBySlug("glo-nigeria") ?? null
+  if (NINE_MOBILE_PREFIXES.has(prefix))
+    return getProductBySlug("9mobile-nigeria") ?? null
+  return null
+}
+
+export function formatNigerianPhone(raw: string): string {
+  const local = normalizeNigerianPhoneDigits(raw)
+  if (local.length === 11) {
+    return `${local.slice(0, 4)} ${local.slice(4, 7)} ${local.slice(7)}`
+  }
+  return raw.trim()
+}
+
+export function validateNigerianPhone(raw: string): boolean {
+  const digits = raw.replace(/\D/g, "")
+  if (digits.startsWith("234")) {
+    return digits.length === 13
+  }
+  if (digits.startsWith("0")) {
+    return digits.length === 11
+  }
+  return digits.length === 10
+}
+
+export function calculateQuote(amountNgn: number, ngnPerCkb: number) {
+  const safeRate = ngnPerCkb > 0 ? ngnPerCkb : DEFAULT_NGN_PER_CKB
+  const feeNgn = Math.max(10, Math.round(amountNgn * 0.02))
+  const totalNgn = amountNgn + feeNgn
+  const amountCkbNum = totalNgn / safeRate
+  return {
+    amountNgn,
+    feeNgn,
+    totalNgn,
+    ngnPerCkb: safeRate,
+    amountCkb: amountCkbNum.toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }),
+  }
+}

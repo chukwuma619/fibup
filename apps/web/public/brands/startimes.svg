@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 250" width="400" height="250">
+  <defs>
+    <linearGradient id="startimes-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0F172A" />
+      <stop offset="65%" stop-color="#1E293B" />
+      <stop offset="100%" stop-color="#EA580C" />
+    </linearGradient>
+  </defs>
+  <rect width="400" height="250" fill="url(#startimes-bg)" />
+  <polygon points="200,48 207,68 228,68 211,80 218,100 200,88 182,100 189,80 172,68 193,68" fill="#F97316" />
+  <text x="200" y="150" text-anchor="middle" font-family="Inter, system-ui, -apple-system, sans-serif" font-weight="800" font-size="34" letter-spacing="-0.6" fill="#FFFFFF">StarTimes</text>
+  <text x="200" y="192" text-anchor="middle" font-family="Inter, system-ui, -apple-system, sans-serif" font-weight="600" font-size="13" letter-spacing="1.8" fill="#FDBA74">TV SUBSCRIPTION</text>
+</svg>

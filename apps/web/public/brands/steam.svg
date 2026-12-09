@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 250" width="400" height="250">
+  <defs>
+    <linearGradient id="steam-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1B2838" />
+      <stop offset="100%" stop-color="#0E141B" />
+    </linearGradient>
+  </defs>
+  <rect width="400" height="250" fill="url(#steam-bg)" />
+  <circle cx="330" cy="45" r="110" fill="#66C0F4" opacity="0.1" />
+  <g transform="translate(166, 48)">
+    <circle cx="34" cy="34" r="30" fill="#171A21" stroke="#66C0F4" stroke-width="3.5" />
+    <circle cx="43" cy="26" r="10" fill="none" stroke="#FFFFFF" stroke-width="3.5" />
+    <circle cx="43" cy="26" r="4" fill="#FFFFFF" />
+    <circle cx="23" cy="43" r="6" fill="#FFFFFF" />
+    <line x1="27" y1="39" x2="38" y2="31" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" />
+  </g>
+  <text x="200" y="156" text-anchor="middle" font-family="Inter, system-ui, -apple-system, sans-serif" font-weight="800" font-size="32" letter-spacing="3" fill="#FFFFFF">STEAM</text>
+  <text x="200" y="192" text-anchor="middle" font-family="Inter, system-ui, -apple-system, sans-serif" font-weight="600" font-size="13" letter-spacing="1.8" fill="#66C0F4">WALLET CODE · PC GAMING</text>
+</svg>

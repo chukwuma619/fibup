@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { operatorLabel } from "@workspace/providers/catalog"
 import {
@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { Spinner } from "@/components/ui/spinner"
+import { toast } from "@/components/ui/toast"
 import { formatNgn, type SerializedOrder } from "@/lib/serialize"
 import { cn } from "@/lib/utils"
 
@@ -55,6 +56,7 @@ export function OrderLiveView({
   const [demoError, setDemoError] = useState<string | null>(null)
   const [nowMs, setNowMs] = useState(() => Date.now())
   const [connected, setConnected] = useState(false)
+  const prevStatusRef = useRef<SerializedOrder["status"]>(initialOrder.status)
 
   const tokenQuery = capabilityToken
     ? `?token=${encodeURIComponent(capabilityToken)}`
@@ -83,6 +85,17 @@ export function OrderLiveView({
         const parsed = JSON.parse(
           (event as MessageEvent).data
         ) as SerializedOrder
+        if (
+          prevStatusRef.current !== "delivered" &&
+          parsed.status === "delivered"
+        ) {
+          toast.add({
+            type: "success",
+            title: "Top-up delivered!",
+            description: `${operatorLabel(parsed.network)} (${parsed.recipient}) confirmed.`,
+          })
+        }
+        prevStatusRef.current = parsed.status
         setOrder(parsed)
         setConnected(true)
       } catch {
@@ -101,6 +114,10 @@ export function OrderLiveView({
     try {
       await navigator.clipboard.writeText(text)
       setCopiedKey(key)
+      toast.add({
+        type: "info",
+        title: "Copied to clipboard",
+      })
       setTimeout(() => {
         setCopiedKey((current) => (current === key ? null : current))
       }, 1800)
@@ -123,6 +140,17 @@ export function OrderLiveView({
       if (!res.ok) {
         setDemoError(data.error ?? "Could not trigger demo buyer wallet")
       } else if (data.order) {
+        if (
+          prevStatusRef.current !== "delivered" &&
+          data.order.status === "delivered"
+        ) {
+          toast.add({
+            type: "success",
+            title: "Top-up delivered!",
+            description: `${operatorLabel(data.order.network)} (${data.order.recipient}) confirmed.`,
+          })
+        }
+        prevStatusRef.current = data.order.status
         setOrder(data.order)
       }
     } catch {
@@ -167,7 +195,7 @@ export function OrderLiveView({
             nativeButton={false}
           >
             <ArrowLeftIcon data-icon="inline-start" />
-            New Top-Up
+            Back to Store
           </Button>
           <span className="font-mono text-xs text-muted-foreground">
             #{order.id.slice(0, 8)}
@@ -267,7 +295,7 @@ export function OrderLiveView({
           <CardHeader>
             <div className="flex items-center justify-between gap-2">
               <CardTitle className="text-base">
-                Track 1 · Fiber Hold Invoice
+                Fiber Hold Invoice
               </CardTitle>
               <Badge variant="outline">
                 {order.fiberStatus ?? order.status}
@@ -338,7 +366,7 @@ export function OrderLiveView({
           <CardHeader>
             <div className="flex items-center justify-between gap-2">
               <CardTitle className="text-base">
-                Track 2 · Provider Fulfillment
+                Delivery Status
               </CardTitle>
               <Badge variant="outline">{order.providerStatus}</Badge>
             </div>
@@ -412,8 +440,8 @@ export function OrderLiveView({
               </Badge>
             </div>
             <CardDescription>
-              Scan or copy into Fiber Studio (Send Payment). Your wallet will
-              show <strong>Inflight</strong> while top-up delivery runs.
+              Scan or copy the invoice into your Fiber wallet to pay. Funds stay
+              protected until delivery completes.
             </CardDescription>
           </CardHeader>
           <CardContent>

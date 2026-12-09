@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 250" width="400" height="250">
+  <defs>
+    <linearGradient id="airtel-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F01414" />
+      <stop offset="100%" stop-color="#C80000" />
+    </linearGradient>
+  </defs>
+  <rect width="400" height="250" fill="url(#airtel-bg)" />
+  <circle cx="335" cy="215" r="110" fill="#FFFFFF" opacity="0.08" />
+  <path d="M168 92c-16-24-4-50 22-46 22 4 36 30 22 50-10 14-30 14-44-4z" fill="#FFFFFF" opacity="0.95" />
+  <path d="M180 70c8-10 22-8 24 4 2 10-8 20-18 14-8-4-10-12-6-18z" fill="#E40000" />
+  <text x="200" y="156" text-anchor="middle" font-family="Inter, system-ui, -apple-system, sans-serif" font-weight="800" font-size="44" letter-spacing="-1.5" fill="#FFFFFF">airtel</text>
+  <text x="200" y="204" text-anchor="middle" font-family="Inter, system-ui, -apple-system, sans-serif" font-weight="600" font-size="13.5" letter-spacing="1.8" fill="#FFFFFF" opacity="0.82">NIGERIA · 4G / 5G REFILL</text>
+</svg>

@@ -9,6 +9,9 @@ import {
   serializeOrder,
   serializePayRequest,
   serializeSavedRecipient,
+  type SerializedOrder,
+  type SerializedPayRequest,
+  type SerializedSavedRecipient,
 } from "@/lib/serialize"
 import { getServerSession } from "@/lib/session"
 
@@ -16,28 +19,31 @@ export const dynamic = "force-dynamic"
 
 export default async function OrdersHistoryPage() {
   const session = await getServerSession()
-  if (session === null) {
-    return (
-      <HistoryView
-        initialOrders={[]}
-        initialRecipients={[]}
-        initialPayRequests={[]}
-        isAnonymous={true}
-      />
-    )
+  let initialOrders: SerializedOrder[] = []
+  let initialRecipients: SerializedSavedRecipient[] = []
+  let initialPayRequests: SerializedPayRequest[] = []
+
+  if (session !== null) {
+    try {
+      const [orders, recipients, payRequests] = await Promise.all([
+        listOrdersForUser(session.user.id),
+        listSavedRecipients(session.user.id),
+        listPayRequestsForUser(session.user.id),
+      ])
+      initialOrders = orders.map(serializeOrder)
+      initialRecipients = recipients.map(serializeSavedRecipient)
+      initialPayRequests = payRequests.map(serializePayRequest)
+    } catch {
+      // Database may be unavailable in frontend-only mode; client orders still render.
+    }
   }
-  const [orders, recipients, payRequests] = await Promise.all([
-    listOrdersForUser(session.user.id),
-    listSavedRecipients(session.user.id),
-    listPayRequestsForUser(session.user.id),
-  ])
 
   return (
     <HistoryView
-      initialOrders={orders.map(serializeOrder)}
-      initialRecipients={recipients.map(serializeSavedRecipient)}
-      initialPayRequests={payRequests.map(serializePayRequest)}
-      isAnonymous={session.user.isAnonymous}
+      initialOrders={initialOrders}
+      initialRecipients={initialRecipients}
+      initialPayRequests={initialPayRequests}
+      isAnonymous={session?.user.isAnonymous ?? true}
     />
   )
 }

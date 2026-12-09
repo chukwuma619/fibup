@@ -49,6 +49,7 @@ import {
 } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
+import { toast } from "@/components/ui/toast"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { formatNgn, type SerializedPayRequest } from "@/lib/serialize"
 
@@ -78,7 +79,7 @@ export function CreatePayRequest({
   const [product, setProduct] = useState<Product>(initialProduct)
   const [network, setNetwork] = useState<Network>(initialNet)
   const [recipient, setRecipient] = useState(
-    prefill.recipient?.trim() || "08011111111"
+    prefill.recipient?.trim() || ""
   )
   const [variationCode, setVariationCode] = useState(
     prefill.variation || initialVars[0]?.code || ""
@@ -104,13 +105,7 @@ export function CreatePayRequest({
     const vars = variationsForSelection(next, nextNet)
     setVariationCode(vars[0]?.code ?? "")
     if (vars[0]?.amountNgn) setAmountInput(String(vars[0].amountNgn))
-    setRecipient(
-      next === "electricity"
-        ? "1111111111111"
-        : next === "tv"
-          ? "1212121212"
-          : "08011111111"
-    )
+    setRecipient("")
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -160,6 +155,10 @@ export function CreatePayRequest({
     if (!shareUrl) return
     await navigator.clipboard.writeText(shareUrl)
     setCopied(true)
+    toast.add({
+      type: "info",
+      title: "Link copied to clipboard",
+    })
     setTimeout(() => setCopied(false), 1800)
   }
 
@@ -174,16 +173,15 @@ export function CreatePayRequest({
       <div className="flex flex-col gap-2">
         <Badge variant="secondary" className="w-fit">
           <UsersIcon data-icon="inline-start" />
-          Zero Wallet Needed to Request
+          No Wallet Needed to Request
         </Badge>
-        <h1 className="text-2xl font-semibold tracking-tight">
-          &ldquo;Top Up Family&rdquo; Pay-for-Me Links
+        <h1 className="text-2xl font-bold tracking-tight">
+          Send to Family — Request a Top-Up
         </h1>
         <p className="text-sm text-muted-foreground">
-          Anyone in Nigeria can request airtime, data, electricity tokens, or TV
-          renewal and share the link via WhatsApp. A relative anywhere in the
-          world pays it from their Fiber wallet — settling only when delivery
-          confirms.
+          Create a payment link for Nigerian airtime, data, electricity, or TV
+          and share it on WhatsApp. Anyone with a Fiber wallet can cover it in
+          seconds.
         </p>
       </div>
 
@@ -351,6 +349,13 @@ export function CreatePayRequest({
                     <Input
                       id="req-recipient"
                       required
+                      placeholder={
+                        product === "electricity"
+                          ? "Enter meter number"
+                          : product === "tv"
+                            ? "Enter smartcard / IUC"
+                            : "0803 123 4567"
+                      }
                       value={recipient}
                       onChange={(e) => setRecipient(e.target.value)}
                       className="font-mono"
