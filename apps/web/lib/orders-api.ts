@@ -21,7 +21,7 @@ import {
 } from "./serialize"
 
 export function activeProvider(): ProviderName {
-  return process.env.DEMO_MODE === "false" ? "vtpass" : "mock"
+  return "mock"
 }
 
 export function isDemoBuyerEnabled(): boolean {

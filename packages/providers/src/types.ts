@@ -27,7 +27,7 @@ export const NETWORKS = [
 
 export type Network = (typeof NETWORKS)[number]
 
-export const PROVIDER_NAMES = ["vtpass", "mock"] as const
+export const PROVIDER_NAMES = ["mock"] as const
 
 export type ProviderName = (typeof PROVIDER_NAMES)[number]
 
@@ -35,7 +35,7 @@ export const TOPUP_STATUSES = ["delivered", "pending", "failed"] as const
 
 export type TopupStatus = (typeof TOPUP_STATUSES)[number]
 
-/** VTpass sandbox phones, meters, and smartcards. */
+/** Dummy phones, meters, and smartcards for Fibup's simulated fulfillment. */
 export const SANDBOX_SUCCESS_PHONE = "08011111111"
 export const SANDBOX_PENDING_PHONE = "201000000000"
 export const SANDBOX_TIMEOUT_PHONE = "300000000000"

@@ -31,7 +31,6 @@ export type RunOnceInput = {
   currency?: FiberCurrency
   hashAlgorithm?: FiberHashAlgorithm
   holdWindowMs?: number
-  failoverOrder?: readonly ProviderName[]
   now?: Date
 }
 
@@ -44,7 +43,6 @@ export type JobContext = {
   currency: FiberCurrency
   hashAlgorithm: FiberHashAlgorithm
   holdWindowMs: number
-  failoverOrder: readonly ProviderName[]
   seenOrderIds: Set<string>
   now: Date
   result: RunOnceResult

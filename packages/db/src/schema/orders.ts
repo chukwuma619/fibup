@@ -29,7 +29,7 @@ export const ORDER_STATUSES = [
   "reconciling",
 ] as const
 
-/** Dual-track provider column. `pending` matches a VTpass requery that is not done. */
+/** Dual-track fulfillment column. `pending` means a simulated vend is not done yet. */
 export const PROVIDER_STATUSES = [
   "waiting",
   "purchasing",

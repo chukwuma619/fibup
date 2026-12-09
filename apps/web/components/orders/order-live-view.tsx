@@ -396,7 +396,7 @@ export function OrderLiveView({
                 order.fiberStatus === "Received"
               }
               title="1. Triggered on HTLC hold"
-              detail={`Active adapter: ${order.provider.toUpperCase()}${order.attemptCount > 0 ? ` · attempts: ${order.attemptCount}` : ""}`}
+              detail={`Simulated fulfillment${order.attemptCount > 0 ? ` · attempts: ${order.attemptCount}` : ""}`}
             />
             <TrackStep
               done={
@@ -415,7 +415,7 @@ export function OrderLiveView({
                   : order.providerStatus === "pending"
                     ? "Requerying idempotent requestId before hold deadline."
                     : order.providerStatus === "purchasing"
-                      ? "Calling provider /pay API…"
+                      ? "Submitting the simulated top-up…"
                       : "Waiting for held HTLC."
               }
             />

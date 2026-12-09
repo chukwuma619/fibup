@@ -327,7 +327,6 @@ async function assertOpenHoldCapacity(input: {
 
 function knownProvider(provider: ProviderName): ProviderName {
   switch (provider) {
-    case "vtpass":
     case "mock":
       return provider
     default: {

@@ -1,0 +1,108 @@
+import { describe, expect, test } from "bun:test"
+
+import { ProviderError } from "../src/errors.ts"
+import { MockProvider } from "../src/mock.ts"
+import { lagosRequestId } from "../src/request-id.ts"
+import {
+  SANDBOX_NO_RESPONSE_PHONE,
+  SANDBOX_PENDING_PHONE,
+  SANDBOX_POSTPAID_METER,
+  SANDBOX_PREPAID_METER,
+  SANDBOX_SMARTCARD,
+  SANDBOX_SUCCESS_PHONE,
+  SANDBOX_TIMEOUT_PHONE,
+  SANDBOX_UNEXPECTED_PHONE,
+  type TopupRequest,
+} from "../src/types.ts"
+
+const NOW = new Date("2026-12-07T12:00:00.000Z")
+
+function airtime(recipient: string, suffix = "abc"): TopupRequest {
+  return {
+    product: "airtime",
+    network: "mtn",
+    recipient,
+    amountNgn: 500,
+    requestId: lagosRequestId(NOW, suffix),
+  }
+}
+
+describe("mock provider", () => {
+  test("delivers, stays pending, or fails from the dummy phone", async () => {
+    const provider = new MockProvider(() => NOW)
+    await expect(
+      provider.purchase(airtime(SANDBOX_SUCCESS_PHONE, "ok"))
+    ).resolves.toMatchObject({
+      status: "delivered",
+    })
+    await expect(
+      provider.purchase(airtime(SANDBOX_PENDING_PHONE, "wait"))
+    ).resolves.toMatchObject({
+      status: "pending",
+    })
+    await expect(
+      provider.purchase(airtime("08099999999", "no"))
+    ).resolves.toMatchObject({
+      status: "failed",
+    })
+  })
+
+  test("replays a stored purchase and surfaces gateway errors", async () => {
+    const provider = new MockProvider(() => NOW)
+    const request = airtime(SANDBOX_SUCCESS_PHONE, "replay")
+    const first = await provider.purchase(request)
+    const again = await provider.requery(request.requestId)
+    expect(again).toEqual(first)
+
+    await expect(
+      provider.purchase(airtime(SANDBOX_TIMEOUT_PHONE, "time"))
+    ).rejects.toMatchObject({
+      code: "timeout",
+    })
+    await expect(
+      provider.purchase(airtime(SANDBOX_NO_RESPONSE_PHONE, "empty"))
+    ).rejects.toBeInstanceOf(ProviderError)
+    await expect(
+      provider.purchase(airtime(SANDBOX_UNEXPECTED_PHONE, "bad"))
+    ).rejects.toMatchObject({ code: "unexpected" })
+  })
+
+  test("issues a dummy meter or TV token and verifies known billers", async () => {
+    const provider = new MockProvider(() => NOW)
+    const meter = await provider.purchase({
+      product: "electricity",
+      network: "ikeja-electric",
+      recipient: SANDBOX_PREPAID_METER,
+      amountNgn: 2000,
+      variationCode: "prepaid",
+      requestId: lagosRequestId(NOW, "meter"),
+    })
+    expect(meter.status).toBe("delivered")
+    expect(meter.token?.replaceAll("-", "")).toHaveLength(20)
+
+    const tv = await provider.purchase({
+      product: "tv",
+      network: "dstv",
+      recipient: SANDBOX_SMARTCARD,
+      amountNgn: 5100,
+      variationCode: "dstv-yanga",
+      requestId: lagosRequestId(NOW, "tv"),
+    })
+    expect(tv.token).toContain("dstv-yanga")
+
+    await expect(
+      provider.verifyRecipient({
+        product: "electricity",
+        network: "eko-electric",
+        recipient: SANDBOX_POSTPAID_METER,
+      })
+    ).resolves.toMatchObject({ valid: true, meterType: "POSTPAID" })
+    await expect(
+      provider.verifyRecipient({
+        product: "tv",
+        network: "dstv",
+        recipient: "0000000000",
+      })
+    ).resolves.toMatchObject({ valid: false })
+  })
+})

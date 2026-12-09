@@ -155,14 +155,12 @@ export function CheckoutFlow({
   initialLiquidity,
   initialRecipients,
   demoBuyerEnabled,
-  providerMode,
   prefill,
 }: {
   initialTick: SerializedPriceTick | null
   initialLiquidity: SerializedNodeLiquidity | null
   initialRecipients: SerializedSavedRecipient[]
   demoBuyerEnabled: boolean
-  providerMode: string
   prefill: InitialPrefill
 }) {
   const router = useRouter()
@@ -440,11 +438,7 @@ export function CheckoutFlow({
             <LockIcon data-icon="inline-start" />
             Pay-on-Delivery Hold Invoices
           </Badge>
-          <Badge variant="outline">
-            {providerMode === "vtpass"
-              ? "VTpass Sandbox"
-              : "Deterministic Sandbox"}
-          </Badge>
+          <Badge variant="outline">Simulated delivery</Badge>
           {demoBuyerEnabled && (
             <Badge variant="outline">Hosted Testnet Demo Wallet Ready</Badge>
           )}

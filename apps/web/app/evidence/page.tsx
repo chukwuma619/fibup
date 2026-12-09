@@ -22,7 +22,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { activeProvider, isDemoBuyerEnabled } from "@/lib/orders-api"
+import { isDemoBuyerEnabled } from "@/lib/orders-api"
 import { formatShannonsToCkb } from "@/lib/serialize"
 
 export const dynamic = "force-dynamic"
@@ -44,7 +44,7 @@ const STATES = [
     order: "purchasing",
     fiber: "Received (Held)",
     provider: "purchasing / pending",
-    rule: "Idempotent Africa/Lagos requestId; VTpass code 014 or 083 triggers backoff requery. Scheduled holds wait until deliver_at.",
+    rule: "Idempotent Africa/Lagos requestId. A timeout or empty fulfillment response triggers backoff requery. Scheduled holds wait until deliver_at.",
   },
   {
     order: "settling → delivered",
@@ -145,12 +145,13 @@ export default async function EvidencePage() {
 
         <Card size="sm">
           <CardHeader>
-            <CardDescription>Execution Mode</CardDescription>
-            <CardTitle className="capitalize">{activeProvider()}</CardTitle>
+            <CardDescription>Fulfillment</CardDescription>
+            <CardTitle>Simulated</CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-muted-foreground">
-            Testnet <code className="font-mono">Fibt</code> · Demo buyer wallet:{" "}
-            {isDemoBuyerEnabled() ? "enabled" : "disabled"}.
+            Airtime, data, electricity, and TV are dummy deliveries. Fiber
+            invoices use real testnet <code className="font-mono">Fibt</code>.
+            Demo buyer wallet: {isDemoBuyerEnabled() ? "enabled" : "disabled"}.
           </CardContent>
         </Card>
       </div>
@@ -240,13 +241,14 @@ export default async function EvidencePage() {
             </p>
             <p>
               •{" "}
-              <strong className="text-foreground">Sandboxed Providers:</strong>{" "}
+              <strong className="text-foreground">
+                Simulated fulfillment:
+              </strong>{" "}
               Airtime, data, electricity meters (
               <code className="font-mono">1111111111111</code>), and smartcards
-              (<code className="font-mono">1212121212</code>) run against VTpass
-              sandbox / deterministic{" "}
-              <code className="font-mono">MockProvider</code> without charging
-              live telcos.
+              (<code className="font-mono">1212121212</code>) are dummy
+              deliveries from Fibup&apos;s own provider. No other biller is
+              called.
             </p>
           </CardContent>
         </Card>

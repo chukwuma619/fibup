@@ -30,7 +30,9 @@ export type MockProviderOptions = {
 }
 
 /**
- * Deterministic stand-in for VTpass sandbox phones, meters, and smartcards.
+ * Fibup's own fulfillment provider. It never calls a telco or biller.
+ * Preset phones, meters, and smartcards return deterministic dummy results
+ * so a real Fiber hold invoice can settle or refund on testnet.
  * A stored purchase is replayed by requery, including timeout and empty body.
  */
 export class MockProvider implements Provider {
@@ -186,13 +188,16 @@ function sandboxStatus(
     case SANDBOX_PENDING_PHONE:
       return "pending"
     case SANDBOX_TIMEOUT_PHONE:
-      return { code: "timeout", message: "VTpass request timed out" }
+      return { code: "timeout", message: "fulfillment request timed out" }
     case SANDBOX_NO_RESPONSE_PHONE:
-      return { code: "no_response", message: "VTpass returned no response" }
+      return {
+        code: "no_response",
+        message: "fulfillment returned no response",
+      }
     case SANDBOX_UNEXPECTED_PHONE:
       return {
         code: "unexpected",
-        message: "VTpass response did not match the documented shape",
+        message: "fulfillment response did not match the expected shape",
       }
     default:
       return "failed"

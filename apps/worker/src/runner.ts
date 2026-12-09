@@ -29,7 +29,6 @@ export async function runOnce(input: RunOnceInput): Promise<RunOnceResult> {
     currency: input.currency ?? "Fibt",
     hashAlgorithm: input.hashAlgorithm ?? "ckb_hash",
     holdWindowMs: input.holdWindowMs ?? DEFAULT_HOLD_DEADLINE_MS,
-    failoverOrder: input.failoverOrder ?? [],
     seenOrderIds: new Set<string>(),
     now: input.now ?? new Date(),
     result: emptyResult(),

@@ -5,11 +5,6 @@ import {
   type FiberCurrency,
   type FiberHashAlgorithm,
 } from "@workspace/fiber"
-import {
-  PROVIDER_NAMES,
-  type ProviderName,
-  type VtpassKeys,
-} from "@workspace/providers"
 
 import {
   DEFAULT_HOLD_DEADLINE_MS,
@@ -31,17 +26,11 @@ export type WorkerConfig = {
   hashAlgorithm: FiberHashAlgorithm
   pollMs: number
   holdDeadlineMs: number
-  failoverProviders: ProviderName[]
-  vtpass?: {
-    keys: VtpassKeys
-    baseUrl?: string
-  }
 }
 
 export function readWorkerConfig(
   env: Record<string, string | undefined>
 ): WorkerConfig {
-  const demo = env.DEMO_MODE === "true"
   return {
     databaseUrl: required(env.DATABASE_URL, "DATABASE_URL"),
     appSecret: parseAppSecret(required(env.APP_SECRET, "APP_SECRET")),
@@ -60,8 +49,6 @@ export function readWorkerConfig(
     hashAlgorithm: readHashAlgorithm(env.FIBER_HASH_ALGORITHM),
     pollMs: readPoll(env.WORKER_POLL_MS),
     holdDeadlineMs: readHoldDeadline(env.HOLD_DEADLINE_MS),
-    failoverProviders: readFailover(env.PROVIDER_FAILOVER_ORDER),
-    vtpass: readVtpass(env, demo),
   }
 }
 
@@ -149,50 +136,6 @@ function readHoldDeadline(value: string | undefined): number {
     )
   }
   return parsed
-}
-
-function readFailover(value: string | undefined): ProviderName[] {
-  const trimmed = value?.trim() ?? ""
-  if (trimmed === "") return []
-  const result: ProviderName[] = []
-  for (const part of trimmed.split(",")) {
-    const name = part.trim()
-    if (name === "") continue
-    if (!PROVIDER_NAMES.includes(name as ProviderName)) {
-      throw new Error(`PROVIDER_FAILOVER_ORDER has unknown provider: ${name}`)
-    }
-    const provider = name as ProviderName
-    if (!result.includes(provider)) {
-      result.push(provider)
-    }
-  }
-  return result
-}
-
-function readVtpass(
-  env: Record<string, string | undefined>,
-  demo: boolean
-): WorkerConfig["vtpass"] {
-  const apiKey = env.VTPASS_API_KEY?.trim() ?? ""
-  const publicKey = env.VTPASS_PUBLIC_KEY?.trim() ?? ""
-  const secretKey = env.VTPASS_SECRET_KEY?.trim() ?? ""
-  const present = [apiKey, publicKey, secretKey].filter((key) => key !== "")
-  if (present.length === 0) {
-    if (demo) return undefined
-    throw new Error(
-      "VTPASS_API_KEY, VTPASS_PUBLIC_KEY, and VTPASS_SECRET_KEY are required"
-    )
-  }
-  if (present.length !== 3) {
-    throw new Error(
-      "VTPASS_API_KEY, VTPASS_PUBLIC_KEY, and VTPASS_SECRET_KEY must all be set"
-    )
-  }
-  const baseUrl = env.VTPASS_BASE_URL?.trim()
-  return {
-    keys: { apiKey, publicKey, secretKey },
-    baseUrl: baseUrl === "" ? undefined : baseUrl,
-  }
 }
 
 function required(value: string | undefined, name: string): string {

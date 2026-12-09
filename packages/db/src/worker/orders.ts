@@ -19,10 +19,7 @@ import {
   type FiberHashAlgorithm,
   type FiberInvoiceStatus,
 } from "@workspace/fiber"
-import {
-  assertPurchaseRequestId,
-  type ProviderName,
-} from "@workspace/providers"
+import { assertPurchaseRequestId } from "@workspace/providers"
 
 import { getDb } from "../client.ts"
 import { OrderConflict } from "../errors.ts"
@@ -435,51 +432,6 @@ export async function scheduleRequery(
     updatedAt: now,
   })
   return updated === null ? null : toWorkerOrder(updated)
-}
-
-export async function switchProviderForFailover(
-  id: string,
-  input: {
-    fromProvider: ProviderName
-    toProvider: ProviderName
-    requestId: string
-    error: string
-    now?: Date
-  }
-): Promise<WorkerOrder | null> {
-  const now = input.now ?? new Date()
-  const idForProvider = assertPurchaseRequestId(input.requestId, now)
-  const row = await getOrderRow(id)
-  if (row === null || row.status !== "purchasing") return null
-  if (row.provider !== input.fromProvider) return null
-  if (row.fiberStatus !== "Received") {
-    throw new OrderConflict("payment is not held")
-  }
-  if (row.holdDeadlineAt !== null && row.holdDeadlineAt <= now) {
-    throw new OrderConflict("hold window has ended")
-  }
-  return notifyUpdated(
-    await updateOrder(
-      id,
-      ["purchasing"],
-      {
-        provider: input.toProvider,
-        requestId: idForProvider,
-        providerStatus: "purchasing",
-        providerRef: null,
-        providerToken: null,
-        nextCheckAt: null,
-        attemptCount: 0,
-        lastError: errorText(input.error),
-        updatedAt: now,
-      },
-      and(
-        eq(orders.provider, input.fromProvider),
-        eq(orders.fiberStatus, "Received"),
-        or(isNull(orders.holdDeadlineAt), gt(orders.holdDeadlineAt, now))
-      )
-    )
-  )
 }
 
 export async function recordProviderResult(

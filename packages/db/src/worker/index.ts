@@ -50,6 +50,5 @@ export {
   completeCapturedDelivery,
   sealUnpaidOrder,
   storePreimage,
-  switchProviderForFailover,
 } from "./orders.ts"
 export { freshPriceTick, insertPriceTick, latestPriceTick } from "./ticks.ts"

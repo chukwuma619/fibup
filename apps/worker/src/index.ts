@@ -2,11 +2,7 @@ import { closeDb, createDb, setDb } from "@workspace/db"
 import { listenOrderEvents } from "@workspace/db/events"
 import { getWorkerOrderByRequestId } from "@workspace/db/worker"
 import { FiberClient } from "@workspace/fiber"
-import {
-  MockProvider,
-  VtpassProvider,
-  type TopupRequest,
-} from "@workspace/providers"
+import { MockProvider, type TopupRequest } from "@workspace/providers"
 
 import { readWorkerConfig } from "./config.ts"
 import { refreshLiquidity } from "./jobs/liquidity.ts"
@@ -38,11 +34,6 @@ const providers: WorkerProviders = {
       return request
     },
   }),
-}
-if (config.vtpass !== undefined) {
-  providers.vtpass = new VtpassProvider(config.vtpass.keys, {
-    baseUrl: config.vtpass.baseUrl,
-  })
 }
 
 let stopped = false
@@ -126,7 +117,6 @@ try {
         currency: config.currency,
         hashAlgorithm: config.hashAlgorithm,
         holdWindowMs: config.holdDeadlineMs,
-        failoverOrder: config.failoverProviders,
         now: new Date(),
       })
       for (const failure of result.failures) {

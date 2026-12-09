@@ -226,7 +226,7 @@ export const SANDBOX_PRESETS: readonly SandboxPreset[] = [
     id: "airtime-timeout",
     label: "Gateway Timeout",
     badge: "Retries",
-    description: "Simulates VTpass timeout with 014 idempotent requery",
+    description: "Simulated gateway timeout; the same request is retried",
     product: "airtime",
     network: "glo",
     recipient: SANDBOX_TIMEOUT_PHONE,

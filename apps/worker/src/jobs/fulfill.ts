@@ -10,14 +10,12 @@ import {
   recordProviderResult,
   scheduleCaptureCheck,
   scheduleRequery,
-  switchProviderForFailover,
   type WorkerOrder,
 } from "@workspace/db/worker"
 import {
   ProviderError,
   lagosRequestId,
   newRequestId,
-  type ProviderName,
   type TopupRequest,
   type TopupResult,
 } from "@workspace/providers"
@@ -72,7 +70,7 @@ export async function buyOrder(
     return
   }
   if (outcome.kind === "invalid") {
-    await failoverOrRefund(ctx, started, started.requestId, outcome.error)
+    await failPurchase(ctx, started, started.requestId)
     return
   }
   ctx.result.purchased += 1
@@ -236,70 +234,6 @@ async function applyProvider(
   )
   if (updated === null) return
   if (updated.status === "settling") await settleOrder(ctx, updated)
-}
-
-async function failoverOrRefund(
-  ctx: JobContext,
-  order: WorkerOrder,
-  ref: string,
-  reason: string
-): Promise<void> {
-  const backup = nextFailoverProvider(ctx, order.provider)
-  if (backup !== null && !holdClosed(order, ctx.now)) {
-    const switched = await switchProviderForFailover(order.id, {
-      fromProvider: order.provider,
-      toProvider: backup,
-      requestId: newRequestId(ctx.now),
-      error: reason,
-      now: ctx.now,
-    })
-    if (switched !== null && switched.requestId !== null) {
-      const outcome = await readTopup(
-        providerFor(ctx.providers, switched.provider).purchase(
-          topupRequest(switched, switched.requestId)
-        )
-      )
-      if (outcome.kind === "retry") {
-        await markPurchasePendingRequery(switched.id, {
-          nextCheckAt: nextRequeryAt(0, ctx.now),
-          error: outcome.error,
-          now: ctx.now,
-        })
-        return
-      }
-      if (outcome.kind === "invalid") {
-        await failPurchase(ctx, switched, switched.requestId)
-        return
-      }
-      ctx.result.purchased += 1
-      await applyProvider(ctx, switched, outcome.result)
-      return
-    }
-  }
-
-  const failed = await recordProviderResult(
-    order.id,
-    { status: "failed", ref },
-    ctx.now
-  )
-  if (failed === null) return
-  await finishRefund(ctx, failed)
-}
-
-function nextFailoverProvider(
-  ctx: JobContext,
-  current: ProviderName
-): ProviderName | null {
-  if (ctx.failoverOrder.length === 0) return null
-  const idx = ctx.failoverOrder.indexOf(current)
-  const candidates =
-    idx === -1 ? ctx.failoverOrder : ctx.failoverOrder.slice(idx + 1)
-  for (const candidate of candidates) {
-    if (candidate !== current && ctx.providers[candidate] !== undefined) {
-      return candidate
-    }
-  }
-  return null
 }
 
 async function failPurchase(
