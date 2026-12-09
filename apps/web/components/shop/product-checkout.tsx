@@ -368,7 +368,7 @@ export function ProductCheckout({
       {/* Main 2-Column Split */}
       <div className="grid gap-10 lg:grid-cols-[0.95fr_1.05fr] lg:items-start lg:gap-16">
         {/* Left: Serene Brand Showcase Stage */}
-        <div className="relative flex aspect-[4/3] items-center justify-center rounded-2xl bg-muted/55 p-8 sm:aspect-square sm:p-14">
+        <div className="relative flex aspect-4/3 items-center justify-center rounded-2xl bg-muted/55 p-8 sm:aspect-square sm:p-14">
           <button
             type="button"
             onClick={handleCopyProductLink}
@@ -382,7 +382,7 @@ export function ProductCheckout({
             )}
           </button>
 
-          <div className="aspect-[5/3] w-full max-w-[360px] overflow-hidden rounded-xl shadow-md ring-1 ring-foreground/8">
+          <div className="aspect-5/3 w-full max-w-90 overflow-hidden rounded-xl shadow-md ring-1 ring-foreground/8">
             <Image
               src={product.image}
               alt={product.name}
