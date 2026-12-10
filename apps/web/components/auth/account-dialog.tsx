@@ -1,18 +1,16 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import {
   FingerprintIcon,
   KeyRoundIcon,
   LogOutIcon,
-  MailIcon,
   SparklesIcon,
   UserIcon,
 } from "lucide-react"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -29,11 +27,6 @@ import {
   FieldLabel,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import {
-  InputOTP,
-  InputOTPGroup,
-  InputOTPSlot,
-} from "@/components/ui/input-otp"
 import { Separator } from "@/components/ui/separator"
 import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -44,64 +37,71 @@ import type { ServerUser } from "@/lib/session"
 export function AccountDialog({ user }: { user: ServerUser | null }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
+  const [name, setName] = useState("")
   const [email, setEmail] = useState("")
-  const [otp, setOtp] = useState("")
-  const [otpSent, setOtpSent] = useState(false)
+  const [password, setPassword] = useState("")
   const [fiberPubkey, setFiberPubkey] = useState(user?.fiberPubkey ?? "")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
 
-  const isGuest = user === null || user.isAnonymous
+  const isGuest = user === null || user.isAnonymous === true
 
-  async function handleSendOtp(e: React.FormEvent) {
+  useEffect(() => {
+    setFiberPubkey(user?.fiberPubkey ?? "")
+  }, [user?.fiberPubkey])
+
+  function finish(title: string, description?: string) {
+    toast.add({
+      type: "success",
+      title,
+      description,
+    })
+    setOpen(false)
+    setPassword("")
+    router.refresh()
+  }
+
+  async function handleEmailSignIn(e: React.FormEvent) {
     e.preventDefault()
     setError(null)
     setNotice(null)
     setBusy(true)
     try {
-      const res = await authClient.emailOtp.sendVerificationOtp({
+      const { error: signInError } = await authClient.signIn.email({
         email: email.trim(),
-        type: "sign-in",
+        password,
       })
-      if (res.error) {
-        setError(res.error.message ?? "Could not send verification code")
-      } else {
-        setOtpSent(true)
-        setNotice("6-digit verification code sent to your email.")
+      if (signInError) {
+        setError(signInError.message ?? "Could not sign in")
+        return
       }
+      finish("Signed in to Fibup", "Your orders and saved contacts are now synced.")
     } catch {
-      setError("Failed to send verification code")
+      setError("Could not sign in")
     } finally {
       setBusy(false)
     }
   }
 
-  async function handleVerifyOtp(e: React.FormEvent) {
+  async function handleEmailSignUp(e: React.FormEvent) {
     e.preventDefault()
     setError(null)
     setNotice(null)
     setBusy(true)
     try {
-      const res = await authClient.signIn.emailOtp({
+      const { error: signUpError } = await authClient.signUp.email({
+        name: name.trim(),
         email: email.trim(),
-        otp: otp.trim(),
+        password,
       })
-      if (res.error) {
-        setError(res.error.message ?? "Invalid verification code")
-      } else {
-        toast.add({
-          type: "success",
-          title: "Signed in to Fibup",
-          description: "Your orders and saved contacts are now synced.",
-        })
-        setOtpSent(false)
-        setOtp("")
-        setOpen(false)
-        router.refresh()
+      if (signUpError) {
+        setError(signUpError.message ?? "Could not create account")
+        return
       }
+      finish("Account created", "Your orders and saved contacts are now synced.")
     } catch {
-      setError("Failed to verify code")
+      setError("Could not create account")
     } finally {
       setBusy(false)
     }
@@ -116,12 +116,7 @@ export function AccountDialog({ user }: { user: ServerUser | null }) {
       if (res.error) {
         setError(res.error.message ?? "Passkey sign-in failed")
       } else {
-        toast.add({
-          type: "success",
-          title: "Signed in with Passkey",
-        })
-        setOpen(false)
-        router.refresh()
+        finish("Signed in with Passkey")
       }
     } catch {
       setError("Passkey sign-in cancelled or unavailable")
@@ -161,22 +156,17 @@ export function AccountDialog({ user }: { user: ServerUser | null }) {
     setNotice(null)
     setBusy(true)
     try {
-      const res = await fetch("/api/profile", {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ fiberPubkey }),
+      const cleaned = fiberPubkey.trim().toLowerCase()
+      const { error: updateError } = await authClient.updateUser({
+        fiberPubkey: cleaned,
       })
-      const data = (await res.json()) as {
-        fiberPubkey?: string | null
-        error?: string
+      if (updateError) {
+        setError(updateError.message ?? "Could not save Fiber pubkey")
+        return
       }
-      if (!res.ok) {
-        setError(data.error ?? "Could not save Fiber pubkey")
-      } else {
-        setFiberPubkey(data.fiberPubkey ?? "")
-        setNotice("Saved Fiber node pubkey for rewards.")
-        router.refresh()
-      }
+      setFiberPubkey(cleaned)
+      setNotice("Saved Fiber node pubkey for rewards.")
+      router.refresh()
     } catch {
       setError("Failed to update profile")
     } finally {
@@ -213,16 +203,13 @@ export function AccountDialog({ user }: { user: ServerUser | null }) {
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <div className="flex items-center gap-2">
-            <DialogTitle>
-              {isGuest ? "Sign in to Fibup" : "Fibup Account"}
-            </DialogTitle>
-            {!isGuest && <Badge variant="default">Verified</Badge>}
-          </div>
+          <DialogTitle>
+            {isGuest ? "Sign in to Fibup" : "Fibup Account"}
+          </DialogTitle>
           <DialogDescription>
             {isGuest
-              ? "Checkout works instantly without an account. Sign in with Email or Passkey to sync your orders and saved contacts across devices."
-              : `Signed in as ${user.email}. Your orders and saved contacts sync automatically.`}
+              ? "Checkout works as a guest. Sign in to keep orders and saved contacts on your account."
+              : `Signed in as ${user.email}. Your orders and saved contacts stay with this account.`}
           </DialogDescription>
         </DialogHeader>
 
@@ -239,98 +226,112 @@ export function AccountDialog({ user }: { user: ServerUser | null }) {
         )}
 
         {isGuest ? (
-          <Tabs defaultValue="otp">
+          <Tabs defaultValue="sign-in">
             <TabsList className="w-full">
-              <TabsTrigger value="otp">
-                <MailIcon data-icon="inline-start" />
-                Email Code
-              </TabsTrigger>
-              <TabsTrigger value="passkey">
-                <FingerprintIcon data-icon="inline-start" />
-                Passkey
-              </TabsTrigger>
+              <TabsTrigger value="sign-in">Sign in</TabsTrigger>
+              <TabsTrigger value="sign-up">Sign up</TabsTrigger>
+              <TabsTrigger value="passkey">Passkey</TabsTrigger>
             </TabsList>
 
-            <TabsContent value="otp" className="pt-3">
-              {!otpSent ? (
-                <form onSubmit={handleSendOtp}>
-                  <FieldGroup>
-                    <Field>
-                      <FieldLabel htmlFor="fibup-otp-email">
-                        Email address
-                      </FieldLabel>
-                      <Input
-                        id="fibup-otp-email"
-                        type="email"
-                        required
-                        placeholder="you@example.com"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                      />
-                      <FieldDescription>
-                        We&apos;ll send a 6-digit login code. No password
-                        needed.
-                      </FieldDescription>
-                    </Field>
-                    <Button
-                      type="submit"
-                      disabled={busy}
-                      className="fibup-press w-full"
-                    >
-                      {busy && <Spinner data-icon="inline-start" />}
-                      Continue with Email
-                    </Button>
-                  </FieldGroup>
-                </form>
-              ) : (
-                <form onSubmit={handleVerifyOtp}>
-                  <FieldGroup>
-                    <Field>
-                      <FieldLabel>
-                        Enter 6-digit code sent to {email}
-                      </FieldLabel>
-                      <InputOTP maxLength={6} value={otp} onChange={setOtp}>
-                        <InputOTPGroup>
-                          <InputOTPSlot index={0} />
-                          <InputOTPSlot index={1} />
-                          <InputOTPSlot index={2} />
-                          <InputOTPSlot index={3} />
-                          <InputOTPSlot index={4} />
-                          <InputOTPSlot index={5} />
-                        </InputOTPGroup>
-                      </InputOTP>
-                    </Field>
-                    <div className="flex gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        disabled={busy}
-                        onClick={() => {
-                          setOtpSent(false)
-                          setOtp("")
-                        }}
-                      >
-                        Back
-                      </Button>
-                      <Button
-                        type="submit"
-                        disabled={busy || otp.length !== 6}
-                        className="fibup-press flex-1"
-                      >
-                        {busy && <Spinner data-icon="inline-start" />}
-                        Verify &amp; Sign in
-                      </Button>
-                    </div>
-                  </FieldGroup>
-                </form>
-              )}
+            <TabsContent value="sign-in" className="pt-3">
+              <form onSubmit={handleEmailSignIn}>
+                <FieldGroup>
+                  <Field>
+                    <FieldLabel htmlFor="fibup-email">Email address</FieldLabel>
+                    <Input
+                      id="fibup-email"
+                      type="email"
+                      required
+                      autoComplete="email"
+                      placeholder="you@example.com"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="fibup-password">Password</FieldLabel>
+                    <Input
+                      id="fibup-password"
+                      type="password"
+                      required
+                      minLength={8}
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                    />
+                  </Field>
+                  <Button
+                    type="submit"
+                    disabled={busy}
+                    className="fibup-press w-full"
+                  >
+                    {busy && <Spinner data-icon="inline-start" />}
+                    Sign in
+                  </Button>
+                </FieldGroup>
+              </form>
+            </TabsContent>
+
+            <TabsContent value="sign-up" className="pt-3">
+              <form onSubmit={handleEmailSignUp}>
+                <FieldGroup>
+                  <Field>
+                    <FieldLabel htmlFor="fibup-name">Name</FieldLabel>
+                    <Input
+                      id="fibup-name"
+                      required
+                      autoComplete="name"
+                      placeholder="Ada Lovelace"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="fibup-signup-email">
+                      Email address
+                    </FieldLabel>
+                    <Input
+                      id="fibup-signup-email"
+                      type="email"
+                      required
+                      autoComplete="email"
+                      placeholder="you@example.com"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="fibup-signup-password">
+                      Password
+                    </FieldLabel>
+                    <Input
+                      id="fibup-signup-password"
+                      type="password"
+                      required
+                      minLength={8}
+                      autoComplete="new-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                    />
+                    <FieldDescription>At least 8 characters.</FieldDescription>
+                  </Field>
+                  <Button
+                    type="submit"
+                    disabled={busy}
+                    className="fibup-press w-full"
+                  >
+                    {busy && <Spinner data-icon="inline-start" />}
+                    Create account
+                  </Button>
+                </FieldGroup>
+              </form>
             </TabsContent>
 
             <TabsContent value="passkey" className="pt-3">
               <div className="flex flex-col gap-3">
                 <p className="text-xs text-muted-foreground">
-                  Sign in with a Passkey you previously registered, or sign in
-                  with Email first to bind a new Passkey to your account.
+                  Sign in with a passkey you already registered. Create an
+                  account first if this device does not have one yet.
                 </p>
                 <Button
                   type="button"
@@ -354,7 +355,7 @@ export function AccountDialog({ user }: { user: ServerUser | null }) {
               <div className="flex flex-col gap-0.5">
                 <span className="text-xs font-medium">Biometric Passkey</span>
                 <span className="text-xs text-muted-foreground">
-                  Instant sign-in without email codes
+                  Instant sign-in on this device
                 </span>
               </div>
               <Button

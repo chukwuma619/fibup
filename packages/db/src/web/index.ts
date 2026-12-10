@@ -41,4 +41,4 @@ export {
   listSavedRecipients,
 } from "./recipients.ts"
 export { freshPriceTick, latestPriceTick } from "./ticks.ts"
-export { migrateAnonymousUserData, updateUserFiberPubkey } from "./users.ts"
+export { migrateAnonymousUserData } from "./users.ts"

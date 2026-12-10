@@ -114,7 +114,7 @@ The diagram is the intended product flow. The order API and checkout UI are not 
 Fibup uses **[Better Auth](https://www.better-auth.com)** (`better-auth` + `@better-auth/passkey`) mounted at `/api/auth/[...all]` in `apps/web` and backed by local Postgres (`packages/db`). It is designed so buyers, wallet-less Nigerian family requesters, judges, and AI agents can transact immediately without hitting a mandatory login wall, while letting returning users upgrade to a persistent cross-device account:
 
 - **Anonymous guest sessions (default — zero login wall).** On first visit, Better Auth's `anonymous` plugin issues an HTTP-only DB-backed session so anyone can lock a 10-minute CKB quote, pay a Fiber hold invoice (via Fiber Studio or the optional hosted testnet demo buyer wallet), watch the live dual-track timeline, save recipients, and create pay-for-me links immediately. Receipts also remain accessible via unguessable capability URLs (`/orders/[id]?token=...`).
-- **Optional passwordless upgrade (Email OTP + Passkeys).** Returning users who want cross-device order history, saved recipients, and pay-for-me management sign in with a **6-digit Email OTP** (sent via Resend; logged to console in local dev) or a **WebAuthn Passkey** (Face ID, Touch ID, or hardware security key). Better Auth's `anonymous({ onLinkAccount })` hook automatically migrates the guest session's orders, saved recipients, and pay-for-me links into the permanent user account.
+- **Email and password, plus passkeys.** A guest can create an account or sign in with email and password, or with a WebAuthn passkey (Face ID, Touch ID, or a hardware key). Better Auth's `anonymous({ onLinkAccount })` hook moves that guest's orders, saved recipients, and pay-for-me links onto the account.
 - **Wallet-agnostic & non-custodial.** Authentication never creates or touches Fiber keys. Family requesters in Nigeria need no crypto wallet to create or track `/pay/[slug]` links (with WhatsApp share and OpenGraph previews); buyers pay from Fiber Studio and can optionally attach a Fiber node pubkey to their profile later for keysend cashback or POS/agent payouts.
 - **AI agents (HTTP 402).** `POST /api/402/topup` remains stateless and API-keyless: it returns `402 Payment Required` with a Fiber hold invoice and a per-order bearer token for polling `GET /api/402/orders/[id]`.
 - **Trust boundary preserved.** Better Auth lives strictly in `apps/web` and `packages/db`; `apps/worker` only processes orders and never handles user sessions.
@@ -133,7 +133,7 @@ Fibup is more than "pay for airtime with CKB". These are the features planned fo
 | Hosted testnet demo wallet (optional one-click pay) | Alongside the primary non-custodial Fiber Studio QR/copy flow, `apps/web` writes a rate-limited `demo_pay_requested` flag in Postgres and `apps/worker` triggers a capped testnet buyer `fnn` node (`Demo Buyer fnn → Studio LSP → Fibup Merchant fnn`) so judges without a local node can test real `Inflight → Settled` and `Inflight → Auto-Refunded` flows in one click | Built  |
 | Multi-hop routing with fee preview                  | Payments route through an intermediary testnet node, not just a direct channel; the UI previews the routing fee and hops with `send_payment` `dry_run` via the demo buyer node, CLI agent, and Fiber Studio                                                                                                                                                                 | Built  |
 | "Top up family" pay-for-me links                    | Someone in Nigeria creates a request link (`/pay/[slug]`) with WhatsApp share and OpenGraph preview cards; a relative anywhere pays it from their own Fiber wallet                                                                                                                                                                                                          | Built  |
-| Saved recipients and one-tap reorder                | Store frequent numbers and meters in a Better Auth `anonymous` session with one-click upgrade to Email OTP or Passkey for cross-device history, saved recipients, and pay-for-me management                                                                                                                                                                                                     | Built  |
+| Saved recipients and one-tap reorder                | Store frequent numbers and meters in a Better Auth `anonymous` session. Email and password, or a passkey, keeps history and saved recipients on the account                                                                                                                                                                                                                   | Built  |
 
 ### Plus (also in scope for the submission)
 
@@ -160,7 +160,7 @@ Partner with airtime, data, electricity, TV, eSIM, and gift-card providers so mo
 | **CoinGecko + Binance**       | `apps/worker` polls mainnet `nervos-network` CKB/NGN (with a free Demo API key) cross-checked against Binance `CKBUSDT` from the non-US VPS and caches verified ticks in Postgres (rejects >5% divergence, 60s cache, 5-minute staleness stop) so `apps/web` on Vercel avoids Binance HTTP 451 and keyless CoinGecko 429s | Worker cache built                                                |
 | **Fiber Studio + Studio LSP** | Recommended non-custodial buyer wallet and inbound liquidity channel pair                                                                                                                                                                                                                                                 | External wallet                                                   |
 | **Postgres**                  | Local Homebrew Postgres. Persistent Better Auth tables (`user`, `session`, `account`, `verification`, `passkey`), orders, AES-256-GCM encrypted preimages, saved recipients, and pay-for-me requests                                                                                                                      | Orders and price ticks built (`packages/db`); auth tables planned |
-| **Better Auth + Resend**      | Self-hosted passwordless auth in `apps/web`: `anonymous` guest sessions (`onLinkAccount` guest-to-user migration), WebAuthn Passkeys (`@better-auth/passkey`), and 6-digit Email OTP (`emailOTP` via Resend)                                                                                                              | Planned                                                           |
+| **Better Auth**               | Self-hosted auth in `apps/web`: `anonymous` guest sessions (`onLinkAccount` guest-to-user migration), email and password, and WebAuthn Passkeys (`@better-auth/passkey`)                                                                                                                                                | Built                                                             |
 
 ## Architecture
 
@@ -186,7 +186,7 @@ Monorepo (`chukwuma619/fibup`), Bun workspaces + Turborepo. Shared ESLint (`esli
 - [Turborepo](https://turbo.build)
 - TypeScript, Node `>=20.9.0`
 - Next.js 16 (App Router) and shadcn/ui for the web app
-- [Better Auth](https://www.better-auth.com) (anonymous guest sessions, WebAuthn Passkeys, Email OTP via Resend) on local Postgres
+- [Better Auth](https://www.better-auth.com) (anonymous guest sessions, email and password, WebAuthn Passkeys) on local Postgres
 - Fiber Network `fnn` on testnet (currency `Fibt`) for payments
 - Fibup's own `MockProvider` for dummy airtime, data, eSIMs, gift cards, electricity, and TV. The website and Fiber payments stay real testnet CKB.
 
@@ -262,8 +262,7 @@ Planned for the web app:
 ```
 BETTER_AUTH_SECRET=          # 32+ byte secret for Better Auth sessions and cookies
 BETTER_AUTH_URL=             # Public app origin (e.g. http://localhost:3000); required for Passkey RP origin
-RESEND_API_KEY=              # Optional in dev (OTP logs to console); sends 6-digit Email OTP codes in production
-EMAIL_FROM=                  # Sender address for Email OTP (e.g. Fibup <noreply@fibup.app>)
+# Email verification is off. RESEND_API_KEY and EMAIL_FROM are unused.
 DEMO_BUYER_FIBER_RPC_URL=    # Optional; localhost testnet-only capped demo buyer node (worker-only, routes via Studio LSP)
 ```
 
@@ -274,10 +273,10 @@ Fibup targets the Nervos Community Catalyst **"Show Me the Use Case: Fiber Netwo
 | Judging criterion                     | How Fibup addresses it                                                                                                                                                                                                                                 |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Functional completeness**           | Full end-to-end hold → delivery → settle/cancel worker, checkout UI, electricity/TV bills, pay-for-me links, and runnable HTTP 402 agent flow                                                                                                          |
-| **User flow & experience**            | Guest-first checkout via Better Auth `anonymous` sessions (upgradable to Passkey or Email OTP with automatic history migration), dual-track live timeline (`Fiber HTLC` + `Provider`), and one-click hosted testnet demo wallet alongside Fiber Studio |
+| **User flow & experience**            | Guest-first checkout via Better Auth `anonymous` sessions (email and password, or a passkey, with automatic history migration), dual-track live timeline (`Fiber HTLC` + `Provider`), and one-click hosted testnet demo wallet alongside Fiber Studio |
 | **Relevance to Fiber & CKB**          | Native hold invoices (`new_invoice` without preimage), `settle_invoice` / `cancel_invoice`, preimage proof (`ckb_hash`/`sha256`), multi-hop `send_payment` `dry_run`, and RUSD/keysend roadmap                                                         |
 | **Technical soundness**               | Strict trust boundary (`apps/web` never touches `fnn` or preimages; `apps/worker` never handles user auth), AES-256-GCM preimage storage, idempotent `requestId` requery, automated money-safety tests                                                 |
-| **User friendliness**                 | NGN-first pricing with clear mainnet quote label, plain-language "held in flight" status, zero-password sign-in (Passkey / Email OTP), saved recipients, and wallet-less family request links                                                          |
+| **User friendliness**                 | NGN-first pricing with clear mainnet quote label, plain-language "held in flight" status, email and password sign-in, saved recipients, and wallet-less family request links                                                          |
 | **Market viability**                  | Solves Bitrefill's post-settlement Lightning refund gap; targets Nigeria's $21.3B remittance diaspora and recurring utility spend with a clear 2% spread + 2–3.5% reseller margin                                                                      |
 | **Documentation quality**             | Per-package READMEs, runnable spike/agent scripts, and an in-app `/evidence` + `docs/` pack (state machine, threat model, API docs, unit economics)                                                                                                    |
 | **Practical usefulness**              | Protects buyers from lost funds on failed telco/meter deliveries—settling prepaid electricity only when a 20-digit meter token is issued                                                                                                               |
@@ -289,7 +288,7 @@ Hackathon deadline: Fri 18 Dec 2026 23:59 UTC (Sat 19 Dec, 00:59 Africa/Lagos). 
 
 Already in the repo: Fiber hold-invoice client and CLI spike, CKB/NGN pricing, Fibup's dummy fulfillment provider, `packages/db` (price ticks, orders, capability tokens, and AES-256-GCM preimages), and `apps/worker` (price poll plus the hold, settle, and cancel order machine).
 
-Still to build: Better Auth tables in `packages/db` and Better Auth itself (`anonymous`, `emailOTP`, and `passkey` in `apps/web`), checkout UI (quote, invoice copy/QR, dual-track timeline, hosted testnet demo wallet, in-browser receipt verifier), saved recipients, pay-for-me links, electricity and TV bills, HTTP 402 endpoint + `scripts/agent-402-demo.ts`, `/evidence` + `docs/`, and the demo video. Scheduled top-ups are also in Plus scope; gift cards and CKB cashback remain stretch items.
+Still to build: Better Auth tables in `packages/db` and Better Auth itself (`anonymous`, email sign-in, and `passkey` in `apps/web`), checkout UI (quote, invoice copy/QR, dual-track timeline, hosted testnet demo wallet, in-browser receipt verifier), saved recipients, pay-for-me links, electricity and TV bills, HTTP 402 endpoint + `scripts/agent-402-demo.ts`, `/evidence` + `docs/`, and the demo video. Scheduled top-ups are also in Plus scope; gift cards and CKB cashback remain stretch items.
 
 ## What is mocked or sandboxed
 

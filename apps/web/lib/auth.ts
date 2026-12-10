@@ -1,96 +1,86 @@
-import { betterAuth } from "better-auth"
-import { drizzleAdapter } from "better-auth/adapters/drizzle"
-import { nextCookies } from "better-auth/next-js"
-import { anonymous } from "better-auth/plugins/anonymous"
-import { emailOTP } from "better-auth/plugins/email-otp"
 import { passkey } from "@better-auth/passkey"
-import { Resend } from "resend"
+import { APIError } from "better-auth/api"
+import { drizzleAdapter } from "better-auth/adapters/drizzle"
+import { betterAuth } from "better-auth"
+import { nextCookies } from "better-auth/next-js"
+import { anonymous } from "better-auth/plugins"
 
 import { authSchema, getDb, migrateAnonymousUserData } from "@workspace/db/web"
 
-const DEV_FALLBACK_SECRET =
-  "fibup-dev-only-auth-secret-change-in-production-32b"
+const COMPRESSED_PUBKEY_PATTERN = /^(02|03)[0-9a-f]{64}$/
 
-function buildAuth() {
-  const baseURL = (
-    process.env.BETTER_AUTH_URL?.trim() || "http://localhost:3000"
-  ).replace(/\/+$/, "")
-  const parsedUrl = new URL(baseURL)
-  const secret =
-    process.env.BETTER_AUTH_SECRET?.trim() ||
-    (process.env.NODE_ENV === "production" ? "" : DEV_FALLBACK_SECRET)
+const FIBER_PUBKEY_ERROR =
+  "Fiber pubkey must be a 66-character compressed secp256k1 hex key starting with 02 or 03"
 
-  return betterAuth({
-    database: drizzleAdapter(getDb(), {
-      provider: "pg",
-      schema: authSchema,
-    }),
-    secret,
-    baseURL,
-    user: {
-      additionalFields: {
-        fiberPubkey: {
-          type: "string",
-          required: false,
-          defaultValue: null,
-          input: false,
-        },
+function authBaseURL(): string {
+  return (process.env.BETTER_AUTH_URL?.trim() || "http://localhost:3000").replace(
+    /\/+$/,
+    ""
+  )
+}
+
+function normalizeFiberPubkey(value: unknown): string | null {
+  if (value == null) return null
+  if (typeof value !== "string") {
+    throw new APIError("BAD_REQUEST", { message: FIBER_PUBKEY_ERROR })
+  }
+  const cleaned = value.trim().toLowerCase()
+  if (cleaned.length === 0) return null
+  if (!COMPRESSED_PUBKEY_PATTERN.test(cleaned)) {
+    throw new APIError("BAD_REQUEST", { message: FIBER_PUBKEY_ERROR })
+  }
+  return cleaned
+}
+
+function withFiberPubkey<T extends Record<string, unknown>>(data: T): T {
+  if (!Object.hasOwn(data, "fiberPubkey")) return data
+  return { ...data, fiberPubkey: normalizeFiberPubkey(data.fiberPubkey) }
+}
+
+const baseURL = authBaseURL()
+const origin = new URL(baseURL)
+
+export const auth = betterAuth({
+  database: drizzleAdapter(getDb(), {
+    provider: "pg",
+    schema: authSchema,
+  }),
+  baseURL,
+  emailAndPassword: {
+    enabled: true,
+  },
+  user: {
+    additionalFields: {
+      fiberPubkey: {
+        type: "string",
+        required: false,
+        defaultValue: null,
       },
     },
-    plugins: [
-      anonymous({
-        onLinkAccount: async ({ anonymousUser, newUser }) => {
-          await migrateAnonymousUserData(anonymousUser.user.id, newUser.user.id)
-        },
-      }),
-      emailOTP({
-        otpLength: 6,
-        expiresIn: 600,
-        sendVerificationOTP: async ({ email, otp, type }) => {
-          await sendOtpEmail({ email, otp, type })
-        },
-      }),
-      passkey({
-        rpID: parsedUrl.hostname,
-        rpName: "Fibup",
-        origin: parsedUrl.origin,
-      }),
-      nextCookies(),
-    ],
-  })
-}
+  },
+  databaseHooks: {
+    user: {
+      create: {
+        before: async (user) => ({ data: withFiberPubkey(user) }),
+      },
+      update: {
+        before: async (user) => ({ data: withFiberPubkey(user) }),
+      },
+    },
+  },
+  plugins: [
+    anonymous({
+      onLinkAccount: async ({ anonymousUser, newUser }) => {
+        await migrateAnonymousUserData(anonymousUser.user.id, newUser.user.id)
+      },
+    }),
+    passkey({
+      rpID: origin.hostname,
+      rpName: "Fibup",
+      origin: origin.origin,
+    }),
+    nextCookies(),
+  ],
+})
 
-async function sendOtpEmail(input: {
-  email: string
-  otp: string
-  type: "sign-in" | "email-verification" | "forget-password" | "change-email"
-}): Promise<void> {
-  const apiKey = process.env.RESEND_API_KEY?.trim()
-  const from = process.env.EMAIL_FROM?.trim() || "Fibup <noreply@fibup.app>"
-  if (!apiKey) {
-    console.info(
-      `[Fibup Auth] Email OTP (${input.type}) for ${input.email}: ${input.otp}`
-    )
-    return
-  }
-  const resend = new Resend(apiKey)
-  await resend.emails.send({
-    from,
-    to: input.email,
-    subject: `Your Fibup verification code: ${input.otp}`,
-    text: `Use this 6-digit verification code to sign in to Fibup: ${input.otp}\n\nThis code expires in 10 minutes.`,
-  })
-}
-
-export type AuthInstance = ReturnType<typeof buildAuth>
-
-declare global {
-  var __fibupAuth: AuthInstance | undefined
-}
-
-export function getAuth(): AuthInstance {
-  if (globalThis.__fibupAuth === undefined) {
-    globalThis.__fibupAuth = buildAuth()
-  }
-  return globalThis.__fibupAuth
-}
+export type Session = typeof auth.$Infer.Session
