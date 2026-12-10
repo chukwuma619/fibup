@@ -14,13 +14,15 @@ import {
 } from "lucide-react"
 
 import { BrandCard } from "@/components/shop/brand-card"
+import { useLocale } from "@/components/locale-provider"
 import { Button } from "@/components/ui/button"
+import { countryLabel, fill } from "@/lib/i18n/labels"
+import { countryFlag } from "@/lib/markets"
 import {
-  POPULAR_HERO_SLUGS,
-  STORE_PRODUCTS,
-  detectNigerianCarrier,
-  formatNigerianPhone,
-  normalizeNigerianPhoneDigits,
+  POPULAR_BY_COUNTRY,
+  detectCarrier,
+  formatLocalPhone,
+  productsForCountry,
   type StoreCategory,
   type StoreProduct,
 } from "@/lib/store-catalog"
@@ -28,12 +30,12 @@ import { cn } from "@/lib/utils"
 
 type TabCategory = Exclude<StoreCategory, "all">
 
-const CATALOG_TABS: readonly { id: TabCategory; label: string }[] = [
-  { id: "phone-refill", label: "Phone Refills" },
-  { id: "esim", label: "eSIMs" },
-  { id: "gift-cards", label: "Gift Cards" },
-  { id: "bills", label: "Bills" },
-]
+const CATALOG_TABS = [
+  { id: "phone-refill", labelKey: "navRefills" },
+  { id: "esim", labelKey: "navEsims" },
+  { id: "gift-cards", labelKey: "navGifts" },
+  { id: "bills", labelKey: "navBills" },
+] as const
 
 export function Storefront({
   initialCategory = "phone-refill",
@@ -43,34 +45,31 @@ export function Storefront({
   initialQuery?: string
 }) {
   const router = useRouter()
+  const { country, dict, href } = useLocale()
   const [category, setCategory] = useState<TabCategory>(initialCategory)
   const [search, setSearch] = useState(initialQuery)
+  const catalog = useMemo(() => productsForCountry(country), [country])
 
   const trimmedSearch = search.trim()
 
   const detectedPhoneCarrier = useMemo(() => {
     const digitsOnly = trimmedSearch.replace(/[\s+\-()]/g, "")
-    if (!/^\d{4,14}$/.test(digitsOnly)) return null
-    return detectNigerianCarrier(trimmedSearch)
-  }, [trimmedSearch])
-
-  const normalizedPhone = useMemo(
-    () => normalizeNigerianPhoneDigits(trimmedSearch),
-    [trimmedSearch]
-  )
+    if (!/^\d{4,16}$/.test(digitsOnly)) return null
+    return detectCarrier(country, trimmedSearch)
+  }, [country, trimmedSearch])
 
   const popularHeroProducts = useMemo(
     () =>
-      POPULAR_HERO_SLUGS.map((slug) =>
-        STORE_PRODUCTS.find((item) => item.slug === slug)
-      ).filter((item): item is StoreProduct => Boolean(item)),
-    []
+      POPULAR_BY_COUNTRY[country]
+        .map((slug) => catalog.find((item) => item.slug === slug))
+        .filter((item): item is StoreProduct => Boolean(item)),
+    [catalog, country]
   )
 
   const searchResults = useMemo(() => {
     if (!trimmedSearch) return []
     const q = trimmedSearch.toLowerCase()
-    return STORE_PRODUCTS.filter(
+    return catalog.filter(
       (item) =>
         item.name.toLowerCase().includes(q) ||
         item.shortName.toLowerCase().includes(q) ||
@@ -78,23 +77,26 @@ export function Storefront({
         item.category.toLowerCase().includes(q) ||
         item.description.toLowerCase().includes(q)
     )
-  }, [trimmedSearch])
+  }, [catalog, trimmedSearch])
 
   const categoryProducts = useMemo(
-    () => STORE_PRODUCTS.filter((item) => item.category === category),
-    [category]
+    () => catalog.filter((item) => item.category === category),
+    [catalog, category]
   )
 
   function handleTabChange(next: TabCategory) {
     setCategory(next)
-    router.replace(`/?category=${next}`, { scroll: false })
+    router.replace(href(`/?category=${next}`), { scroll: false })
   }
 
   function handleSearchSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (detectedPhoneCarrier && normalizedPhone.length >= 10) {
+    if (detectedPhoneCarrier) {
+      const phone = trimmedSearch.replace(/\D/g, "")
       router.push(
-        `/shop/${detectedPhoneCarrier.slug}?recipient=${encodeURIComponent(normalizedPhone)}`
+        href(
+          `/shop/${detectedPhoneCarrier.slug}?recipient=${encodeURIComponent(phone)}`
+        )
       )
       return
     }
@@ -102,23 +104,23 @@ export function Storefront({
     el?.scrollIntoView({ behavior: "smooth" })
   }
 
+  const countryName = countryLabel(dict, country)
+
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-col px-4 sm:px-8">
       {/* Spacious Centered Hero */}
       <section className="mx-auto flex w-full max-w-3xl flex-col items-center pt-12 pb-20 text-center sm:pt-20 sm:pb-28">
         <h1 className="text-4xl leading-[1.06] font-extrabold tracking-tight uppercase sm:text-6xl">
-          <span className="text-primary">Instant</span> Refills &amp; eSIMs
+          <span className="text-primary">{dict.heroLead}</span> {dict.heroTitle}
           <br />
-          Paid with Fiber
+          {dict.heroPaid}
         </h1>
 
         <p className="mt-4 max-w-xl text-sm text-muted-foreground sm:text-base">
-          Airtime, travel eSIMs, gift cards &amp; bills across Nigeria and
-          worldwide.
+          {fill(dict.heroSubtitle, { country: countryName })}
         </p>
         <p className="mt-3 max-w-xl text-xs text-muted-foreground sm:text-sm">
-          Delivery is mocked for now. Fiber payments are real testnet CKB.
-          Later, Fibup can partner with providers to fulfill these services.
+          {dict.heroDisclaimer}
         </p>
 
         {/* Centered Pill Search */}
@@ -129,15 +131,15 @@ export function Storefront({
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search MTN, eSIM, Apple, DStv or phone number…"
-            aria-label="Search brands or enter phone number"
+            placeholder={dict.searchPlaceholder}
+            aria-label={dict.searchPlaceholder}
             className="min-w-0 flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
           />
           {trimmedSearch.length > 0 && (
             <button
               type="button"
               onClick={() => setSearch("")}
-              aria-label="Clear search"
+              aria-label={dict.clearSearch}
               className="rounded-full p-1 text-muted-foreground transition-colors hover:text-foreground"
             >
               <XIcon className="size-4" />
@@ -145,7 +147,7 @@ export function Storefront({
           )}
           <button
             type="submit"
-            aria-label="Search"
+            aria-label={dict.searchAction}
             className="fibup-press flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"
           >
             <SearchIcon className="size-4" />
@@ -155,17 +157,18 @@ export function Storefront({
         {/* Smart Nigerian Carrier Prompt when typing a phone number */}
         {detectedPhoneCarrier && (
           <Link
-            href={`/shop/${detectedPhoneCarrier.slug}?recipient=${encodeURIComponent(
-              normalizedPhone
-            )}`}
+            href={href(
+              `/shop/${detectedPhoneCarrier.slug}?recipient=${encodeURIComponent(
+                trimmedSearch.replace(/\D/g, "")
+              )}`
+            )}
             className="fibup-enter mt-3 inline-flex items-center gap-2 rounded-full border bg-card px-4 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-primary/40"
           >
             <span>
-              Top up{" "}
-              <span className="font-mono">
-                {formatNigerianPhone(normalizedPhone)}
-              </span>{" "}
-              on {detectedPhoneCarrier.name}
+              {fill(dict.topUp, {
+                phone: formatLocalPhone(country, trimmedSearch),
+                brand: detectedPhoneCarrier.shortName,
+              })}
             </span>
             <ArrowRightIcon className="size-3.5 text-primary" />
           </Link>
@@ -174,14 +177,14 @@ export function Storefront({
         {/* Compact Popular in Nigeria Tray */}
         <div className="mt-4 w-full max-w-[460px] rounded-2xl border border-border/80 bg-card/70 p-3.5 text-left">
           <div className="mb-2.5 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-            <span aria-hidden="true">🇳🇬</span>
-            <span>Popular in Nigeria</span>
+            <span aria-hidden="true">{countryFlag(country)}</span>
+            <span>{fill(dict.popularIn, { country: countryName })}</span>
           </div>
           <div className="grid grid-cols-4 gap-2.5">
             {popularHeroProducts.map((item) => (
               <Link
                 key={item.slug}
-                href={`/shop/${item.slug}`}
+                href={href(`/shop/${item.slug}`)}
                 aria-label={item.name}
                 className="fibup-card-hover aspect-[5/3] overflow-hidden rounded-lg ring-1 ring-foreground/8"
               >
@@ -202,7 +205,7 @@ export function Storefront({
           href="#catalog"
           className="fibup-press mt-9 inline-flex h-11 items-center justify-center rounded-full bg-foreground px-7 text-sm font-medium text-background transition-opacity hover:opacity-90"
         >
-          Browse products
+          {dict.browse}
         </a>
       </section>
 
@@ -212,12 +215,13 @@ export function Storefront({
           <div className="flex flex-col gap-8">
             <div className="flex items-center justify-between gap-4">
               <h2 className="text-xl font-bold tracking-tight sm:text-2xl">
-                Results for &ldquo;{trimmedSearch}&rdquo;
+                {fill(dict.resultsFor, { query: trimmedSearch })}
               </h2>
               <div className="flex items-center gap-3">
                 <span className="text-xs text-muted-foreground tabular-nums">
-                  {searchResults.length}{" "}
-                  {searchResults.length === 1 ? "product" : "products"}
+                  {searchResults.length === 1
+                    ? dict.productCountOne
+                    : fill(dict.productCount, { count: searchResults.length })}
                 </span>
                 <Button
                   type="button"
@@ -225,7 +229,7 @@ export function Storefront({
                   size="sm"
                   onClick={() => setSearch("")}
                 >
-                  Clear
+                  {dict.clear}
                 </Button>
               </div>
             </div>
@@ -233,11 +237,10 @@ export function Storefront({
             {searchResults.length === 0 ? (
               <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border py-16 text-center">
                 <p className="text-sm font-medium text-foreground">
-                  No matching products
+                  {dict.emptyTitle}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  Try searching for MTN, eSIM, Apple, Steam, DStv, or Ikeja
-                  Electric.
+                  {dict.emptyHint}
                 </p>
               </div>
             ) : (
@@ -251,7 +254,7 @@ export function Storefront({
         ) : (
           <div className="flex flex-col">
             <h2 className="text-center text-2xl font-bold tracking-tight sm:text-3xl">
-              Everything you need, paid in CKB
+              {dict.catalogHeading}
             </h2>
 
             {/* Centered Segmented Pill Switcher */}
@@ -271,7 +274,7 @@ export function Storefront({
                           : "text-muted-foreground hover:text-foreground"
                       )}
                     >
-                      {tab.label}
+                      {dict[tab.labelKey]}
                     </button>
                   )
                 })}
@@ -292,28 +295,25 @@ export function Storefront({
       <section className="mt-10 grid gap-8 border-t py-16 sm:grid-cols-3">
         <div className="flex flex-col gap-2">
           <UserCheckIcon className="size-5 text-primary" />
-          <h3 className="text-sm font-semibold">No Account Required</h3>
+          <h3 className="text-sm font-semibold">{dict.trustNoAccount}</h3>
           <p className="text-xs leading-relaxed text-muted-foreground">
-            Pick a brand, enter a phone number or email, and pay directly with
-            your Fiber wallet.
+            {dict.trustNoAccountBody}
           </p>
         </div>
 
         <div className="flex flex-col gap-2">
           <ZapIcon className="size-5 text-primary" />
-          <h3 className="text-sm font-semibold">Instant Delivery</h3>
+          <h3 className="text-sm font-semibold">{dict.trustInstant}</h3>
           <p className="text-xs leading-relaxed text-muted-foreground">
-            Airtime, eSIM QR codes, gift vouchers, and electricity tokens arrive
-            within seconds.
+            {dict.trustInstantBody}
           </p>
         </div>
 
         <div className="flex flex-col gap-2">
           <ShieldCheckIcon className="size-5 text-primary" />
-          <h3 className="text-sm font-semibold">Protected by Fiber</h3>
+          <h3 className="text-sm font-semibold">{dict.trustFiber}</h3>
           <p className="text-xs leading-relaxed text-muted-foreground">
-            Hold invoices ensure your CKB only settles once delivery is
-            confirmed.
+            {dict.trustFiberBody}
           </p>
         </div>
       </section>

@@ -3,18 +3,25 @@ import { notFound } from "next/navigation"
 import { freshPriceTick, latestPriceTick } from "@workspace/db/web"
 
 import { ProductCheckout } from "@/components/shop/product-checkout"
-import { DEFAULT_NGN_PER_CKB, getProductBySlug } from "@/lib/store-catalog"
+import { isCountry } from "@/lib/markets"
+import {
+  DEFAULT_NGN_PER_CKB,
+  getProductBySlug,
+  productAvailableIn,
+} from "@/lib/store-catalog"
 
 export const dynamic = "force-dynamic"
+
+const DEFAULT_USD_PER_CKB = DEFAULT_NGN_PER_CKB / 1580
 
 export async function generateMetadata({
   params,
 }: {
-  params: Promise<{ slug: string }>
+  params: Promise<{ country: string; lang: string; slug: string }>
 }): Promise<Metadata> {
-  const { slug } = await params
+  const { slug, country } = await params
   const product = getProductBySlug(slug)
-  if (!product) {
+  if (!product || (isCountry(country) && !productAvailableIn(product, country))) {
     return { title: "Product Not Found" }
   }
   return {
@@ -27,7 +34,7 @@ export default async function ShopProductPage({
   params,
   searchParams,
 }: {
-  params: Promise<{ slug: string }>
+  params: Promise<{ country: string; lang: string; slug: string }>
   searchParams: Promise<{
     recipient?: string
     mode?: string
@@ -35,13 +42,14 @@ export default async function ShopProductPage({
     variation?: string
   }>
 }) {
-  const [{ slug }, query] = await Promise.all([params, searchParams])
+  const [{ slug, country }, query] = await Promise.all([params, searchParams])
   const product = getProductBySlug(slug)
-  if (!product) {
+  if (!product || !isCountry(country) || !productAvailableIn(product, country)) {
     notFound()
   }
 
   let ngnPerCkb = DEFAULT_NGN_PER_CKB
+  let usdPerCkb = DEFAULT_USD_PER_CKB
   try {
     const [freshTick, latestTick] = await Promise.all([
       freshPriceTick(new Date()),
@@ -51,6 +59,9 @@ export default async function ShopProductPage({
     if (displayTick && displayTick.coingeckoNgn > 0) {
       ngnPerCkb = displayTick.coingeckoNgn
     }
+    if (displayTick && displayTick.coingeckoUsd > 0) {
+      usdPerCkb = displayTick.coingeckoUsd
+    }
   } catch {
     // Database may not be running in frontend-only mode; keep default rate.
   }
@@ -59,6 +70,7 @@ export default async function ShopProductPage({
     <ProductCheckout
       product={product}
       ngnPerCkb={ngnPerCkb}
+      usdPerCkb={usdPerCkb}
       prefill={query}
     />
   )

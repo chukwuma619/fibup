@@ -15,6 +15,7 @@ import {
   WalletIcon,
 } from "lucide-react"
 
+import { useLocale } from "@/components/locale-provider"
 import { PreimageVerifier } from "@/components/orders/preimage-verifier"
 import { InvoiceQrCode } from "@/components/orders/qr-code"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -31,12 +32,16 @@ import { Separator } from "@/components/ui/separator"
 import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
 import { formatNgn, type SerializedOrder } from "@/lib/serialize"
+import { formatMoney, isCurrency } from "@/lib/markets"
 import { cn } from "@/lib/utils"
 
 type OrderLiveViewProps = {
   initialOrder: SerializedOrder
   capabilityToken: string | null
   demoBuyerEnabled: boolean
+  faceAmount?: string
+  faceCurrency?: string
+  brand?: string
 }
 
 const TERMINAL_STATUSES = new Set<SerializedOrder["status"]>([
@@ -49,7 +54,11 @@ export function OrderLiveView({
   initialOrder,
   capabilityToken,
   demoBuyerEnabled,
+  faceAmount,
+  faceCurrency,
+  brand,
 }: OrderLiveViewProps) {
+  const { href, lang } = useLocale()
   const [order, setOrder] = useState<SerializedOrder>(initialOrder)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
   const [demoBusy, setDemoBusy] = useState(false)
@@ -181,8 +190,8 @@ export function OrderLiveView({
       amount: String(order.amountNgn),
     })
     if (order.variationCode) params.set("variation", order.variationCode)
-    return `/?${params.toString()}`
-  }, [order])
+    return href(`/?${params.toString()}`)
+  }, [href, order])
 
   const statusMeta = describeOrderStatus(order)
 
@@ -193,7 +202,7 @@ export function OrderLiveView({
           <Button
             variant="ghost"
             size="sm"
-            render={<Link href="/" />}
+            render={<Link href={href("/")} />}
             nativeButton={false}
           >
             <ArrowLeftIcon data-icon="inline-start" />
@@ -235,8 +244,10 @@ export function OrderLiveView({
                 {order.amountCkb} CKB
               </div>
               <div className="text-xs text-muted-foreground">
-                {formatNgn(order.amountNgn)} + {formatNgn(order.feeNgn)} fee ·{" "}
-                {operatorLabel(order.network)} ({order.recipient})
+                {faceAmount && faceCurrency && isCurrency(faceCurrency)
+                  ? `${formatMoney(Number(faceAmount), faceCurrency, lang)} · `
+                  : `${formatNgn(order.amountNgn)} + ${formatNgn(order.feeNgn)} fee · `}
+                {brand && brand.trim() !== "" ? brand : operatorLabel(order.network)} ({order.recipient})
               </div>
             </div>
           </div>
@@ -595,7 +606,7 @@ export function OrderLiveView({
           </Button>
           <Button
             variant="ghost"
-            render={<Link href="/orders" />}
+            render={<Link href={href("/orders")} />}
             nativeButton={false}
           >
             View All Orders

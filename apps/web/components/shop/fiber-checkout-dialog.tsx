@@ -13,6 +13,7 @@ import {
   ZapIcon,
 } from "lucide-react"
 
+import { useLocale } from "@/components/locale-provider"
 import { InvoiceQrCode } from "@/components/orders/qr-code"
 import { OrderReceiptBody } from "@/components/shop/order-receipt-body"
 import { Badge } from "@/components/ui/badge"
@@ -51,6 +52,7 @@ export function FiberCheckoutDialog({
   onOpenChange: (open: boolean) => void
   onOrderUpdated: (order: ClientOrder) => void
 }) {
+  const { href } = useLocale()
   const [copiedInvoice, setCopiedInvoice] = useState(false)
   const [holdStep, setHoldStep] = useState<1 | 2>(1)
   const [secondsLeft, setSecondsLeft] = useState(600)
@@ -269,7 +271,7 @@ export function FiberCheckoutDialog({
             <div className="flex flex-col gap-2 pt-1 sm:flex-row">
               <Button
                 variant="outline"
-                render={<Link href="/orders" />}
+                render={<Link href={href("/orders")} />}
                 nativeButton={false}
                 onClick={() => onOpenChange(false)}
                 className="fibup-press sm:flex-1"

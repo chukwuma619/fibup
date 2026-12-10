@@ -1,12 +1,16 @@
-import Image from "next/image"
-import Link from "next/link"
+"use client"
 
+import Image from "next/image"
+
+import { useLocale } from "@/components/locale-provider"
 import { priceRangeLabel, type StoreProduct } from "@/lib/store-catalog"
 
 export function BrandCard({ product }: { product: StoreProduct }) {
+  const { href, lang, currency } = useLocale()
+
   return (
-    <Link
-      href={`/shop/${product.slug}`}
+    <a
+      href={href(`/shop/${product.slug}`)}
       className="group fibup-card-hover flex flex-col focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none"
     >
       <div className="aspect-[5/3] w-full overflow-hidden rounded-xl bg-muted ring-1 ring-foreground/6">
@@ -25,9 +29,9 @@ export function BrandCard({ product }: { product: StoreProduct }) {
           {product.name}
         </span>
         <span className="truncate text-xs text-muted-foreground tabular-nums">
-          {priceRangeLabel(product)}
+          {priceRangeLabel(product, lang, currency)}
         </span>
       </div>
-    </Link>
+    </a>
   )
 }

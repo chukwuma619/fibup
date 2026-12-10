@@ -1,5 +1,17 @@
 import type { Network, Product } from "@workspace/providers/types"
 
+import { EXTRA_STORE_PRODUCTS, carrierSlugForPhone, localPhoneDigits } from "./market-catalog"
+import {
+  UNITS_PER_USD,
+  convertMoney,
+  currencyForCountry,
+  intlLocale,
+  toNgn,
+  type CountryCode,
+  type CurrencyCode,
+  type LanguageCode,
+} from "./markets"
+
 export type StoreCategory =
   "all" | "phone-refill" | "esim" | "gift-cards" | "bills"
 
@@ -28,6 +40,10 @@ export type StoreProduct = {
   category: Exclude<StoreCategory, "all">
   subCategory: ProductSubCategory
   country: string
+  /** Which store shows this product. Omitted Nigeria rows stay in Nigeria; other omitted rows are global. */
+  market?: CountryCode | "all"
+  /** Face-value currency. Omitted rows are naira. */
+  currency?: CurrencyCode
   image: string
   badge?: string
   description: string
@@ -88,7 +104,7 @@ const ELECTRICITY_PLANS: readonly ProductPlan[] = [
   },
 ]
 
-export const STORE_PRODUCTS: readonly StoreProduct[] = [
+const CORE_STORE_PRODUCTS: StoreProduct[] = [
   // Phone Refill (Nigeria Carriers)
   {
     slug: "mtn-nigeria",
@@ -838,12 +854,25 @@ export const STORE_PRODUCTS: readonly StoreProduct[] = [
   },
 ]
 
+export const STORE_PRODUCTS: readonly StoreProduct[] = [
+  ...CORE_STORE_PRODUCTS,
+  ...EXTRA_STORE_PRODUCTS,
+]
+
 export const POPULAR_HERO_SLUGS: readonly string[] = [
   "mtn-nigeria",
   "airtel-nigeria",
   "nigeria-esim",
   "steam-gift-card",
 ]
+
+export const POPULAR_BY_COUNTRY: Record<CountryCode, readonly string[]> = {
+  ng: ["mtn-nigeria", "airtel-nigeria", "glo-nigeria", "dstv"],
+  gh: ["mtn-ghana", "telecel-ghana", "airteltigo-ghana", "ecg-ghana"],
+  ke: ["safaricom", "airtel-kenya", "kplc-kenya", "dstv-kenya"],
+  gb: ["ee-uk", "o2-uk", "vodafone-uk", "sky-uk"],
+  fr: ["orange-france", "sfr-france", "bouygues-france", "canal-plus"],
+}
 
 export const FEATURED_SLUGS: readonly string[] = [
   "mtn-nigeria",
@@ -856,28 +885,70 @@ export const FEATURED_SLUGS: readonly string[] = [
   "glo-nigeria",
 ]
 
-export function priceRangeLabel(product: StoreProduct): string {
-  if (product.subCategory === "telco") {
-    return "₦100 – ₦50,000"
+export function productMarket(product: StoreProduct): CountryCode | "all" {
+  if (product.market) return product.market
+  if (product.country === "Nigeria") return "ng"
+  return "all"
+}
+
+export function productCurrency(product: StoreProduct): CurrencyCode {
+  if (product.currency) return product.currency
+  const market = productMarket(product)
+  if (market === "all") return "NGN"
+  return currencyForCountry(market)
+}
+
+export function productAvailableIn(
+  product: StoreProduct,
+  country: CountryCode
+): boolean {
+  const market = productMarket(product)
+  return market === "all" || market === country
+}
+
+export function productsForCountry(country: CountryCode): StoreProduct[] {
+  return STORE_PRODUCTS.filter((product) => productAvailableIn(product, country))
+}
+
+export function priceRangeLabel(
+  product: StoreProduct,
+  lang: LanguageCode = "en",
+  display?: CurrencyCode
+): string {
+  const native = productCurrency(product)
+  const target = display ?? native
+  const format = (amount: number) => {
+    const converted = convertMoney(amount, native, target)
+    const small = Math.abs(converted) > 0 && Math.abs(converted) < 1
+    return new Intl.NumberFormat(intlLocale(lang), {
+      style: "currency",
+      currency: target,
+      maximumFractionDigits: small ? 2 : 0,
+    }).format(small ? converted : Math.round(converted))
   }
-  if (product.subCategory === "electricity") {
-    return "₦500 – ₦500,000"
-  }
+
   if (product.subCategory === "gift-card" && product.denominations?.length) {
     const first = product.denominations[0]!
     const last = product.denominations[product.denominations.length - 1]!
-    return `${first.label} – ${last.label}`
+    if (!display || display === native) return `${first.label} – ${last.label}`
+    return `${format(first.amountNgn)} – ${format(last.amountNgn)}`
+  }
+
+  const amounts: number[] = []
+  if (product.quickAmountsNgn?.length) amounts.push(...product.quickAmountsNgn)
+  if (product.dataPlans?.length) {
+    amounts.push(...product.dataPlans.map((plan) => plan.amountNgn))
   }
   if (product.plans?.length) {
-    const amounts = product.plans.map((p) => p.amountNgn)
-    const min = Math.min(...amounts)
-    const max = Math.max(...amounts)
-    if (product.subCategory === "esim") {
-      return `From ₦${min.toLocaleString("en-NG")}`
-    }
-    return `₦${min.toLocaleString("en-NG")} – ₦${max.toLocaleString("en-NG")}`
+    amounts.push(...product.plans.map((plan) => plan.amountNgn))
   }
-  return product.country
+  if (product.minAmountNgn) amounts.push(product.minAmountNgn)
+  if (product.maxAmountNgn) amounts.push(product.maxAmountNgn)
+  if (amounts.length === 0) return product.country
+  const min = Math.min(...amounts)
+  const max = Math.max(...amounts)
+  if (min === max) return format(min)
+  return `${format(min)} – ${format(max)}`
 }
 
 export function getProductBySlug(slug: string): StoreProduct | undefined {
@@ -961,6 +1032,69 @@ export function normalizeNigerianPhoneDigits(raw: string): string {
   return digits.slice(0, 11)
 }
 
+export function detectCarrier(
+  country: CountryCode,
+  rawPhone: string
+): StoreProduct | null {
+  if (country === "ng") return detectNigerianCarrier(rawPhone)
+  const slug = carrierSlugForPhone(country, rawPhone)
+  if (!slug) return null
+  return getProductBySlug(slug) ?? null
+}
+
+export function formatLocalPhone(country: CountryCode, raw: string): string {
+  if (country === "ng") return formatNigerianPhone(raw)
+  const digits = localPhoneDigits(country, raw)
+  if (digits.length >= 10) {
+    return `${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6)}`
+  }
+  return raw.trim()
+}
+
+export function dialCode(country: CountryCode): string {
+  switch (country) {
+    case "ng":
+      return "+234"
+    case "gh":
+      return "+233"
+    case "ke":
+      return "+254"
+    case "gb":
+      return "+44"
+    case "fr":
+      return "+33"
+    default: {
+      const unreachable: never = country
+      return unreachable
+    }
+  }
+}
+
+export function phonePlaceholder(country: CountryCode): string {
+  switch (country) {
+    case "ng":
+      return "0803 123 4567"
+    case "gh":
+      return "024 123 4567"
+    case "ke":
+      return "0712 345 678"
+    case "gb":
+      return "07123 456789"
+    case "fr":
+      return "06 12 34 56 78"
+    default: {
+      const unreachable: never = country
+      return unreachable
+    }
+  }
+}
+
+export function phoneIsValid(country: CountryCode, raw: string): boolean {
+  if (country === "ng") return validateNigerianPhone(raw)
+  const digits = localPhoneDigits(country, raw)
+  return digits.length >= 10 && digits.length <= 16
+}
+
 export function detectNigerianCarrier(rawPhone: string): StoreProduct | null {
   const local = normalizeNigerianPhoneDigits(rawPhone)
   if (local.length < 4) return null
@@ -993,16 +1127,29 @@ export function validateNigerianPhone(raw: string): boolean {
   return digits.length === 10
 }
 
-export function calculateQuote(amountNgn: number, ngnPerCkb: number) {
-  const safeRate = ngnPerCkb > 0 ? ngnPerCkb : DEFAULT_NGN_PER_CKB
-  const feeNgn = Math.max(10, Math.round(amountNgn * 0.02))
-  const totalNgn = amountNgn + feeNgn
-  const amountCkbNum = totalNgn / safeRate
+export function calculateQuote(
+  amount: number,
+  currency: CurrencyCode,
+  rates: { ngnPerCkb: number; usdPerCkb: number }
+) {
+  const ngnPerCkb = rates.ngnPerCkb > 0 ? rates.ngnPerCkb : DEFAULT_NGN_PER_CKB
+  const usdPerCkb = rates.usdPerCkb > 0 ? rates.usdPerCkb : ngnPerCkb / UNITS_PER_USD.NGN
+  const fee = Math.max(currency === "NGN" ? 10 : 1, Math.round(amount * 0.02))
+  const total = amount + fee
+  const principalNgn = toNgn(amount, currency, { ngnPerCkb, usdPerCkb })
+  const totalNgn = toNgn(total, currency, { ngnPerCkb, usdPerCkb })
+  const amountCkbNum = totalNgn / ngnPerCkb
   return {
-    amountNgn,
-    feeNgn,
+    amount,
+    fee,
+    total,
+    currency,
+    amountNgn: principalNgn,
+    feeNgn: Math.max(0, totalNgn - principalNgn),
     totalNgn,
-    ngnPerCkb: safeRate,
+    ngnPerCkb,
+    usdPerCkb,
+    fiatPerCkb: currency === "NGN" ? ngnPerCkb : usdPerCkb * UNITS_PER_USD[currency],
     amountCkb: amountCkbNum.toLocaleString("en-US", {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,

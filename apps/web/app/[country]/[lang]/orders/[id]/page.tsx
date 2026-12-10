@@ -15,7 +15,12 @@ export default async function OrderPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ token?: string }>
+  searchParams: Promise<{
+    token?: string
+    face?: string
+    ccy?: string
+    brand?: string
+  }>
 }) {
   const [{ id }, query, session] = await Promise.all([
     params,
@@ -58,6 +63,9 @@ export default async function OrderPage({
       initialOrder={serializeOrder(order)}
       capabilityToken={token}
       demoBuyerEnabled={isDemoBuyerEnabled()}
+      faceAmount={typeof query.face === "string" ? query.face : undefined}
+      faceCurrency={typeof query.ccy === "string" ? query.ccy : undefined}
+      brand={typeof query.brand === "string" ? query.brand : undefined}
     />
   )
 }

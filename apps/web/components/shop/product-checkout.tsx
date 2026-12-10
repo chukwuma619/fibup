@@ -19,6 +19,7 @@ import {
 } from "lucide-react"
 
 import { BrandCard } from "@/components/shop/brand-card"
+import { useLocale } from "@/components/locale-provider"
 import {
   Accordion,
   AccordionContent,
@@ -40,19 +41,32 @@ import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { fill } from "@/lib/i18n/labels"
+import { localPhoneDigits } from "@/lib/market-catalog"
+import {
+  convertMoney,
+  formatMoney,
+  intlLocale,
+  toNgn,
+  UNITS_PER_USD,
+  type CurrencyCode,
+} from "@/lib/markets"
 import {
   saveClientRecipient,
   simulateRecipientLookup,
   useClientSavedRecipients,
 } from "@/lib/client-orders"
-import { formatNgn } from "@/lib/serialize"
 import {
   STORE_CATEGORIES,
   STORE_PRODUCTS,
   calculateQuote,
-  detectNigerianCarrier,
+  detectCarrier,
+  dialCode,
   normalizeNigerianPhoneDigits,
-  validateNigerianPhone,
+  phoneIsValid,
+  phonePlaceholder,
+  productAvailableIn,
+  productCurrency,
   type StoreProduct,
 } from "@/lib/store-catalog"
 import { cn } from "@/lib/utils"
@@ -67,13 +81,19 @@ export type ProductPrefill = {
 export function ProductCheckout({
   product,
   ngnPerCkb,
+  usdPerCkb,
   prefill,
 }: {
   product: StoreProduct
   ngnPerCkb: number
+  usdPerCkb: number
   prefill: ProductPrefill
 }) {
   const router = useRouter()
+  const { country, lang, currency: displayCurrency, dict, href } = useLocale()
+  const nativeCurrency = productCurrency(product)
+  const money = (amount: number, currency: CurrencyCode = nativeCurrency) =>
+    formatMoney(amount, currency, lang)
   const savedRecipients = useClientSavedRecipients().filter(
     (item) => item.productSlug === product.slug
   )
@@ -105,11 +125,16 @@ export function ProductCheckout({
   const [amountInput, setAmountInput] = useState<string>(() => {
     const parsed = Number(prefill.amount)
     if (Number.isSafeInteger(parsed) && parsed > 0) return String(parsed)
-    if (product.subCategory === "telco") return "2000"
-    if (product.subCategory === "electricity") return "5000"
+    const quick =
+      product.quickAmountsNgn?.[1] ??
+      product.quickAmountsNgn?.[0] ??
+      product.minAmountNgn
+    if (product.subCategory === "telco" || product.subCategory === "electricity") {
+      return String(quick ?? 10)
+    }
     if (initialPlan) return String(initialPlan.amountNgn)
     if (initialDenom) return String(initialDenom.amountNgn)
-    return "2000"
+    return String(quick ?? 10)
   })
 
   const [recipient, setRecipient] = useState<string>(
@@ -142,15 +167,17 @@ export function ProductCheckout({
     () =>
       STORE_PRODUCTS.filter(
         (item) =>
-          item.category === product.category && item.slug !== product.slug
+          productAvailableIn(item, country) &&
+          item.category === product.category &&
+          item.slug !== product.slug
       ).slice(0, 4),
-    [product.category, product.slug]
+    [country, product.category, product.slug]
   )
 
   const detectedCarrier = useMemo(() => {
     if (product.subCategory !== "telco") return null
-    return detectNigerianCarrier(recipient)
-  }, [product.subCategory, recipient])
+    return detectCarrier(country, recipient)
+  }, [country, product.subCategory, recipient])
 
   const carrierMismatch =
     detectedCarrier !== null && detectedCarrier.slug !== product.slug
@@ -204,21 +231,29 @@ export function ProductCheckout({
   const quote = useMemo(
     () =>
       effectiveAmountNgn > 0
-        ? calculateQuote(effectiveAmountNgn, ngnPerCkb)
+        ? calculateQuote(effectiveAmountNgn, nativeCurrency, {
+            ngnPerCkb,
+            usdPerCkb,
+          })
         : null,
-    [effectiveAmountNgn, ngnPerCkb]
+    [effectiveAmountNgn, nativeCurrency, ngnPerCkb, usdPerCkb]
   )
+
+  function digitsForOrder(raw: string): string {
+    if (country === "ng") return normalizeNigerianPhoneDigits(raw)
+    return localPhoneDigits(country, raw)
+  }
 
   const recipientValid = useMemo(() => {
     const trimmed = recipient.trim()
     if (product.subCategory === "telco") {
-      return validateNigerianPhone(trimmed)
+      return phoneIsValid(country, trimmed)
     }
     if (product.subCategory === "esim" || product.subCategory === "gift-card") {
       return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)
     }
     return /^\d{10,16}$/.test(trimmed)
-  }, [product.subCategory, recipient])
+  }, [country, product.subCategory, recipient])
 
   const amountValid = useMemo(() => {
     if (effectiveAmountNgn <= 0) return false
@@ -252,7 +287,7 @@ export function ProductCheckout({
       productName: product.shortName,
       recipient:
         product.subCategory === "telco"
-          ? normalizeNigerianPhoneDigits(recipient)
+          ? digitsForOrder(recipient)
           : recipient.trim(),
     })
     toast.add({
@@ -303,7 +338,7 @@ export function ProductCheckout({
     }
     const orderRecipient =
       product.subCategory === "telco"
-        ? normalizeNigerianPhoneDigits(recipient)
+        ? digitsForOrder(recipient)
         : recipient.trim()
 
     setSubmitting(true)
@@ -328,7 +363,11 @@ export function ProductCheckout({
         setSubmitError(data.error ?? "Could not create the Fiber invoice")
         return
       }
-      router.push(data.orderUrl)
+      const target = new URL(data.orderUrl, "http://localhost")
+      target.searchParams.set("brand", product.shortName)
+      target.searchParams.set("face", String(quote.total))
+      target.searchParams.set("ccy", nativeCurrency)
+      router.push(href(`${target.pathname}${target.search}`))
     } catch {
       setSubmitError("Network error while creating the Fiber invoice")
     } finally {
@@ -344,13 +383,19 @@ export function ProductCheckout({
           ? "data"
           : product.backendProduct,
       network: product.backendNetwork,
-      amount: String(effectiveAmountNgn || 2000),
+      amount: String(
+        quote?.amountNgn ??
+          toNgn(effectiveAmountNgn || product.minAmountNgn || 10, nativeCurrency, {
+            ngnPerCkb,
+            usdPerCkb,
+          })
+      ),
     })
     if (recipient.trim()) {
       params.set(
         "recipient",
         product.subCategory === "telco"
-          ? normalizeNigerianPhoneDigits(recipient)
+          ? digitsForOrder(recipient)
           : recipient.trim()
       )
     }
@@ -360,8 +405,8 @@ export function ProductCheckout({
     ) {
       params.set("variation", selectedPlanCode)
     }
-    return `/pay?${params.toString()}`
-  }, [product, telcoMode, effectiveAmountNgn, recipient, selectedPlanCode])
+    return href(`/pay?${params.toString()}`)
+  }, [product, telcoMode, effectiveAmountNgn, recipient, selectedPlanCode, href, country, quote, nativeCurrency, ngnPerCkb, usdPerCkb])
 
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-col px-4 pt-6 pb-20 sm:px-8">
@@ -401,7 +446,7 @@ export function ProductCheckout({
             <span>{product.country}</span>
             <ChevronRightIcon className="size-3.5" />
             <Link
-              href={`/?category=${product.category}#catalog`}
+              href={href(`/?category=${product.category}#catalog`)}
               className="transition-colors hover:text-foreground"
             >
               {categoryLabel}
@@ -505,7 +550,7 @@ export function ProductCheckout({
                 product.subCategory === "electricity") && (
                 <Field data-invalid={!amountValid && amountInput.length > 0}>
                   <FieldLabel htmlFor="shop-amount">
-                    Enter amount (NGN)
+                    {fill(dict.amountLabel, { currency: nativeCurrency })}
                   </FieldLabel>
                   <Input
                     id="shop-amount"
@@ -534,7 +579,7 @@ export function ProductCheckout({
                               : "text-muted-foreground hover:text-foreground"
                           )}
                         >
-                          {formatNgn(amt)}
+                          {money(amt)}
                         </button>
                       )
                     })}
@@ -573,7 +618,7 @@ export function ProductCheckout({
                               </span>
                             </div>
                             <span className="font-mono text-xs font-semibold text-foreground tabular-nums">
-                              {formatNgn(plan.amountNgn)}
+                              {money(plan.amountNgn)}
                             </span>
                           </button>
                         )
@@ -618,7 +663,7 @@ export function ProductCheckout({
                               )}
                             </div>
                             <span className="font-mono text-xs font-semibold text-foreground tabular-nums">
-                              {formatNgn(plan.amountNgn)}
+                              {money(plan.amountNgn)}
                             </span>
                           </button>
                         )
@@ -652,7 +697,7 @@ export function ProductCheckout({
                           </span>
                           {denom.usdFace !== undefined && (
                             <span className="text-[11px] text-muted-foreground tabular-nums">
-                              {formatNgn(denom.amountNgn)}
+                              {money(denom.amountNgn)}
                             </span>
                           )}
                         </button>
@@ -723,7 +768,7 @@ export function ProductCheckout({
                       align="inline-start"
                       className="pl-3.5 font-mono text-xs text-muted-foreground"
                     >
-                      +234
+                      {dialCode(country)}
                     </InputGroupAddon>
                   )}
 
@@ -748,7 +793,7 @@ export function ProductCheckout({
                     }}
                     placeholder={
                       product.subCategory === "telco"
-                        ? "0803 123 4567"
+                        ? phonePlaceholder(country)
                         : product.subCategory === "esim" ||
                             product.subCategory === "gift-card"
                           ? "you@example.com"
@@ -795,9 +840,11 @@ export function ProductCheckout({
                       variant="secondary"
                       render={
                         <Link
-                          href={`/shop/${carrierMismatch.slug}?recipient=${encodeURIComponent(
-                            normalizeNigerianPhoneDigits(recipient)
-                          )}`}
+                          href={href(
+                            `/shop/${carrierMismatch.slug}?recipient=${encodeURIComponent(
+                              digitsForOrder(recipient)
+                            )}`
+                          )}
                         />
                       }
                       nativeButton={false}
@@ -871,10 +918,31 @@ export function ProductCheckout({
             {quote && (
               <div className="flex items-center justify-between text-xs text-muted-foreground tabular-nums">
                 <span>
-                  1 CKB ≈ ₦{quote.ngnPerCkb.toFixed(2)} · includes 2% fee
+                  {fill(dict.ckbRate, {
+                    rate: new Intl.NumberFormat(intlLocale(lang), {
+                      style: "currency",
+                      currency: displayCurrency,
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 6,
+                    }).format(
+                      displayCurrency === "NGN"
+                        ? quote.ngnPerCkb
+                        : quote.usdPerCkb * UNITS_PER_USD[displayCurrency]
+                    ),
+                  })}
                 </span>
                 <span className="font-semibold text-foreground">
-                  {quote.amountCkb} CKB ({formatNgn(quote.totalNgn)})
+                  {quote.amountCkb} CKB ({money(quote.total)}
+                  {displayCurrency !== nativeCurrency
+                    ? ` · ${new Intl.NumberFormat(intlLocale(lang), {
+                        style: "currency",
+                        currency: displayCurrency,
+                        maximumFractionDigits: 2,
+                      }).format(
+                        convertMoney(quote.total, nativeCurrency, displayCurrency)
+                      )}`
+                    : ""}
+                  )
                 </span>
               </div>
             )}
@@ -898,7 +966,7 @@ export function ProductCheckout({
                 ) : (
                   <ZapIcon data-icon="inline-start" />
                 )}
-                {submitting ? "Creating Fiber invoice…" : "Pay with Fiber"}
+                {submitting ? dict.creatingInvoice : dict.payWithFiber}
               </Button>
 
               {product.subCategory === "gift-card" ? (

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation"
 
 import { Storefront } from "@/components/shop/storefront"
+import { isCountry, isLanguage, localePath } from "@/lib/markets"
 import {
   resolveSlugFromLegacyQuery,
   type StoreCategory,
@@ -25,8 +26,10 @@ function parseTabCategory(raw?: string): TabCategory {
 }
 
 export default async function HomePage({
+  params,
   searchParams,
 }: {
+  params: Promise<{ country: string; lang: string }>
   searchParams: Promise<{
     category?: string
     q?: string
@@ -37,7 +40,9 @@ export default async function HomePage({
     amount?: string
   }>
 }) {
-  const query = await searchParams
+  const [route, query] = await Promise.all([params, searchParams])
+  const country = isCountry(route.country) ? route.country : "ng"
+  const lang = isLanguage(route.lang) ? route.lang : "en"
 
   const legacySlug = resolveSlugFromLegacyQuery(query.product, query.network)
   if (legacySlug) {
@@ -47,7 +52,13 @@ export default async function HomePage({
     if (query.variation) params.set("variation", query.variation)
     if (query.product === "data") params.set("mode", "data")
     const qs = params.toString()
-    redirect(qs ? `/shop/${legacySlug}?${qs}` : `/shop/${legacySlug}`)
+    redirect(
+      localePath(
+        country,
+        lang,
+        qs ? `/shop/${legacySlug}?${qs}` : `/shop/${legacySlug}`
+      )
+    )
   }
 
   const initialCategory = parseTabCategory(query.category)

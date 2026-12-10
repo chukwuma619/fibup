@@ -5,6 +5,7 @@ import Link from "next/link"
 import { operatorLabel } from "@workspace/providers/catalog"
 import { CheckCircle2Icon, LockIcon, ZapIcon } from "lucide-react"
 
+import { useLocale } from "@/components/locale-provider"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -33,6 +34,7 @@ export function PayLinkCheckout({
   quoteCkb: string | null
   ngnPerCkb: number | null
 }) {
+  const { href } = useLocale()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -154,7 +156,7 @@ export function PayLinkCheckout({
           <Button
             variant="ghost"
             size="sm"
-            render={<Link href="/pay" />}
+            render={<Link href={href("/pay")} />}
             nativeButton={false}
           >
             Create your own family request link

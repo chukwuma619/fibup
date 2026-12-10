@@ -12,6 +12,7 @@ import {
 } from "lucide-react"
 
 import { OrderReceiptBody } from "@/components/shop/order-receipt-body"
+import { useLocale } from "@/components/locale-provider"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -48,6 +49,7 @@ export function HistoryView({
   initialPayRequests: SerializedPayRequest[]
   isAnonymous: boolean
 }) {
+  const { href } = useLocale()
   const clientOrders = useClientOrders()
   const clientRecipients = useClientSavedRecipients()
   const [serverRecipients, setServerRecipients] = useState(initialRecipients)
@@ -90,7 +92,7 @@ export function HistoryView({
         </div>
 
         <Button
-          render={<Link href="/" />}
+          render={<Link href={href("/")} />}
           nativeButton={false}
           className="fibup-press rounded-full px-5"
         >
@@ -138,7 +140,7 @@ export function HistoryView({
               </p>
               <Button
                 variant="outline"
-                render={<Link href="/" />}
+                render={<Link href={href("/")} />}
                 nativeButton={false}
                 className="fibup-press rounded-full px-5"
               >
@@ -219,7 +221,7 @@ export function HistoryView({
                       <Button
                         size="sm"
                         variant="outline"
-                        render={<Link href={`/shop/${order.productSlug}`} />}
+                        render={<Link href={href(`/shop/${order.productSlug}`)} />}
                         nativeButton={false}
                         className="fibup-press rounded-full px-4"
                       >
@@ -269,7 +271,7 @@ export function HistoryView({
                     <Button
                       size="sm"
                       variant="outline"
-                      render={<Link href={`/orders/${order.id}`} />}
+                      render={<Link href={href(`/orders/${order.id}`)} />}
                       nativeButton={false}
                       className="fibup-press rounded-full px-4"
                     >
@@ -308,7 +310,7 @@ export function HistoryView({
                       <Button
                         size="sm"
                         variant="outline"
-                        render={<Link href={`/pay/${req.slug}`} />}
+                        render={<Link href={href(`/pay/${req.slug}`)} />}
                         nativeButton={false}
                         className="rounded-full px-4"
                       >
@@ -352,9 +354,11 @@ export function HistoryView({
                       variant="secondary"
                       render={
                         <Link
-                          href={`/shop/${item.productSlug}?recipient=${encodeURIComponent(
-                            item.recipient
-                          )}`}
+                          href={href(
+                            `/shop/${item.productSlug}?recipient=${encodeURIComponent(
+                              item.recipient
+                            )}`
+                          )}
                         />
                       }
                       nativeButton={false}
@@ -410,7 +414,7 @@ export function HistoryView({
                         size="sm"
                         variant="secondary"
                         render={
-                          <Link href={`/shop/${slug}?${params.toString()}`} />
+                          <Link href={href(`/shop/${slug}?${params.toString()}`)} />
                         }
                         nativeButton={false}
                         className="fibup-press rounded-full px-4"
@@ -474,9 +478,11 @@ export function HistoryView({
                   variant="outline"
                   render={
                     <Link
-                      href={`/shop/${receiptOrder.productSlug}?recipient=${encodeURIComponent(
-                        receiptOrder.recipient
-                      )}`}
+                      href={href(
+                        `/shop/${receiptOrder.productSlug}?recipient=${encodeURIComponent(
+                          receiptOrder.recipient
+                        )}`
+                      )}
                     />
                   }
                   nativeButton={false}
