@@ -1,6 +1,6 @@
 import { and, desc, eq } from "drizzle-orm"
 
-import { normalizeTarget } from "@workspace/providers"
+import { isFiatCurrency, normalizeTarget } from "@workspace/providers"
 
 import { getDb } from "../client.ts"
 import { OrderConflict } from "../errors.ts"
@@ -32,15 +32,18 @@ export async function createSavedRecipient(
   const userId = requiredText(input.userId, "userId", 128)
   const label = requiredText(input.label, "label", 60)
   const target = normalizeTarget(input)
-  const defaultAmountNgn =
-    input.defaultAmountNgn !== undefined ? input.defaultAmountNgn : null
+  if (!isFiatCurrency(input.currency)) {
+    throw new OrderConflict("currency must be NGN, GHS, KES, GBP, EUR, or USD")
+  }
+  const defaultAmount =
+    input.defaultAmount !== undefined ? input.defaultAmount : null
   if (
-    defaultAmountNgn !== null &&
-    (!Number.isSafeInteger(defaultAmountNgn) ||
-      defaultAmountNgn <= 0 ||
-      defaultAmountNgn > 10_000_000)
+    defaultAmount !== null &&
+    (!Number.isSafeInteger(defaultAmount) ||
+      defaultAmount <= 0 ||
+      defaultAmount > 1_000_000)
   ) {
-    throw new OrderConflict("defaultAmountNgn must be a positive whole number")
+    throw new OrderConflict("defaultAmount must be a positive whole number")
   }
   const now = input.now ?? new Date()
   const rows = await getDb()
@@ -52,7 +55,8 @@ export async function createSavedRecipient(
       network: target.network,
       recipient: target.recipient,
       variationCode: target.variationCode ?? null,
-      defaultAmountNgn,
+      currency: input.currency,
+      defaultAmount,
       createdAt: now,
       updatedAt: now,
     })

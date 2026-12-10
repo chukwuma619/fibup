@@ -14,11 +14,23 @@ import {
   type ProviderName,
 } from "@workspace/providers"
 
+import { faceFee, isCurrency, toNgn, type CurrencyCode } from "@/lib/markets"
+
 import {
   serializeNodeLiquidity,
   serializeOrder,
   serializePriceTick,
 } from "./serialize"
+
+function requireCurrency(value: string): CurrencyCode {
+  if (!isCurrency(value)) {
+    throw new ProviderError(
+      "currency must be NGN, GHS, KES, GBP, EUR, or USD",
+      "invalid"
+    )
+  }
+  return value
+}
 
 export function activeProvider(): ProviderName {
   return "mock"
@@ -65,11 +77,19 @@ export type QuoteOrderInput = {
   network: string
   recipient: string
   variationCode?: string
-  amountNgn: number
+  amount: number
+  currency: string
   deliverInMinutes?: number
 }
 
 export async function previewQuote(input: QuoteOrderInput) {
+  const currency = requireCurrency(input.currency)
+  if (!Number.isSafeInteger(input.amount) || input.amount <= 0) {
+    throw new ProviderError(
+      "amount must be a positive whole number in the face currency",
+      "invalid"
+    )
+  }
   const target = normalizeTarget({
     product: input.product as Product,
     network: input.network as Network,
@@ -84,8 +104,12 @@ export async function previewQuote(input: QuoteOrderInput) {
       "stale"
     )
   }
+  const amountNgn = toNgn(input.amount, currency, {
+    ngnPerCkb: tick.coingeckoNgn,
+    usdPerCkb: tick.coingeckoUsd,
+  })
   const quote = lockQuote({
-    amountNgn: input.amountNgn,
+    amountNgn,
     tick: {
       coingeckoUsd: tick.coingeckoUsd,
       coingeckoNgn: tick.coingeckoNgn,
@@ -151,11 +175,15 @@ export async function placeTopupOrder(
       now.getTime() + Math.round(input.deliverInMinutes) * 60_000
     )
   }
+  const currency = requireCurrency(input.currency)
   const { order, capabilityToken } = await createOrder({
     product: preview.target.product,
     network: preview.target.network,
     recipient: preview.target.recipient,
     variationCode: preview.target.variationCode,
+    currency,
+    amount: input.amount,
+    fee: faceFee(input.amount, currency),
     amountNgn: preview.quote.amountNgn,
     priceTickId: preview.tick.id,
     provider: activeProvider(),

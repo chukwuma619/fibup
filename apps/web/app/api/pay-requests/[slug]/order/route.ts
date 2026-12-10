@@ -27,7 +27,8 @@ export async function POST(
       network: found.request.network,
       recipient: found.request.recipient,
       variationCode: found.request.variationCode ?? undefined,
-      amountNgn: found.request.amountNgn,
+      amount: found.request.amount,
+      currency: found.request.currency,
       payRequestId: found.request.id,
       userId: session?.user.id,
     })

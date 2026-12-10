@@ -42,7 +42,8 @@ async function main(): Promise<void> {
       network: NETWORK,
       recipient: RECIPIENT,
       variationCode: VARIATION || undefined,
-      amountNgn: AMOUNT_NGN,
+      amount: AMOUNT_NGN,
+      currency: "NGN",
     }),
   })
   const payload = (await res.json()) as ChallengePayload & { error?: string }

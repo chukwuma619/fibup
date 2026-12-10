@@ -1,5 +1,6 @@
 import { ProviderError } from "./errors.ts"
 import {
+  isFiatCurrency,
   isNetwork,
   isNetworkForProduct,
   isProduct,
@@ -99,15 +100,22 @@ export function normalizeTarget(input: TopupTarget): TopupTarget {
 
 export function normalizeTopup(request: TopupRequest): TopupRequest {
   const target = normalizeTarget(request)
-  if (!Number.isSafeInteger(request.amountNgn) || request.amountNgn <= 0) {
+  if (!Number.isSafeInteger(request.amount) || request.amount <= 0) {
     throw new ProviderError(
-      "amountNgn must be a positive whole number of naira",
+      "amount must be a positive whole number in the face currency",
+      "invalid"
+    )
+  }
+  if (!isFiatCurrency(request.currency)) {
+    throw new ProviderError(
+      "currency must be NGN, GHS, KES, GBP, EUR, or USD",
       "invalid"
     )
   }
   return {
     ...target,
-    amountNgn: request.amountNgn,
+    amount: request.amount,
+    currency: request.currency,
     requestId: request.requestId,
   }
 }
@@ -152,7 +160,8 @@ export function sameTopup(left: TopupRequest, right: TopupRequest): boolean {
     left.product === right.product &&
     left.network === right.network &&
     left.recipient === right.recipient &&
-    left.amountNgn === right.amountNgn &&
+    left.amount === right.amount &&
+    left.currency === right.currency &&
     left.variationCode === right.variationCode &&
     left.requestId === right.requestId
   )

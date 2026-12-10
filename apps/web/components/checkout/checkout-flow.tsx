@@ -264,8 +264,8 @@ export function CheckoutFlow({
     setNetwork(item.network)
     setRecipient(item.recipient)
     setVariationCode(item.variationCode ?? "")
-    if (item.defaultAmountNgn !== null) {
-      setAmountInput(String(item.defaultAmountNgn))
+    if (item.defaultAmount !== null) {
+      setAmountInput(String(item.defaultAmount))
     }
     setVerifyState(null)
   }
@@ -284,7 +284,8 @@ export function CheckoutFlow({
           network,
           recipient: recipient.trim(),
           variationCode: product === "airtime" ? undefined : variationCode,
-          amountNgn,
+          amount: amountNgn,
+          currency: "NGN",
         }),
       })
         .then(async (res) => {
@@ -360,7 +361,8 @@ export function CheckoutFlow({
           network,
           recipient: recipient.trim(),
           variationCode: product === "airtime" ? undefined : variationCode,
-          defaultAmountNgn: amountValid ? amountNgn : undefined,
+          currency: "NGN",
+          defaultAmount: amountValid ? amountNgn : undefined,
         }),
       })
       const data = (await res.json()) as {
@@ -392,7 +394,8 @@ export function CheckoutFlow({
           network,
           recipient: recipient.trim(),
           variationCode: product === "airtime" ? undefined : variationCode,
-          amountNgn,
+          amount: amountNgn,
+          currency: "NGN",
           deliverInMinutes: Number(deliverMinutes) || 0,
         }),
       })

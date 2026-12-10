@@ -47,7 +47,6 @@ import {
   convertMoney,
   formatMoney,
   intlLocale,
-  toNgn,
   UNITS_PER_USD,
   type CurrencyCode,
 } from "@/lib/markets"
@@ -352,7 +351,8 @@ export function ProductCheckout({
           network: product.backendNetwork,
           recipient: orderRecipient,
           variationCode,
-          amountNgn: quote.amountNgn,
+          amount: quote.amount,
+          currency: nativeCurrency,
         }),
       })
       const data = (await res.json()) as {
@@ -384,12 +384,9 @@ export function ProductCheckout({
           : product.backendProduct,
       network: product.backendNetwork,
       amount: String(
-        quote?.amountNgn ??
-          toNgn(effectiveAmountNgn || product.minAmountNgn || 10, nativeCurrency, {
-            ngnPerCkb,
-            usdPerCkb,
-          })
+        quote?.amount ?? (effectiveAmountNgn || product.minAmountNgn || 10)
       ),
+      currency: nativeCurrency,
     })
     if (recipient.trim()) {
       params.set(

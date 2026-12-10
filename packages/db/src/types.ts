@@ -1,5 +1,6 @@
 import type { FiberHashAlgorithm, FiberInvoiceStatus } from "@workspace/fiber"
 import type {
+  FiatCurrency,
   Network,
   Product,
   ProviderName,
@@ -39,6 +40,9 @@ export type NewOrder = {
   network: Network
   recipient: string
   variationCode?: string
+  currency: FiatCurrency
+  amount: number
+  fee: number
   amountNgn: number
   priceTickId: string
   provider: ProviderName
@@ -60,6 +64,9 @@ export type PublicOrder = {
   network: Network
   recipient: string
   variationCode: string | null
+  currency: FiatCurrency
+  amount: number
+  fee: number
   amountNgn: number
   feeNgn: number
   spread: number
@@ -107,7 +114,8 @@ export type SavedRecipient = {
   network: Network
   recipient: string
   variationCode: string | null
-  defaultAmountNgn: number | null
+  currency: FiatCurrency
+  defaultAmount: number | null
   createdAt: Date
   updatedAt: Date
 }
@@ -119,7 +127,8 @@ export type NewSavedRecipient = {
   network: Network
   recipient: string
   variationCode?: string
-  defaultAmountNgn?: number
+  currency: FiatCurrency
+  defaultAmount?: number
   now?: Date
 }
 
@@ -133,7 +142,8 @@ export type PayRequest = {
   network: Network
   recipient: string
   variationCode: string | null
-  amountNgn: number
+  currency: FiatCurrency
+  amount: number
   latestOrderId: string | null
   fulfilledAt: Date | null
   createdAt: Date
@@ -148,7 +158,8 @@ export type NewPayRequest = {
   network: Network
   recipient: string
   variationCode?: string
-  amountNgn: number
+  currency: FiatCurrency
+  amount: number
   now?: Date
 }
 

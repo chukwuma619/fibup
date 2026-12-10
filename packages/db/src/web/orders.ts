@@ -7,10 +7,11 @@ import {
   inArray,
   isNotNull,
   isNull,
+  sql,
 } from "drizzle-orm"
 
 import { lockQuote } from "@workspace/pricing"
-import { normalizeTarget, type ProviderName } from "@workspace/providers"
+import { isFiatCurrency, normalizeTarget, type ProviderName } from "@workspace/providers"
 
 import { getDb } from "../client.ts"
 import { OrderConflict } from "../errors.ts"
@@ -37,6 +38,24 @@ import { orders, priceTicks, type FiberAsset } from "../schema/index.ts"
 import type { NewOrder, PublicOrder } from "../types.ts"
 
 export const MAX_SCHEDULE_LEAD_MS = 50 * 60 * 1_000
+
+function columnIdent(column: { name: string }) {
+  return sql.identifier(column.name)
+}
+
+function insertedOrderId(result: unknown): string | undefined {
+  const rows = Array.isArray(result)
+    ? result
+    : typeof result === "object" &&
+        result !== null &&
+        "rows" in result &&
+        Array.isArray(result.rows)
+      ? result.rows
+      : []
+  const row = rows[0]
+  if (typeof row !== "object" || row === null || !("id" in row)) return undefined
+  return typeof row.id === "string" ? row.id : undefined
+}
 const DEMO_PAY_WINDOW_MS = 10 * 60 * 1_000
 const DEMO_PAY_MAX_PER_WINDOW = 15
 
@@ -46,6 +65,17 @@ export async function createOrder(
   const target = normalizeTarget(input)
   const provider = knownProvider(input.provider)
   const asset = knownAsset(input.asset ?? "CKB")
+  if (!isFiatCurrency(input.currency)) {
+    throw new OrderConflict("currency must be NGN, GHS, KES, GBP, EUR, or USD")
+  }
+  if (
+    !Number.isSafeInteger(input.amount) ||
+    input.amount <= 0 ||
+    !Number.isSafeInteger(input.fee) ||
+    input.fee < 0
+  ) {
+    throw new OrderConflict("amount and fee must be whole numbers in the face currency")
+  }
   if (input.amountNgn > MAX_ORDER_AMOUNT_NGN) {
     throw new OrderConflict(
       `amountNgn exceeds the maximum order of ₦${MAX_ORDER_AMOUNT_NGN.toLocaleString("en-NG")}`
@@ -104,32 +134,69 @@ export async function createOrder(
   })
 
   const capabilityToken = newCapabilityToken()
-  const rows = await getDb()
-    .insert(orders)
-    .values({
-      capabilityTokenHash: hashCapabilityToken(capabilityToken),
-      userId: input.userId ?? null,
-      payRequestId: input.payRequestId ?? null,
-      deliverAt,
-      asset,
-      product: target.product,
-      network: target.network,
-      recipient: target.recipient,
-      variationCode: target.variationCode ?? null,
-      amountNgn: quote.amountNgn,
-      feeNgn: quote.feeNgn,
-      spread: quote.spread,
-      ngnPerCkb: quote.ngnPerCkb,
-      amountShannons: quote.amountShannons,
-      priceTickId: stored.id,
-      quotedAt: quote.quotedAt,
-      quoteExpiresAt: quote.quoteExpiresAt,
-      provider,
-      createdAt: now,
-      updatedAt: now,
-    })
-    .returning(publicOrderColumns)
-  const row = requiredRow(rows[0], "order insert returned no row")
+  // Name only the columns fibup_web may insert. Drizzle's insert lists every
+  // column as DEFAULT, and Postgres then rejects the statement because the
+  // website role cannot write Fiber secret columns.
+  const inserted = await getDb().execute<{ id: string }>(sql`
+    insert into ${orders} (
+      ${columnIdent(orders.capabilityTokenHash)},
+      ${columnIdent(orders.userId)},
+      ${columnIdent(orders.payRequestId)},
+      ${columnIdent(orders.deliverAt)},
+      ${columnIdent(orders.asset)},
+      ${columnIdent(orders.product)},
+      ${columnIdent(orders.network)},
+      ${columnIdent(orders.recipient)},
+      ${columnIdent(orders.variationCode)},
+      ${columnIdent(orders.currency)},
+      ${columnIdent(orders.amount)},
+      ${columnIdent(orders.fee)},
+      ${columnIdent(orders.amountNgn)},
+      ${columnIdent(orders.feeNgn)},
+      ${columnIdent(orders.spread)},
+      ${columnIdent(orders.ngnPerCkb)},
+      ${columnIdent(orders.amountShannons)},
+      ${columnIdent(orders.priceTickId)},
+      ${columnIdent(orders.quotedAt)},
+      ${columnIdent(orders.quoteExpiresAt)},
+      ${columnIdent(orders.provider)},
+      ${columnIdent(orders.createdAt)},
+      ${columnIdent(orders.updatedAt)}
+    ) values (
+      ${hashCapabilityToken(capabilityToken)},
+      ${input.userId ?? null},
+      ${input.payRequestId ?? null},
+      ${deliverAt},
+      ${asset},
+      ${target.product},
+      ${target.network},
+      ${target.recipient},
+      ${target.variationCode ?? null},
+      ${input.currency},
+      ${input.amount},
+      ${input.fee},
+      ${quote.amountNgn},
+      ${quote.feeNgn},
+      ${quote.spread},
+      ${quote.ngnPerCkb},
+      ${quote.amountShannons.toString()},
+      ${stored.id},
+      ${quote.quotedAt},
+      ${quote.quoteExpiresAt},
+      ${provider},
+      ${now},
+      ${now}
+    )
+    returning ${columnIdent(orders.id)}
+  `)
+  const insertedId = insertedOrderId(inserted)
+  if (insertedId === undefined) {
+    throw new OrderConflict("order insert returned no row")
+  }
+  const row = requiredRow(
+    (await getPublicOrderRow(insertedId)) ?? undefined,
+    "order insert returned no row"
+  )
   await notifyOrderEvent({
     orderId: row.id,
     status: row.status,

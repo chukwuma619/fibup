@@ -17,8 +17,8 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Spinner } from "@/components/ui/spinner"
+import { formatMoney, isCurrency } from "@/lib/markets"
 import {
-  formatNgn,
   type SerializedOrder,
   type SerializedPayRequest,
 } from "@/lib/serialize"
@@ -34,7 +34,7 @@ export function PayLinkCheckout({
   quoteCkb: string | null
   ngnPerCkb: number | null
 }) {
-  const { href } = useLocale()
+  const { href, lang } = useLocale()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -76,7 +76,9 @@ export function PayLinkCheckout({
           </div>
           <CardTitle className="pt-2 text-xl">
             {payRequest.requesterName} asked you to cover{" "}
-            {formatNgn(payRequest.amountNgn)}
+            {isCurrency(payRequest.currency)
+              ? formatMoney(payRequest.amount, payRequest.currency, lang)
+              : payRequest.amount}
           </CardTitle>
           <CardDescription>
             {operatorLabel(payRequest.network)} · {payRequest.product} ·{" "}
@@ -94,7 +96,9 @@ export function PayLinkCheckout({
             <div className="flex justify-between">
               <span className="text-muted-foreground">Recipient gets</span>
               <span className="font-medium">
-                {formatNgn(payRequest.amountNgn)}
+                {isCurrency(payRequest.currency)
+              ? formatMoney(payRequest.amount, payRequest.currency, lang)
+              : payRequest.amount}
               </span>
             </div>
             <div className="flex justify-between">

@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto"
 
 import { desc, eq } from "drizzle-orm"
 
-import { normalizeTarget } from "@workspace/providers"
+import { isFiatCurrency, normalizeTarget } from "@workspace/providers"
 
 import { getDb } from "../client.ts"
 import { OrderConflict } from "../errors.ts"
@@ -13,7 +13,6 @@ import {
   toPayRequest,
   toPublicOrder,
 } from "../mappers.ts"
-import { MAX_ORDER_AMOUNT_NGN } from "../limits.ts"
 import { publicOrderColumns } from "../order-columns.ts"
 import { orders, payRequests } from "../schema/index.ts"
 import type { NewPayRequest, PayRequest, PublicOrder } from "../types.ts"
@@ -32,13 +31,16 @@ export async function createPayRequest(
       ? requiredText(input.note, "note", 140)
       : null
   const target = normalizeTarget(input)
+  if (!isFiatCurrency(input.currency)) {
+    throw new OrderConflict("currency must be NGN, GHS, KES, GBP, EUR, or USD")
+  }
   if (
-    !Number.isSafeInteger(input.amountNgn) ||
-    input.amountNgn <= 0 ||
-    input.amountNgn > MAX_ORDER_AMOUNT_NGN
+    !Number.isSafeInteger(input.amount) ||
+    input.amount <= 0 ||
+    input.amount > 1_000_000
   ) {
     throw new OrderConflict(
-      `amountNgn must be a positive whole number up to ₦${MAX_ORDER_AMOUNT_NGN.toLocaleString("en-NG")}`
+      "amount must be a positive whole number in the face currency"
     )
   }
   const now = input.now ?? new Date()
@@ -54,7 +56,8 @@ export async function createPayRequest(
       network: target.network,
       recipient: target.recipient,
       variationCode: target.variationCode ?? null,
-      amountNgn: input.amountNgn,
+      currency: input.currency,
+      amount: input.amount,
       createdAt: now,
       updatedAt: now,
     })

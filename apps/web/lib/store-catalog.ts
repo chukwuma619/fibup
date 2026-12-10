@@ -5,6 +5,7 @@ import {
   UNITS_PER_USD,
   convertMoney,
   currencyForCountry,
+  faceFee,
   intlLocale,
   toNgn,
   type CountryCode,
@@ -1134,7 +1135,7 @@ export function calculateQuote(
 ) {
   const ngnPerCkb = rates.ngnPerCkb > 0 ? rates.ngnPerCkb : DEFAULT_NGN_PER_CKB
   const usdPerCkb = rates.usdPerCkb > 0 ? rates.usdPerCkb : ngnPerCkb / UNITS_PER_USD.NGN
-  const fee = Math.max(currency === "NGN" ? 10 : 1, Math.round(amount * 0.02))
+  const fee = faceFee(amount, currency)
   const total = amount + fee
   const principalNgn = toNgn(amount, currency, { ngnPerCkb, usdPerCkb })
   const totalNgn = toNgn(total, currency, { ngnPerCkb, usdPerCkb })

@@ -56,6 +56,21 @@ export const NETWORKS = [
 
 export type Network = (typeof NETWORKS)[number]
 
+/** Face currencies the shop can vend. CKB settlement is converted from these. */
+export const FIAT_CURRENCIES = ["NGN", "GHS", "KES", "GBP", "EUR", "USD"] as const
+
+export type FiatCurrency = (typeof FIAT_CURRENCIES)[number]
+
+export function isFiatCurrency(
+  value: string | undefined | null
+): value is FiatCurrency {
+  return (
+    value !== undefined &&
+    value !== null &&
+    (FIAT_CURRENCIES as readonly string[]).includes(value)
+  )
+}
+
 export const PROVIDER_NAMES = ["mock"] as const
 
 export type ProviderName = (typeof PROVIDER_NAMES)[number]
@@ -78,7 +93,9 @@ export type TopupRequest = {
   product: Product
   network: Network
   recipient: string
-  amountNgn: number
+  /** Face amount in `currency`, the units the operator receives. */
+  amount: number
+  currency: FiatCurrency
   variationCode?: string
   requestId: string
 }

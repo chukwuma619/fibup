@@ -1,4 +1,4 @@
-import type { Product } from "./types.ts"
+import type { FiatCurrency, Product } from "./types.ts"
 
 const ALPHANUM = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 const DIGITS = "0123456789"
@@ -22,7 +22,8 @@ export type DemoOrderInput = {
   brand: string
   planLabel: string
   recipient: string
-  amountNgn: number
+  amount: number
+  currency: FiatCurrency
   seed: string
   giftRecipientName?: string
 }
@@ -38,7 +39,7 @@ export function fulfillDemo(input: DemoOrderInput): DemoFulfillment {
     case "airtime":
       return {
         providerRef,
-        deliverySummary: `₦${formatNaira(input.amountNgn)} ${input.brand} airtime sent to ${input.recipient}`,
+        deliverySummary: `${formatFace(input.amount, input.currency)} ${input.brand} airtime sent to ${input.recipient}`,
       }
     case "data":
       return {
@@ -102,18 +103,19 @@ function electricityDelivery(
   if (postpaid) {
     return {
       providerRef,
-      deliverySummary: `₦${formatNaira(input.amountNgn)} ${input.brand} postpaid bill paid for meter ${input.recipient}`,
+      deliverySummary: `${formatFace(input.amount, input.currency)} ${input.brand} postpaid bill paid for meter ${input.recipient}`,
       confirmationCode: `POSTPAID-${pick(input.seed, ALPHANUM, 8, "post")}`,
     }
   }
   const digits = pick(input.seed, DIGITS, 20, "meter")
   const meterToken = digits.match(/.{1,4}/g)?.join("-") ?? digits
-  const kwh = (input.amountNgn / 209.5).toFixed(1)
+  const kwh =
+    input.currency === "NGN" ? (input.amount / 209.5).toFixed(1) : null
   return {
     providerRef,
-    deliverySummary: `₦${formatNaira(input.amountNgn)} ${input.brand} token generated for meter ${input.recipient}`,
+    deliverySummary: `${formatFace(input.amount, input.currency)} ${input.brand} token generated for meter ${input.recipient}`,
     meterToken,
-    meterUnits: `${kwh} kWh`,
+    meterUnits: kwh === null ? undefined : `${kwh} kWh`,
   }
 }
 
@@ -128,8 +130,8 @@ function tvDelivery(
   }
 }
 
-function formatNaira(amount: number): string {
-  return amount.toLocaleString("en-NG")
+function formatFace(amount: number, currency: FiatCurrency): string {
+  return `${currency} ${amount.toLocaleString("en-US")}`
 }
 
 function pick(

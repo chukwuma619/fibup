@@ -187,7 +187,8 @@ export function OrderLiveView({
       product: order.product,
       network: order.network,
       recipient: order.recipient,
-      amount: String(order.amountNgn),
+      amount: String(order.amount),
+      currency: order.currency,
     })
     if (order.variationCode) params.set("variation", order.variationCode)
     return href(`/?${params.toString()}`)
@@ -244,8 +245,8 @@ export function OrderLiveView({
                 {order.amountCkb} CKB
               </div>
               <div className="text-xs text-muted-foreground">
-                {faceAmount && faceCurrency && isCurrency(faceCurrency)
-                  ? `${formatMoney(Number(faceAmount), faceCurrency, lang)} · `
+                {isCurrency(order.currency)
+                  ? `${formatMoney(order.amount, order.currency, lang)} + ${formatMoney(order.fee, order.currency, lang)} fee · `
                   : `${formatNgn(order.amountNgn)} + ${formatNgn(order.feeNgn)} fee · `}
                 {brand && brand.trim() !== "" ? brand : operatorLabel(order.network)} ({order.recipient})
               </div>

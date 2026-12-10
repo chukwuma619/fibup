@@ -11,6 +11,7 @@ export default async function PayCreatorPage({
     recipient?: string
     variation?: string
     amount?: string
+    currency?: string
   }>
 }) {
   const prefill = await searchParams

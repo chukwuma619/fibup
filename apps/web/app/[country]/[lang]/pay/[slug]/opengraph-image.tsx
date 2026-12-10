@@ -2,6 +2,8 @@ import { ImageResponse } from "next/og"
 import { getPayRequestBySlug } from "@workspace/db/web"
 import { operatorLabel } from "@workspace/providers/catalog"
 
+import { formatMoney, isCurrency, isLanguage } from "@/lib/markets"
+
 export const size = {
   width: 1200,
   height: 630,
@@ -12,9 +14,10 @@ export const contentType = "image/png"
 export default async function PayRequestOgImage({
   params,
 }: {
-  params: Promise<{ slug: string }>
+  params: Promise<{ slug: string; lang: string }>
 }) {
-  const { slug } = await params
+  const { slug, lang } = await params
+  const language = isLanguage(lang) ? lang : "en"
   const found = await getPayRequestBySlug(slug)
   const req = found?.request
 
@@ -50,7 +53,7 @@ export default async function PayRequestOgImage({
       <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
         <div style={{ fontSize: 56, fontWeight: 700 }}>
           {req
-            ? `${req.requesterName} needs ₦${req.amountNgn.toLocaleString("en-US")}`
+            ? `${req.requesterName} needs ${formatMoney(req.amount, isCurrency(req.currency) ? req.currency : "NGN", language)}`
             : "Fibup Family Top-Up Request"}
         </div>
         <div style={{ fontSize: 32, color: "#d1fae5" }}>

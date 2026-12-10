@@ -1,5 +1,5 @@
 import { createPayRequest, listPayRequestsForUser } from "@workspace/db/web"
-import type { Network, Product } from "@workspace/providers"
+import { isFiatCurrency, type Network, type Product } from "@workspace/providers"
 
 import { errorResponse } from "@/lib/orders-api"
 import { serializePayRequest } from "@/lib/serialize"
@@ -22,6 +22,13 @@ export async function POST(request: Request): Promise<Response> {
   try {
     const session = await getServerSession()
     const body = (await request.json()) as Record<string, unknown>
+    const currency = String(body.currency ?? "")
+    if (!isFiatCurrency(currency)) {
+      return Response.json(
+        { error: "currency must be NGN, GHS, KES, GBP, EUR, or USD" },
+        { status: 400 }
+      )
+    }
     const created = await createPayRequest({
       creatorUserId: session?.user.id,
       requesterName: String(body.requesterName ?? ""),
@@ -31,7 +38,8 @@ export async function POST(request: Request): Promise<Response> {
       recipient: String(body.recipient ?? ""),
       variationCode:
         typeof body.variationCode === "string" ? body.variationCode : undefined,
-      amountNgn: Number(body.amountNgn),
+      currency,
+      amount: Number(body.amount),
     })
     return Response.json(
       {

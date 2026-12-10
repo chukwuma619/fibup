@@ -1,6 +1,7 @@
 "use client"
 
 import Image from "next/image"
+import Link from "next/link"
 
 import { useLocale } from "@/components/locale-provider"
 import { priceRangeLabel, type StoreProduct } from "@/lib/store-catalog"
@@ -9,7 +10,7 @@ export function BrandCard({ product }: { product: StoreProduct }) {
   const { href, lang, currency } = useLocale()
 
   return (
-    <a
+    <Link
       href={href(`/shop/${product.slug}`)}
       className="group fibup-card-hover flex flex-col focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none"
     >
@@ -32,6 +33,6 @@ export function BrandCard({ product }: { product: StoreProduct }) {
           {priceRangeLabel(product, lang, currency)}
         </span>
       </div>
-    </a>
+    </Link>
   )
 }

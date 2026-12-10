@@ -52,7 +52,8 @@ export function AgentInspector() {
           product: "airtime",
           network,
           recipient,
-          amountNgn: Number(amountNgn),
+          amount: Number(amountNgn),
+          currency: "NGN",
         }),
       })
       const body = (await res.json()) as Record<string, unknown>
@@ -73,7 +74,7 @@ export function AgentInspector() {
 
   const curlCommand = `curl -i -s -X POST http://localhost:3000/api/402/topup \\
   -H "content-type: application/json" \\
-  -d '{"product":"airtime","network":"${network}","recipient":"${recipient}","amountNgn":${Number(amountNgn) || 500}}'`
+  -d '{"product":"airtime","network":"${network}","recipient":"${recipient}","amount":${Number(amountNgn) || 500},"currency":"NGN"}'`
 
   async function copyCurl() {
     await navigator.clipboard.writeText(curlCommand)

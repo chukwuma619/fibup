@@ -31,7 +31,8 @@ const providers: WorkerProviders = {
         product: order.product,
         network: order.network,
         recipient: order.recipient,
-        amountNgn: order.amountNgn,
+        amount: order.amount,
+        currency: order.currency,
         requestId: order.requestId,
       }
       if (order.variationCode !== null) {

@@ -7,8 +7,8 @@ import { operatorLabel } from "@workspace/providers/catalog"
 import { PayLinkCheckout } from "@/components/pay/pay-link-checkout"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { formatMoney, isCurrency, isLanguage, toNgn } from "@/lib/markets"
 import {
-  formatNgn,
   formatShannonsToCkb,
   serializeOrder,
   serializePayRequest,
@@ -19,18 +19,24 @@ export const dynamic = "force-dynamic"
 export async function generateMetadata({
   params,
 }: {
-  params: Promise<{ slug: string }>
+  params: Promise<{ slug: string; lang: string }>
 }): Promise<Metadata> {
-  const { slug } = await params
+  const { slug, lang } = await params
+  const language = isLanguage(lang) ? lang : "en"
   const found = await getPayRequestBySlug(slug)
   if (found === null) {
     return { title: "Family Request Not Found" }
   }
   const req = found.request
-  const title = `${req.requesterName} requests ${formatNgn(req.amountNgn)} ${operatorLabel(req.network)} ${req.product}`
+  const face = formatMoney(
+    req.amount,
+    isCurrency(req.currency) ? req.currency : "NGN",
+    language
+  )
+  const title = `${req.requesterName} requests ${face} ${operatorLabel(req.network)} ${req.product}`
   const description =
     req.note ||
-    `Cover ${formatNgn(req.amountNgn)} (${operatorLabel(req.network)}) paid in CKB over Nervos Fiber hold invoices — auto-refunds if delivery fails.`
+    `Cover ${face} (${operatorLabel(req.network)}) paid in CKB over Nervos Fiber hold invoices — auto-refunds if delivery fails.`
 
   return {
     title,
@@ -73,8 +79,12 @@ export default async function PaySlugPage({
   let quoteCkb: string | null = null
   let ngnPerCkb: number | null = null
   if (tick !== null) {
+    const amountNgn = toNgn(found.request.amount, found.request.currency, {
+      ngnPerCkb: tick.coingeckoNgn,
+      usdPerCkb: tick.coingeckoUsd,
+    })
     const locked = lockQuote({
-      amountNgn: found.request.amountNgn,
+      amountNgn,
       tick: {
         coingeckoUsd: tick.coingeckoUsd,
         coingeckoNgn: tick.coingeckoNgn,

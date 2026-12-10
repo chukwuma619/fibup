@@ -4,6 +4,7 @@ import { readOrderAuthorized } from "@workspace/db/web"
 import { OrderLiveView } from "@/components/orders/order-live-view"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { parsePositiveAmount } from "@/lib/markets"
 import { isDemoBuyerEnabled } from "@/lib/orders-api"
 import { serializeOrder } from "@/lib/serialize"
 import { getServerSession } from "@/lib/session"
@@ -28,6 +29,9 @@ export default async function OrderPage({
     getServerSession(),
   ])
   const token = typeof query.token === "string" ? query.token.trim() : null
+  const faceAmount = parsePositiveAmount(
+    typeof query.face === "string" ? query.face : undefined
+  )
   const order = await readOrderAuthorized(id, {
     capabilityToken: token,
     userId: session?.user.id,
@@ -63,7 +67,7 @@ export default async function OrderPage({
       initialOrder={serializeOrder(order)}
       capabilityToken={token}
       demoBuyerEnabled={isDemoBuyerEnabled()}
-      faceAmount={typeof query.face === "string" ? query.face : undefined}
+      faceAmount={faceAmount === null ? undefined : String(faceAmount)}
       faceCurrency={typeof query.ccy === "string" ? query.ccy : undefined}
       brand={typeof query.brand === "string" ? query.brand : undefined}
     />

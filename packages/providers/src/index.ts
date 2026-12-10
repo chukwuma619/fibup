@@ -29,6 +29,7 @@ export {
 } from "./request-id.ts"
 export {
   ELECTRICITY_NETWORKS,
+  FIAT_CURRENCIES,
   NETWORKS,
   PRODUCTS,
   PROVIDER_NAMES,
@@ -43,9 +44,11 @@ export {
   TELCO_NETWORKS,
   TOPUP_STATUSES,
   TV_NETWORKS,
+  isFiatCurrency,
   isNetwork,
   isNetworkForProduct,
   isProduct,
+  type FiatCurrency,
   type Network,
   type Product,
   type Provider,

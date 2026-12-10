@@ -148,7 +148,8 @@ export class MockProvider implements Provider {
         brand: request.network,
         planLabel: request.variationCode ?? request.product,
         recipient: request.recipient,
-        amountNgn: request.amountNgn,
+        amount: request.amount,
+        currency: request.currency,
         seed: request.requestId,
       })
       base.token =

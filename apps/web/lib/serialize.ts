@@ -18,6 +18,9 @@ export type SerializedOrder = {
   network: PublicOrder["network"]
   recipient: string
   variationCode: string | null
+  currency: string
+  amount: number
+  fee: number
   amountNgn: number
   feeNgn: number
   spread: number
@@ -77,7 +80,8 @@ export type SerializedSavedRecipient = {
   network: SavedRecipient["network"]
   recipient: string
   variationCode: string | null
-  defaultAmountNgn: number | null
+  currency: string
+  defaultAmount: number | null
   createdAt: string
 }
 
@@ -90,7 +94,8 @@ export type SerializedPayRequest = {
   network: PayRequest["network"]
   recipient: string
   variationCode: string | null
-  amountNgn: number
+  currency: string
+  amount: number
   latestOrderId: string | null
   fulfilledAt: string | null
   createdAt: string
@@ -122,6 +127,9 @@ export function serializeOrder(order: PublicOrder): SerializedOrder {
     network: order.network,
     recipient: order.recipient,
     variationCode: order.variationCode,
+    currency: order.currency,
+    amount: order.amount,
+    fee: order.fee,
     amountNgn: order.amountNgn,
     feeNgn: order.feeNgn,
     spread: order.spread,
@@ -191,7 +199,8 @@ export function serializeSavedRecipient(
     network: item.network,
     recipient: item.recipient,
     variationCode: item.variationCode,
-    defaultAmountNgn: item.defaultAmountNgn,
+    currency: item.currency,
+    defaultAmount: item.defaultAmount,
     createdAt: item.createdAt.toISOString(),
   }
 }
@@ -206,7 +215,8 @@ export function serializePayRequest(item: PayRequest): SerializedPayRequest {
     network: item.network,
     recipient: item.recipient,
     variationCode: item.variationCode,
-    amountNgn: item.amountNgn,
+    currency: item.currency,
+    amount: item.amount,
     latestOrderId: item.latestOrderId,
     fulfilledAt: item.fulfilledAt?.toISOString() ?? null,
     createdAt: item.createdAt.toISOString(),

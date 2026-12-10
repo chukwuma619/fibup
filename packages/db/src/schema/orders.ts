@@ -1,5 +1,5 @@
 import { FIBER_HASH_ALGORITHMS, FIBER_INVOICE_STATUSES } from "@workspace/fiber"
-import { NETWORKS, PRODUCTS, PROVIDER_NAMES } from "@workspace/providers"
+import { FIAT_CURRENCIES, NETWORKS, PRODUCTS, PROVIDER_NAMES } from "@workspace/providers"
 import type { TopupStatus } from "@workspace/providers"
 import {
   bigint,
@@ -57,6 +57,8 @@ export const fiberInvoiceStatus = pgEnum(
 export const fiberAsset = pgEnum("fiber_asset", FIBER_ASSETS)
 
 export const demoPayStatus = pgEnum("demo_pay_status", DEMO_PAY_STATUSES)
+
+export const fiatCurrency = pgEnum("fiat_currency", FIAT_CURRENCIES)
 
 export const topupProduct = pgEnum("topup_product", PRODUCTS)
 
@@ -128,6 +130,9 @@ export const orders = pgTable(
     network: mobileNetwork("network").notNull(),
     recipient: text("recipient").notNull(),
     variationCode: text("variation_code"),
+    currency: fiatCurrency("currency").notNull(),
+    amount: integer("amount").notNull(),
+    fee: integer("fee").notNull(),
     amountNgn: integer("amount_ngn").notNull(),
     feeNgn: integer("fee_ngn").notNull(),
     spread: doublePrecision("spread").notNull(),

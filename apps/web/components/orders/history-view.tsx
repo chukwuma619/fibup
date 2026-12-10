@@ -29,6 +29,7 @@ import {
   useClientSavedRecipients,
   type ClientOrder,
 } from "@/lib/client-orders"
+import { formatMoney, isCurrency } from "@/lib/markets"
 import {
   formatNgn,
   type SerializedOrder,
@@ -49,7 +50,7 @@ export function HistoryView({
   initialPayRequests: SerializedPayRequest[]
   isAnonymous: boolean
 }) {
-  const { href } = useLocale()
+  const { href, lang } = useLocale()
   const clientOrders = useClientOrders()
   const clientRecipients = useClientSavedRecipients()
   const [serverRecipients, setServerRecipients] = useState(initialRecipients)
@@ -265,7 +266,9 @@ export function HistoryView({
                         {order.amountCkb} CKB
                       </div>
                       <div className="text-xs text-muted-foreground">
-                        {formatNgn(order.amountNgn)}
+                        {isCurrency(order.currency)
+                          ? formatMoney(order.amount, order.currency, lang)
+                          : formatNgn(order.amountNgn)}
                       </div>
                     </div>
                     <Button
@@ -295,7 +298,9 @@ export function HistoryView({
                     <div className="flex flex-col gap-0.5">
                       <span className="font-medium">
                         {req.requesterName} · {operatorLabel(req.network)} (
-                        {formatNgn(req.amountNgn)})
+                        {isCurrency(req.currency)
+                          ? formatMoney(req.amount, req.currency, lang)
+                          : req.amount})
                       </span>
                       <span className="font-mono text-xs text-muted-foreground">
                         /pay/{req.slug} · {req.recipient}
@@ -390,8 +395,9 @@ export function HistoryView({
                 if (item.variationCode) {
                   params.set("variation", item.variationCode)
                 }
-                if (item.defaultAmountNgn !== null) {
-                  params.set("amount", String(item.defaultAmountNgn))
+                if (item.defaultAmount !== null) {
+                  params.set("amount", String(item.defaultAmount))
+                  params.set("currency", item.currency)
                 }
                 if (item.product === "data") {
                   params.set("mode", "data")

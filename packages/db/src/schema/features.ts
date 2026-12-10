@@ -8,7 +8,7 @@ import {
 } from "drizzle-orm/pg-core"
 
 import { user } from "./auth.ts"
-import { mobileNetwork, orders, topupProduct } from "./orders.ts"
+import { fiatCurrency, mobileNetwork, orders, topupProduct } from "./orders.ts"
 
 export const savedRecipients = pgTable(
   "saved_recipients",
@@ -22,7 +22,8 @@ export const savedRecipients = pgTable(
     network: mobileNetwork("network").notNull(),
     recipient: text("recipient").notNull(),
     variationCode: text("variation_code"),
-    defaultAmountNgn: integer("default_amount_ngn"),
+    currency: fiatCurrency("currency").notNull(),
+    defaultAmount: integer("default_amount"),
     createdAt: timestamp("created_at", {
       withTimezone: true,
       mode: "date",
@@ -53,7 +54,8 @@ export const payRequests = pgTable(
     network: mobileNetwork("network").notNull(),
     recipient: text("recipient").notNull(),
     variationCode: text("variation_code"),
-    amountNgn: integer("amount_ngn").notNull(),
+    currency: fiatCurrency("currency").notNull(),
+    amount: integer("amount").notNull(),
     latestOrderId: uuid("latest_order_id").references(() => orders.id, {
       onDelete: "set null",
     }),

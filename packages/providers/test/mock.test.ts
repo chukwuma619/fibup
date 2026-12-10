@@ -22,7 +22,8 @@ function airtime(recipient: string, suffix = "abc"): TopupRequest {
     product: "airtime",
     network: "mtn",
     recipient,
-    amountNgn: 500,
+    amount: 500,
+    currency: "NGN",
     requestId: lagosRequestId(NOW, suffix),
   }
 }
@@ -73,7 +74,8 @@ describe("mock provider", () => {
       product: "electricity",
       network: "ikeja-electric",
       recipient: SANDBOX_PREPAID_METER,
-      amountNgn: 2000,
+      amount: 2000,
+      currency: "NGN",
       variationCode: "prepaid",
       requestId: lagosRequestId(NOW, "meter"),
     })
@@ -84,7 +86,8 @@ describe("mock provider", () => {
       product: "tv",
       network: "dstv",
       recipient: SANDBOX_SMARTCARD,
-      amountNgn: 5100,
+      amount: 5100,
+      currency: "NGN",
       variationCode: "dstv-yanga",
       requestId: lagosRequestId(NOW, "tv"),
     })
@@ -112,7 +115,8 @@ describe("mock provider", () => {
       product: "esim",
       network: "nigeria-esim",
       recipient: "buyer@example.com",
-      amountNgn: 18960,
+      amount: 18960,
+      currency: "NGN",
       variationCode: "ng-5gb-30d",
       requestId: lagosRequestId(NOW, "esim"),
     })
@@ -123,7 +127,8 @@ describe("mock provider", () => {
       product: "gift-card",
       network: "steam",
       recipient: "Buyer@Example.com",
-      amountNgn: 15800,
+      amount: 15800,
+      currency: "NGN",
       variationCode: "usd-10",
       requestId: lagosRequestId(NOW, "card"),
     })

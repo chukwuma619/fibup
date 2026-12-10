@@ -214,7 +214,8 @@ function buildFulfillment(input: {
     brand: input.product.shortName,
     planLabel: input.planLabel,
     recipient: input.recipient,
-    amountNgn: input.amountNgn,
+    amount: input.amountNgn,
+    currency: "NGN",
     seed: input.seed,
     giftRecipientName: input.giftRecipientName,
   })

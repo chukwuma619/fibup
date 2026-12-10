@@ -1,3 +1,8 @@
+import {
+  FIAT_CURRENCIES,
+  type FiatCurrency,
+} from "@workspace/providers/types"
+
 /**
  * Country, language, and display currency for the storefront.
  * Country and language are detected from the browser (Accept-Language,
@@ -11,8 +16,8 @@ export type CountryCode = (typeof COUNTRY_CODES)[number]
 export const LANGUAGE_CODES = ["en", "zh", "fr", "sw", "ha"] as const
 export type LanguageCode = (typeof LANGUAGE_CODES)[number]
 
-export const CURRENCY_CODES = ["NGN", "GHS", "KES", "GBP", "EUR", "USD"] as const
-export type CurrencyCode = (typeof CURRENCY_CODES)[number]
+export const CURRENCY_CODES = FIAT_CURRENCIES
+export type CurrencyCode = FiatCurrency
 
 export const COUNTRY_COOKIE = "fibup-country"
 export const LANGUAGE_COOKIE = "fibup-lang"
@@ -289,6 +294,19 @@ export function splitLocalePath(pathname: string): {
   return { rest: pathname.length > 0 ? pathname : "/" }
 }
 
+/** Positive finite amounts only. Query strings like `face=abc` are rejected. */
+export function parsePositiveAmount(
+  raw: string | number | undefined | null
+): number | null {
+  if (typeof raw === "number") {
+    return Number.isFinite(raw) && raw > 0 ? raw : null
+  }
+  if (typeof raw !== "string" || raw.trim() === "") return null
+  const value = Number(raw)
+  if (!Number.isFinite(value) || value <= 0) return null
+  return value
+}
+
 export function formatMoney(
   amount: number,
   currency: CurrencyCode,
@@ -323,6 +341,12 @@ export function toNgn(
   const ngnPerUsd = usdPerCkb > 0 ? rates.ngnPerCkb / usdPerCkb : UNITS_PER_USD.NGN
   const usd = amount / UNITS_PER_USD[currency]
   return Math.max(1, Math.round(usd * ngnPerUsd))
+}
+
+/** Fee in the face currency. Naira keeps a ₦10 floor; other currencies floor at 1. */
+export function faceFee(amount: number, currency: CurrencyCode): number {
+  if (!Number.isFinite(amount) || amount <= 0) return 0
+  return Math.max(currency === "NGN" ? 10 : 1, Math.round(amount * 0.02))
 }
 
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 365

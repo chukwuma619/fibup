@@ -287,7 +287,8 @@ function topupRequest(order: WorkerOrder, requestId: string): TopupRequest {
     product: order.product,
     network: order.network,
     recipient: order.recipient,
-    amountNgn: order.amountNgn,
+    amount: order.amount,
+    currency: order.currency,
     requestId,
   }
   if (order.variationCode !== null) request.variationCode = order.variationCode

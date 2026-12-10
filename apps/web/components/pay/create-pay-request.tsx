@@ -23,6 +23,7 @@ import {
   UsersIcon,
 } from "lucide-react"
 
+import { useLocale } from "@/components/locale-provider"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -52,7 +53,8 @@ import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { formatNgn, type SerializedPayRequest } from "@/lib/serialize"
+import { formatMoney, isCurrency } from "@/lib/markets"
+import { type SerializedPayRequest } from "@/lib/serialize"
 
 export function CreatePayRequest({
   prefill,
@@ -63,8 +65,12 @@ export function CreatePayRequest({
     recipient?: string
     variation?: string
     amount?: string
+    currency?: string
   }
 }) {
+  const { lang } = useLocale()
+  const faceCurrency = isCurrency(prefill.currency) ? prefill.currency : "NGN"
+  const amountCap = faceCurrency === "NGN" ? MAX_ORDER_AMOUNT_NGN : 1_000_000
   const initialProduct: Product =
     prefill.product && isProduct(prefill.product) ? prefill.product : "airtime"
   const ops = OPERATORS_BY_PRODUCT[initialProduct]
@@ -107,17 +113,17 @@ export function CreatePayRequest({
     setRecipient("")
   }
 
-  const amountNgn = Number(amountInput)
+  const amount = Number(amountInput)
   const amountValid =
-    Number.isSafeInteger(amountNgn) &&
-    amountNgn > 0 &&
-    amountNgn <= MAX_ORDER_AMOUNT_NGN
+    Number.isSafeInteger(amount) && amount > 0 && amount <= amountCap
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!amountValid) {
       setError(
-        `Enter a whole naira amount up to ${MAX_ORDER_AMOUNT_NGN.toLocaleString("en-NG")}.`
+        faceCurrency === "NGN"
+          ? `Enter a whole naira amount up to ${MAX_ORDER_AMOUNT_NGN.toLocaleString("en-NG")}.`
+          : `Enter a whole ${faceCurrency} amount up to ${amountCap.toLocaleString("en-US")}.`
       )
       return
     }
@@ -134,7 +140,8 @@ export function CreatePayRequest({
           network,
           recipient,
           variationCode: product === "airtime" ? undefined : variationCode,
-          amountNgn: Number(amountInput),
+          amount: Number(amountInput),
+          currency: faceCurrency,
         }),
       })
       const data = (await res.json()) as {
@@ -158,7 +165,7 @@ export function CreatePayRequest({
   const shareUrl = created ? `${shareOrigin}/pay/${created.slug}` : ""
   const whatsappHref = created
     ? `https://wa.me/?text=${encodeURIComponent(
-        `Hi! Could you help cover this ${formatNgn(created.amountNgn)} ${operatorLabel(created.network)} ${created.product} top-up for ${created.requesterName}? Pay in CKB over Fiber (auto-refunds if delivery fails): ${shareUrl}`
+        `Hi! Could you help cover this ${formatMoney(created.amount, isCurrency(created.currency) ? created.currency : faceCurrency, lang)} ${operatorLabel(created.network)} ${created.product} top-up for ${created.requesterName}? Pay in CKB over Fiber (auto-refunds if delivery fails): ${shareUrl}`
       )}`
     : "#"
 
@@ -201,7 +208,12 @@ export function CreatePayRequest({
           <CardHeader>
             <CardTitle>Shareable Pay-for-Me Link Ready</CardTitle>
             <CardDescription>
-              {created.requesterName} requested {formatNgn(created.amountNgn)}{" "}
+              {created.requesterName} requested{" "}
+              {formatMoney(
+                created.amount,
+                isCurrency(created.currency) ? created.currency : faceCurrency,
+                lang
+              )}{" "}
               of {operatorLabel(created.network)} {created.product} for{" "}
               <code className="font-mono">{created.recipient}</code>.
             </CardDescription>

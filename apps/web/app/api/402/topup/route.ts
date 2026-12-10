@@ -17,7 +17,8 @@ export async function POST(request: Request): Promise<Response> {
       recipient: String(body.recipient ?? ""),
       variationCode:
         typeof body.variationCode === "string" ? body.variationCode : undefined,
-      amountNgn: Number(body.amountNgn),
+      amount: Number(body.amount),
+      currency: String(body.currency ?? ""),
       deliverInMinutes:
         body.deliverInMinutes !== undefined && body.deliverInMinutes !== null
           ? Number(body.deliverInMinutes)
