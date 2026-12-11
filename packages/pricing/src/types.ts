@@ -10,8 +10,12 @@ export const QUOTE_TTL_MS = 10 * 60 * 1000
  */
 export const PRICE_CACHE_MS = 60 * 1000
 
-/** A quote cannot use a tick older than this. */
-export const MAX_TICK_AGE_MS = 5 * 60 * 1000
+/**
+ * A quote can keep using the last cached tick for this long.
+ * The worker still tries to refresh every minute; this only stops
+ * checkout from going blank when CoinGecko is down.
+ */
+export const MAX_TICK_AGE_MS = 7 * 24 * 60 * 60 * 1000
 
 /** Small clock-skew allowance between worker and web clocks. */
 export const MAX_CLOCK_SKEW_MS = 5 * 1000

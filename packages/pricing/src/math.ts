@@ -86,7 +86,7 @@ function assertTickFresh(fetchedAt: Date, quotedAt: Date): void {
     throw new PriceError("tick was fetched after the quote time", "invalid")
   }
   if (age > MAX_TICK_AGE_MS) {
-    throw new PriceError("price tick is older than 5 minutes", "stale")
+    throw new PriceError("cached price tick is older than 7 days", "stale")
   }
 }
 

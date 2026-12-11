@@ -22,7 +22,7 @@ export async function latestPriceTick(
   return row === undefined ? null : toPriceTick(row)
 }
 
-/** The newest tick still inside the 5-minute quote window. */
+/** The newest tick still inside the cached quote window. */
 export async function freshPriceTick(now: Date): Promise<PriceTick | null> {
   return latestPriceTick(new Date(now.getTime() - MAX_TICK_AGE_MS))
 }

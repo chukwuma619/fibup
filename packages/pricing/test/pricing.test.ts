@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import {
   MAX_CLOCK_SKEW_MS,
+  MAX_TICK_AGE_MS,
   PriceError,
   QUOTE_TTL_MS,
   lockQuote,
@@ -35,7 +36,7 @@ describe("pricing", () => {
     }
   })
 
-  test("lockQuote adds 2% spread, rounds shannons up, and rejects stale ticks (>5m)", () => {
+  test("lockQuote adds 2% spread, rounds shannons up, and rejects ticks older than the cache window", () => {
     const quotedAt = new Date(FETCHED_AT.getTime() + 30_000)
     const quote = lockQuote({
       amountNgn: 100,
@@ -57,7 +58,15 @@ describe("pricing", () => {
     expect(fractional.feeNgn).toBe(1)
     expect(fractional.amountShannons).toBe(66_666_667n)
 
-    const staleAt = new Date(FETCHED_AT.getTime() + 5 * 60 * 1000 + 1)
+    const cachedAt = new Date(FETCHED_AT.getTime() + 6 * 60 * 1000)
+    const cached = lockQuote({
+      amountNgn: 100,
+      tick: sources(20),
+      quotedAt: cachedAt,
+    })
+    expect(cached.feeNgn).toBe(2)
+
+    const staleAt = new Date(FETCHED_AT.getTime() + MAX_TICK_AGE_MS + 1)
     try {
       lockQuote({ amountNgn: 100, tick: sources(20), quotedAt: staleAt })
       expect.unreachable()

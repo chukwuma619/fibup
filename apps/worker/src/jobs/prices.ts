@@ -20,7 +20,7 @@ export type PriceRefreshResult = {
 /**
  * Writes a verified tick when the newest one is at least 60 seconds old.
  * A failed poll keeps the previous tick. Quoting stops once that tick is
- * older than 5 minutes; this function returns `stale` with the error message.
+ * older than the cached quote window; this function returns `stale` with the error message.
  */
 export async function refreshPrice(input: {
   apiKey: string

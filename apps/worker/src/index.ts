@@ -92,7 +92,7 @@ try {
       })
       if (price.status === "stale") {
         console.error(
-          `price tick is older than 5 minutes; quotes stay closed (${price.error ?? "unknown error"})`
+          `cached price is too old; quotes stay closed (${price.error ?? "unknown error"})`
         )
       } else if (price.error !== undefined) {
         console.warn(`price poll failed; using cached tick: ${price.error}`)

@@ -52,7 +52,7 @@ export function PayLinkCheckout({
       if (!res.ok || !data.orderUrl) {
         setError(data.error ?? "Could not start hold-invoice payment")
       } else {
-        window.location.href = data.orderUrl
+        window.location.href = href(data.orderUrl)
       }
     } catch {
       setError("Failed to start payment")

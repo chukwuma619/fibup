@@ -3,6 +3,7 @@ import {
   createOrder,
   freshPriceTick,
   getNodeLiquidity,
+  latestPriceTick,
   type PublicOrder,
 } from "@workspace/db/web"
 import { PriceError, lockQuote } from "@workspace/pricing"
@@ -97,10 +98,10 @@ export async function previewQuote(input: QuoteOrderInput) {
     variationCode: input.variationCode,
   })
   const now = new Date()
-  const tick = await freshPriceTick(now)
+  const tick = (await freshPriceTick(now)) ?? (await latestPriceTick())
   if (tick === null) {
     throw new PriceError(
-      "Live CKB price tick is unavailable. Ensure apps/worker is running.",
+      "No cached CKB price yet. Ensure apps/worker is running.",
       "stale"
     )
   }
