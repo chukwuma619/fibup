@@ -17,6 +17,7 @@ import {
   CheckCircle2Icon,
   CheckIcon,
   ChevronRightIcon,
+  ClockIcon,
   LinkIcon,
   ShieldCheckIcon,
   UserCheckIcon,
@@ -153,6 +154,7 @@ export function ProductCheckout({
   const [recipient, setRecipient] = useState<string>(
     prefill.recipient?.trim() ?? ""
   )
+  const [deliverInMinutes, setDeliverInMinutes] = useState<0 | 2 | 15 | 30>(0)
 
   const [showSaveBox, setShowSaveBox] = useState(false)
   const [saveLabel, setSaveLabel] = useState("")
@@ -436,6 +438,7 @@ export function ProductCheckout({
           variationCode,
           amount: quote.amount,
           currency: nativeCurrency,
+          deliverInMinutes: deliverInMinutes > 0 ? deliverInMinutes : undefined,
         }),
       })
       const data = (await res.json()) as {
@@ -545,6 +548,14 @@ export function ProductCheckout({
                   {money(quote.fee)}
                 </span>
               </div>
+              {deliverInMinutes > 0 && (
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">Delivery</span>
+                  <span className="font-medium text-foreground">
+                    In {deliverInMinutes} min (held)
+                  </span>
+                </div>
+              )}
               <Separator />
               <div className="flex items-baseline justify-between gap-2">
                 <span className="text-sm font-semibold text-foreground">
@@ -1153,6 +1164,47 @@ export function ProductCheckout({
                   </AlertDescription>
                 </Alert>
               )}
+
+              {/* Scheduled Delivery Timing */}
+              <Field>
+                <FieldLabel className="inline-flex items-center gap-1.5">
+                  <ClockIcon className="size-3.5 text-muted-foreground" />
+                  Delivery timing
+                </FieldLabel>
+                <div className="flex flex-wrap gap-2">
+                  {(
+                    [
+                      { value: 0, label: "Deliver now" },
+                      { value: 2, label: "+2 min" },
+                      { value: 15, label: "+15 min" },
+                      { value: 30, label: "+30 min" },
+                    ] as const
+                  ).map((option) => {
+                    const selected = deliverInMinutes === option.value
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        onClick={() => setDeliverInMinutes(option.value)}
+                        className={cn(
+                          "fibup-press rounded-full border px-3.5 py-1.5 text-xs font-medium tabular-nums transition-colors",
+                          selected
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "bg-card text-muted-foreground hover:text-foreground"
+                        )}
+                      >
+                        {option.label}
+                      </button>
+                    )
+                  })}
+                </div>
+                {deliverInMinutes > 0 && (
+                  <p className="text-xs text-muted-foreground">
+                    Payment stays held in flight on Fiber and settles only when
+                    delivery runs in {deliverInMinutes} min.
+                  </p>
+                )}
+              </Field>
             </FieldGroup>
 
             {/* Mobile Live Total (desktop uses sticky summary card on left) */}

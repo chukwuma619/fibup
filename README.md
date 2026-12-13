@@ -35,6 +35,13 @@ The incumbent crypto top-up store, Bitrefill, settles Lightning payments immedia
 - **Agent-native payments.** The HTTP 402 endpoint lets AI agents and other apps buy top-ups programmatically and pay only on delivery.
 - **More markets and products.** Gift cards, eSIMs, bulk top-ups for businesses paying staff data, and RUSD-denominated pricing to remove CKB price swings.
 
+### Target audience, user acquisition & go-to-market
+
+1. **Primary beachhead — Nigerian diaspora & crypto-native earners.** Diaspora relatives abroad hold crypto and regularly send small, earmarked airtime/electricity top-ups home; local CKB/Fiber users want daily utility without cashing out via P2P first.
+2. **Viral WhatsApp acquisition loop (`/pay/[slug]`).** A wallet-less family member in Nigeria opens `/pay`, creates a request link with zero sign-up or wallet, and shares the OpenGraph preview on WhatsApp. Every request pulls a CKB payer onto Fibup at zero paid CAC.
+3. **Zero-friction guest onboarding.** Buyers land directly on the storefront, lock a quote inside an automatic anonymous Better Auth session, and can optionally upgrade later to email/password or a WebAuthn passkey with automatic history migration.
+4. **Distribution partnerships.** Integrate Fibup as a spend sink in Fiber wallets/dApps (starting with Fiber Studio) and pilot a Lagos/Abuja POS reseller cohort with instant Fiber settlement and 2–3.5% reseller spreads.
+
 ### Why Fiber specifically
 
 | Fiber feature                                                                         | How Fibup uses it                                                                                                                                                                                                 |
@@ -284,6 +291,15 @@ Fibup targets the Nervos Community Catalyst **"Show Me the Use Case: Fiber Netwo
 | **Practical usefulness**              | Protects buyers from lost funds on failed telco/meter deliveries—settling prepaid electricity only when a 20-digit meter token is issued                                                                                                              |
 | **Potential for further development** | Clear path from checkout to POS/agent reseller network (modeled on Indonesia's AgenBRILink), spend sink for Fiber apps, HTTP 402 agent economy, and RUSD/Reloadly expansion                                                                           |
 
+## 2-minute judge walkthrough
+
+1. **Pay-on-delivery success + cryptographic proof:** Open `MTN Nigeria`, click the `Success (08011111111)` test chip, submit **Pay with Fiber**, and pay from Fiber Studio (or **Pay with Hosted Demo Wallet** when enabled). Watch `Fiber Hold Invoice` and `Delivery Status` update over SSE, then click **Tamper 1 byte** in the **Cryptographic Receipt Verifier** to verify `ckb_hash(preimage) === paymentHash` fails on any altered byte.
+2. **Automatic hold-invoice refund:** Repeat with `Auto-refund (08099999999)` — the HTLC is held in flight, `MockProvider` returns a failure, `apps/worker` calls `cancel_invoice`, and funds return to the sender automatically without support tickets.
+3. **Scheduled delivery hold:** Pick `+2 min` under **Delivery timing** on any product page; the order page locks the HTLC in `Received` until the scheduled countdown hits `0:00`, then delivers and settles.
+4. **Electricity token & eSIM QR:** Try `Ikeja Electric` with `Prepaid (1111111111111)` (click **Verify** first to inspect customer lookup, then pay to receive a 20-digit meter token) or any eSIM plan to receive an installable QR code.
+5. **Wallet-less family pay link:** Open `/pay`, generate a request link without signing in, open the generated `/pay/[slug]` payer page, and launch a Fiber hold invoice from it.
+6. **HTTP 402 agent flow:** Open `/agents` and click **Trigger 402 Challenge**, or run `bun run agent-402` from the CLI.
+
 ## Status and roadmap
 
 Hackathon deadline: Fri 18 Dec 2026 23:59 UTC (Sat 19 Dec, 00:59 Africa/Lagos).
@@ -291,11 +307,13 @@ Hackathon deadline: Fri 18 Dec 2026 23:59 UTC (Sat 19 Dec, 00:59 Africa/Lagos).
 Built in the repo today:
 
 - Core Fiber hold-invoice client (`packages/fiber`), CKB/NGN pricing (`packages/pricing`), mock fulfillment (`packages/providers`), Postgres schema & role split (`packages/db`), and the order/settlement worker (`apps/worker`).
-- Better Auth (`anonymous`, email/password, `@better-auth/passkey`), localized multi-country storefront (`/[country]/[lang]`), product checkout (`/shop/[slug]`), live SSE order tracking & in-browser preimage verifier (`/orders/[id]`), order/contact history (`/orders`), pay-for-me family links (`/pay`, `/pay/[slug]` with OpenGraph images), and the HTTP 402 agent endpoint (`/api/402/*`, `/agents`, `scripts/agent-402-demo.ts`).
+- Better Auth (`anonymous`, email/password, `@better-auth/passkey`), localized multi-country storefront (`/[country]/[lang]`), product checkout with scheduled delivery and recipient verification (`/shop/[slug]`), live SSE order tracking & in-browser preimage verifier (`/orders/[id]`), order/contact history (`/orders`), pay-for-me family links (`/pay`, `/pay/[slug]` with OpenGraph images), and the HTTP 402 agent endpoint (`/api/402/*`, `/agents`, `scripts/agent-402-demo.ts`).
 
-Stretch and beyond:
+Phased post-hackathon roadmap:
 
-- Live telco/utility aggregator integrations replacing `MockProvider`, CKB cashback via `sendKeysend`, RUSD-denominated UDT channels, and POS/agent reseller workflows.
+- **0–3 months (Live Nigeria Launch):** Replace `MockProvider` with live Nigerian airtime/data/disco aggregators (VTpass / Reloadly), add mainnet CKB support, and launch with Fiber Studio wallet users.
+- **3–6 months (Stable Pricing & Retention):** Enable RUSD UDT channel settlement to remove CKB volatility on checkout, CKB cashback via `sendKeysend`, and recurring scheduled bill payments.
+- **6–12 months (Agent & Regional Network):** Launch POS/agent reseller dashboards across Nigeria, Ghana, and Kenya, plus B2B bulk staff data/utility APIs over HTTP 402.
 
 ## What is mocked or sandboxed
 
