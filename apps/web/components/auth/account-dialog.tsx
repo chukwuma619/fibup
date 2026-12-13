@@ -176,7 +176,7 @@ export function AccountDialog({ user }: { user: ServerUser | null }) {
         return
       }
       setFiberPubkey(cleaned)
-      setNotice("Saved Fiber node pubkey for rewards.")
+      setNotice("Saved Fiber node pubkey on your profile.")
       router.refresh()
     } catch {
       setError("Failed to update profile")
@@ -410,7 +410,8 @@ export function AccountDialog({ user }: { user: ServerUser | null }) {
                     onChange={(e) => setFiberPubkey(e.target.value)}
                   />
                   <FieldDescription>
-                    Optional node public key for instant Fiber rewards.
+                    Saved on your profile for upcoming keysend cashback and
+                    agent payouts (roadmap).
                   </FieldDescription>
                 </Field>
                 <Button
