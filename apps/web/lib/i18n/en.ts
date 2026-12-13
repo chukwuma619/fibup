@@ -48,7 +48,8 @@ export const en = {
   trustInstantBody:
     "Airtime, eSIM QR codes, gift vouchers, and bill tokens arrive within seconds.",
   trustFiber: "Protected by Fiber",
-  trustFiberBody: "Hold invoices settle your CKB only after delivery is confirmed.",
+  trustFiberBody:
+    "Hold invoices settle your CKB only after delivery is confirmed.",
   prefsTitle: "Preferences",
   prefsCountry: "Country",
   prefsLanguage: "Language",

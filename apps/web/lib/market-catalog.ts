@@ -104,9 +104,25 @@ export const EXTRA_STORE_PRODUCTS: readonly StoreProduct[] = [
     min: 1,
     max: 500,
     plans: [
-      { code: "gh-mtn-1gb", label: "1GB Daily", sublabel: "1 Day", amountNgn: 5 },
-      { code: "gh-mtn-3gb", label: "3GB Weekly", sublabel: "7 Days", amountNgn: 15 },
-      { code: "gh-mtn-10gb", label: "10GB Monthly", sublabel: "30 Days", amountNgn: 40, tag: "Best value" },
+      {
+        code: "gh-mtn-1gb",
+        label: "1GB Daily",
+        sublabel: "1 Day",
+        amountNgn: 5,
+      },
+      {
+        code: "gh-mtn-3gb",
+        label: "3GB Weekly",
+        sublabel: "7 Days",
+        amountNgn: 15,
+      },
+      {
+        code: "gh-mtn-10gb",
+        label: "10GB Monthly",
+        sublabel: "30 Days",
+        amountNgn: 40,
+        tag: "Best value",
+      },
     ],
   }),
   telco({
@@ -125,7 +141,12 @@ export const EXTRA_STORE_PRODUCTS: readonly StoreProduct[] = [
     plans: [
       { code: "gh-tel-1gb", label: "1.2GB", sublabel: "5 Days", amountNgn: 6 },
       { code: "gh-tel-4gb", label: "4GB", sublabel: "30 Days", amountNgn: 20 },
-      { code: "gh-tel-12gb", label: "12GB", sublabel: "30 Days", amountNgn: 45 },
+      {
+        code: "gh-tel-12gb",
+        label: "12GB",
+        sublabel: "30 Days",
+        amountNgn: 45,
+      },
     ],
   }),
   telco({
@@ -164,8 +185,18 @@ export const EXTRA_STORE_PRODUCTS: readonly StoreProduct[] = [
     min: 10,
     max: 2000,
     plans: [
-      { code: "prepaid", label: "Prepaid meter", sublabel: "Token", amountNgn: 50 },
-      { code: "postpaid", label: "Postpaid bill", sublabel: "Monthly", amountNgn: 50 },
+      {
+        code: "prepaid",
+        label: "Prepaid meter",
+        sublabel: "Token",
+        amountNgn: 50,
+      },
+      {
+        code: "postpaid",
+        label: "Postpaid bill",
+        sublabel: "Monthly",
+        amountNgn: 50,
+      },
     ],
     deliveryMethod: "Instant meter token",
   }),
@@ -182,9 +213,25 @@ export const EXTRA_STORE_PRODUCTS: readonly StoreProduct[] = [
     backendProduct: "tv",
     backendNetwork: "dstv",
     plans: [
-      { code: "gh-dstv-access", label: "DStv Access", sublabel: "1 Month", amountNgn: 70 },
-      { code: "gh-dstv-compact", label: "DStv Compact", sublabel: "1 Month", amountNgn: 150, tag: "Popular" },
-      { code: "gh-dstv-compact-plus", label: "DStv Compact Plus", sublabel: "1 Month", amountNgn: 250 },
+      {
+        code: "gh-dstv-access",
+        label: "DStv Access",
+        sublabel: "1 Month",
+        amountNgn: 70,
+      },
+      {
+        code: "gh-dstv-compact",
+        label: "DStv Compact",
+        sublabel: "1 Month",
+        amountNgn: 150,
+        tag: "Popular",
+      },
+      {
+        code: "gh-dstv-compact-plus",
+        label: "DStv Compact Plus",
+        sublabel: "1 Month",
+        amountNgn: 250,
+      },
     ],
     deliveryMethod: "Direct smartcard activation",
   }),
@@ -203,9 +250,25 @@ export const EXTRA_STORE_PRODUCTS: readonly StoreProduct[] = [
     min: 10,
     max: 10000,
     plans: [
-      { code: "ke-saf-1gb", label: "1GB Daily", sublabel: "1 Day", amountNgn: 99 },
-      { code: "ke-saf-5gb", label: "5GB Monthly", sublabel: "30 Days", amountNgn: 500 },
-      { code: "ke-saf-15gb", label: "15GB Monthly", sublabel: "30 Days", amountNgn: 1000, tag: "Best value" },
+      {
+        code: "ke-saf-1gb",
+        label: "1GB Daily",
+        sublabel: "1 Day",
+        amountNgn: 99,
+      },
+      {
+        code: "ke-saf-5gb",
+        label: "5GB Monthly",
+        sublabel: "30 Days",
+        amountNgn: 500,
+      },
+      {
+        code: "ke-saf-15gb",
+        label: "15GB Monthly",
+        sublabel: "30 Days",
+        amountNgn: 1000,
+        tag: "Best value",
+      },
     ],
   }),
   telco({
@@ -224,7 +287,12 @@ export const EXTRA_STORE_PRODUCTS: readonly StoreProduct[] = [
     plans: [
       { code: "ke-air-1gb", label: "1GB", sublabel: "1 Day", amountNgn: 50 },
       { code: "ke-air-6gb", label: "6GB", sublabel: "30 Days", amountNgn: 500 },
-      { code: "ke-air-20gb", label: "20GB", sublabel: "30 Days", amountNgn: 1000 },
+      {
+        code: "ke-air-20gb",
+        label: "20GB",
+        sublabel: "30 Days",
+        amountNgn: 1000,
+      },
     ],
   }),
   bill({
@@ -244,8 +312,18 @@ export const EXTRA_STORE_PRODUCTS: readonly StoreProduct[] = [
     min: 100,
     max: 50000,
     plans: [
-      { code: "prepaid", label: "Prepaid token", sublabel: "Meter", amountNgn: 500 },
-      { code: "postpaid", label: "Postpaid bill", sublabel: "Monthly", amountNgn: 500 },
+      {
+        code: "prepaid",
+        label: "Prepaid token",
+        sublabel: "Meter",
+        amountNgn: 500,
+      },
+      {
+        code: "postpaid",
+        label: "Postpaid bill",
+        sublabel: "Monthly",
+        amountNgn: 500,
+      },
     ],
     deliveryMethod: "Instant meter token",
   }),
@@ -262,9 +340,25 @@ export const EXTRA_STORE_PRODUCTS: readonly StoreProduct[] = [
     backendProduct: "tv",
     backendNetwork: "dstv",
     plans: [
-      { code: "ke-dstv-access", label: "DStv Access", sublabel: "1 Month", amountNgn: 1500 },
-      { code: "ke-dstv-compact", label: "DStv Compact", sublabel: "1 Month", amountNgn: 3100, tag: "Popular" },
-      { code: "ke-dstv-premium", label: "DStv Premium", sublabel: "1 Month", amountNgn: 9500 },
+      {
+        code: "ke-dstv-access",
+        label: "DStv Access",
+        sublabel: "1 Month",
+        amountNgn: 1500,
+      },
+      {
+        code: "ke-dstv-compact",
+        label: "DStv Compact",
+        sublabel: "1 Month",
+        amountNgn: 3100,
+        tag: "Popular",
+      },
+      {
+        code: "ke-dstv-premium",
+        label: "DStv Premium",
+        sublabel: "1 Month",
+        amountNgn: 9500,
+      },
     ],
     deliveryMethod: "Direct smartcard activation",
   }),
@@ -281,9 +375,24 @@ export const EXTRA_STORE_PRODUCTS: readonly StoreProduct[] = [
     backendProduct: "tv",
     backendNetwork: "gotv",
     plans: [
-      { code: "ke-gotv-lite", label: "GOtv Lite", sublabel: "1 Month", amountNgn: 350 },
-      { code: "ke-gotv-plus", label: "GOtv Plus", sublabel: "1 Month", amountNgn: 1100 },
-      { code: "ke-gotv-supa", label: "GOtv Supa", sublabel: "1 Month", amountNgn: 1900 },
+      {
+        code: "ke-gotv-lite",
+        label: "GOtv Lite",
+        sublabel: "1 Month",
+        amountNgn: 350,
+      },
+      {
+        code: "ke-gotv-plus",
+        label: "GOtv Plus",
+        sublabel: "1 Month",
+        amountNgn: 1100,
+      },
+      {
+        code: "ke-gotv-supa",
+        label: "GOtv Supa",
+        sublabel: "1 Month",
+        amountNgn: 1900,
+      },
     ],
     deliveryMethod: "Direct smartcard activation",
   }),
@@ -304,7 +413,13 @@ export const EXTRA_STORE_PRODUCTS: readonly StoreProduct[] = [
     plans: [
       { code: "gb-ee-1gb", label: "1GB", sublabel: "30 Days", amountNgn: 5 },
       { code: "gb-ee-5gb", label: "5GB", sublabel: "30 Days", amountNgn: 12 },
-      { code: "gb-ee-20gb", label: "20GB", sublabel: "30 Days", amountNgn: 20, tag: "Best value" },
+      {
+        code: "gb-ee-20gb",
+        label: "20GB",
+        sublabel: "30 Days",
+        amountNgn: 20,
+        tag: "Best value",
+      },
     ],
   }),
   telco({
@@ -378,9 +493,25 @@ export const EXTRA_STORE_PRODUCTS: readonly StoreProduct[] = [
     backendProduct: "tv",
     backendNetwork: "dstv",
     plans: [
-      { code: "gb-sky-essential", label: "Sky Essential", sublabel: "1 Month", amountNgn: 20 },
-      { code: "gb-sky-entertainment", label: "Sky Entertainment", sublabel: "1 Month", amountNgn: 35, tag: "Popular" },
-      { code: "gb-sky-sports", label: "Sky Sports", sublabel: "1 Month", amountNgn: 50 },
+      {
+        code: "gb-sky-essential",
+        label: "Sky Essential",
+        sublabel: "1 Month",
+        amountNgn: 20,
+      },
+      {
+        code: "gb-sky-entertainment",
+        label: "Sky Entertainment",
+        sublabel: "1 Month",
+        amountNgn: 35,
+        tag: "Popular",
+      },
+      {
+        code: "gb-sky-sports",
+        label: "Sky Sports",
+        sublabel: "1 Month",
+        amountNgn: 50,
+      },
     ],
     deliveryMethod: "Direct viewing-card credit",
   }),
@@ -399,9 +530,25 @@ export const EXTRA_STORE_PRODUCTS: readonly StoreProduct[] = [
     min: 5,
     max: 150,
     plans: [
-      { code: "fr-orange-1gb", label: "1 Go", sublabel: "7 jours", amountNgn: 5 },
-      { code: "fr-orange-10gb", label: "10 Go", sublabel: "30 jours", amountNgn: 15 },
-      { code: "fr-orange-30gb", label: "30 Go", sublabel: "30 jours", amountNgn: 25, tag: "Meilleur prix" },
+      {
+        code: "fr-orange-1gb",
+        label: "1 Go",
+        sublabel: "7 jours",
+        amountNgn: 5,
+      },
+      {
+        code: "fr-orange-10gb",
+        label: "10 Go",
+        sublabel: "30 jours",
+        amountNgn: 15,
+      },
+      {
+        code: "fr-orange-30gb",
+        label: "30 Go",
+        sublabel: "30 jours",
+        amountNgn: 25,
+        tag: "Meilleur prix",
+      },
     ],
   }),
   telco({
@@ -419,8 +566,18 @@ export const EXTRA_STORE_PRODUCTS: readonly StoreProduct[] = [
     max: 150,
     plans: [
       { code: "fr-sfr-2gb", label: "2 Go", sublabel: "7 jours", amountNgn: 6 },
-      { code: "fr-sfr-10gb", label: "10 Go", sublabel: "30 jours", amountNgn: 15 },
-      { code: "fr-sfr-40gb", label: "40 Go", sublabel: "30 jours", amountNgn: 25 },
+      {
+        code: "fr-sfr-10gb",
+        label: "10 Go",
+        sublabel: "30 jours",
+        amountNgn: 15,
+      },
+      {
+        code: "fr-sfr-40gb",
+        label: "40 Go",
+        sublabel: "30 jours",
+        amountNgn: 25,
+      },
     ],
   }),
   telco({
@@ -438,8 +595,18 @@ export const EXTRA_STORE_PRODUCTS: readonly StoreProduct[] = [
     max: 150,
     plans: [
       { code: "fr-by-2gb", label: "2 Go", sublabel: "7 jours", amountNgn: 5 },
-      { code: "fr-by-15gb", label: "15 Go", sublabel: "30 jours", amountNgn: 15 },
-      { code: "fr-by-40gb", label: "40 Go", sublabel: "30 jours", amountNgn: 25 },
+      {
+        code: "fr-by-15gb",
+        label: "15 Go",
+        sublabel: "30 jours",
+        amountNgn: 15,
+      },
+      {
+        code: "fr-by-40gb",
+        label: "40 Go",
+        sublabel: "30 jours",
+        amountNgn: 25,
+      },
     ],
   }),
   telco({
@@ -456,9 +623,24 @@ export const EXTRA_STORE_PRODUCTS: readonly StoreProduct[] = [
     min: 5,
     max: 150,
     plans: [
-      { code: "fr-free-5gb", label: "5 Go", sublabel: "30 jours", amountNgn: 10 },
-      { code: "fr-free-20gb", label: "20 Go", sublabel: "30 jours", amountNgn: 15 },
-      { code: "fr-free-50gb", label: "50 Go", sublabel: "30 jours", amountNgn: 20 },
+      {
+        code: "fr-free-5gb",
+        label: "5 Go",
+        sublabel: "30 jours",
+        amountNgn: 10,
+      },
+      {
+        code: "fr-free-20gb",
+        label: "20 Go",
+        sublabel: "30 jours",
+        amountNgn: 15,
+      },
+      {
+        code: "fr-free-50gb",
+        label: "50 Go",
+        sublabel: "30 jours",
+        amountNgn: 20,
+      },
     ],
   }),
   bill({
@@ -475,9 +657,25 @@ export const EXTRA_STORE_PRODUCTS: readonly StoreProduct[] = [
     backendProduct: "tv",
     backendNetwork: "dstv",
     plans: [
-      { code: "fr-canal-essentiel", label: "Canal+ Essentiel", sublabel: "1 mois", amountNgn: 20 },
-      { code: "fr-canal-sport", label: "Canal+ Sport", sublabel: "1 mois", amountNgn: 30, tag: "Populaire" },
-      { code: "fr-canal-total", label: "Canal+ Total", sublabel: "1 mois", amountNgn: 45 },
+      {
+        code: "fr-canal-essentiel",
+        label: "Canal+ Essentiel",
+        sublabel: "1 mois",
+        amountNgn: 20,
+      },
+      {
+        code: "fr-canal-sport",
+        label: "Canal+ Sport",
+        sublabel: "1 mois",
+        amountNgn: 30,
+        tag: "Populaire",
+      },
+      {
+        code: "fr-canal-total",
+        label: "Canal+ Total",
+        sublabel: "1 mois",
+        amountNgn: 45,
+      },
     ],
     deliveryMethod: "Activation directe de l’abonnement",
   }),
@@ -498,15 +696,7 @@ const GH_PREFIXES: Record<string, string> = {
   "057": "airteltigo-ghana",
 }
 
-const KE_SAFARICOM = new Set([
-  "010",
-  "011",
-  "070",
-  "071",
-  "072",
-  "074",
-  "079",
-])
+const KE_SAFARICOM = new Set(["010", "011", "070", "071", "072", "074", "079"])
 const KE_AIRTEL = new Set(["073", "075", "078"])
 
 export function localPhoneDigits(country: CountryCode, raw: string): string {

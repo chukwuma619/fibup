@@ -291,7 +291,7 @@ export function OrderLiveView({
               </AlertTitle>
               <AlertDescription className="mt-2 flex flex-col gap-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <code className="rounded-xl border bg-background px-3.5 py-2 font-mono text-sm font-semibold break-all tracking-wider text-foreground sm:text-base">
+                  <code className="rounded-xl border bg-background px-3.5 py-2 font-mono text-sm font-semibold tracking-wider break-all text-foreground sm:text-base">
                     {order.providerToken}
                   </code>
                   <Button

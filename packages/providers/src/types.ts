@@ -57,7 +57,14 @@ export const NETWORKS = [
 export type Network = (typeof NETWORKS)[number]
 
 /** Face currencies the shop can vend. CKB settlement is converted from these. */
-export const FIAT_CURRENCIES = ["NGN", "GHS", "KES", "GBP", "EUR", "USD"] as const
+export const FIAT_CURRENCIES = [
+  "NGN",
+  "GHS",
+  "KES",
+  "GBP",
+  "EUR",
+  "USD",
+] as const
 
 export type FiatCurrency = (typeof FIAT_CURRENCIES)[number]
 

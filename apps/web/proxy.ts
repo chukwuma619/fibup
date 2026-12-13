@@ -47,13 +47,16 @@ export function proxy(request: NextRequest) {
 
   if (isCountry(head)) {
     country = head
-    const restSegments = segments.slice(2).filter((segment) => segment.length > 0)
+    const restSegments = segments
+      .slice(2)
+      .filter((segment) => segment.length > 0)
     rest = restSegments.length > 0 ? `/${restSegments.join("/")}` : "/"
     if (!isLanguage(second)) lang = resolved.lang
   }
 
   const url = request.nextUrl.clone()
-  url.pathname = localePath(country, lang, rest === "/" ? "/" : rest).split("?")[0] ?? "/"
+  url.pathname =
+    localePath(country, lang, rest === "/" ? "/" : rest).split("?")[0] ?? "/"
   return withLocaleCookies(NextResponse.redirect(url), country, lang)
 }
 

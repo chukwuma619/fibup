@@ -88,7 +88,7 @@ export function PayLinkCheckout({
         </CardHeader>
         <CardContent className="flex flex-col gap-5">
           {payRequest.note && (
-            <div className="rounded-2xl border bg-muted/40 p-3.5 text-sm italic text-foreground/90">
+            <div className="rounded-2xl border bg-muted/40 p-3.5 text-sm text-foreground/90 italic">
               &ldquo;{payRequest.note}&rdquo;
             </div>
           )}

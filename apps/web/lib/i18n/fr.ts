@@ -1,7 +1,8 @@
 import type { Dictionary } from "./en"
 
 export const fr: Dictionary = {
-  metaTitle: "Fibup — Vivre en CKB | Recharges, eSIM, cartes-cadeaux et factures",
+  metaTitle:
+    "Fibup — Vivre en CKB | Recharges, eSIM, cartes-cadeaux et factures",
   metaDescription:
     "Achetez du crédit, des données, des eSIM, des cartes-cadeaux et payez des factures avec Nervos Fiber. Le catalogue suit votre pays.",
   navRefills: "Recharges",

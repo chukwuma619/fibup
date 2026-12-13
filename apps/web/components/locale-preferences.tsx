@@ -19,11 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import {
-  countryLabel,
-  currencyLabel,
-  languageLabel,
-} from "@/lib/i18n/labels"
+import { countryLabel, currencyLabel, languageLabel } from "@/lib/i18n/labels"
 import {
   COUNTRY_CODES,
   CURRENCY_CODES,

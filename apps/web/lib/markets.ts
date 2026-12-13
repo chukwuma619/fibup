@@ -1,7 +1,4 @@
-import {
-  FIAT_CURRENCIES,
-  type FiatCurrency,
-} from "@workspace/providers/types"
+import { FIAT_CURRENCIES, type FiatCurrency } from "@workspace/providers/types"
 
 /**
  * Country, language, and display currency for the storefront.
@@ -44,7 +41,9 @@ const TIMEZONE_COUNTRY: Record<string, CountryCode> = {
   "Europe/Paris": "fr",
 }
 
-export function isCountry(value: string | undefined | null): value is CountryCode {
+export function isCountry(
+  value: string | undefined | null
+): value is CountryCode {
   return (
     value !== undefined &&
     value !== null &&
@@ -184,7 +183,9 @@ export function intlLocale(lang: LanguageCode): string {
 
 type LanguageTag = { language: string; region?: string }
 
-export function parseLanguageTags(header: string | null | undefined): LanguageTag[] {
+export function parseLanguageTags(
+  header: string | null | undefined
+): LanguageTag[] {
   if (!header) return []
   const tags: LanguageTag[] = []
   for (const part of header.split(",")) {
@@ -234,7 +235,10 @@ export function resolveServerLocale(input: {
  * (en-GB, en-NG + Africa/Lagos → Nigeria). Otherwise the first supported
  * region, then the timezone, then Nigeria.
  */
-export function detectBrowserLocale(): { country: CountryCode; lang: LanguageCode } {
+export function detectBrowserLocale(): {
+  country: CountryCode
+  lang: LanguageCode
+} {
   const list =
     typeof navigator !== "undefined" && navigator.languages.length > 0
       ? navigator.languages
@@ -269,7 +273,8 @@ export function localePath(
   const withoutHash = hashIndex >= 0 ? path.slice(0, hashIndex) : path
   const queryIndex = withoutHash.indexOf("?")
   const query = queryIndex >= 0 ? withoutHash.slice(queryIndex) : ""
-  const pathname = queryIndex >= 0 ? withoutHash.slice(0, queryIndex) : withoutHash
+  const pathname =
+    queryIndex >= 0 ? withoutHash.slice(0, queryIndex) : withoutHash
   const normalized = pathname.startsWith("/") ? pathname : `/${pathname}`
   const suffix = normalized === "/" ? "" : normalized
   return `/${country}/${lang}${suffix}${query}${hash}`
@@ -284,7 +289,9 @@ export function splitLocalePath(pathname: string): {
   const head = segments[1] ?? ""
   const second = segments[2] ?? ""
   if (isCountry(head) && isLanguage(second)) {
-    const restSegments = segments.slice(3).filter((segment) => segment.length > 0)
+    const restSegments = segments
+      .slice(3)
+      .filter((segment) => segment.length > 0)
     return {
       country: head,
       lang: second,
@@ -325,7 +332,8 @@ export function toNgn(
   if (currency === "NGN") return Math.round(amount)
   const usdPerCkb =
     rates.usdPerCkb > 0 ? rates.usdPerCkb : rates.ngnPerCkb / UNITS_PER_USD.NGN
-  const ngnPerUsd = usdPerCkb > 0 ? rates.ngnPerCkb / usdPerCkb : UNITS_PER_USD.NGN
+  const ngnPerUsd =
+    usdPerCkb > 0 ? rates.ngnPerCkb / usdPerCkb : UNITS_PER_USD.NGN
   const usd = amount / UNITS_PER_USD[currency]
   return Math.max(1, Math.round(usd * ngnPerUsd))
 }

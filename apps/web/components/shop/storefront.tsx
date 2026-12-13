@@ -242,7 +242,9 @@ export function Storefront({
                   <span className="text-xs text-muted-foreground tabular-nums">
                     {searchResults.length === 1
                       ? dict.productCountOne
-                      : fill(dict.productCount, { count: searchResults.length })}
+                      : fill(dict.productCount, {
+                          count: searchResults.length,
+                        })}
                   </span>
                   <Button
                     type="button"

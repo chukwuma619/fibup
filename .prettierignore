@@ -5,3 +5,4 @@ node_modules/
 coverage/
 bun.lock
 .local/
+packages/db/drizzle/meta/

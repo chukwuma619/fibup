@@ -12,7 +12,8 @@ export const zh: Dictionary = {
   family: "给家人充值",
   searchStore: "搜索商店",
   searchAction: "搜索",
-  footerBlurb: "用 CKB 支付话费、eSIM、礼品卡和日常账单，经 Nervos Fiber 即时送达。",
+  footerBlurb:
+    "用 CKB 支付话费、eSIM、礼品卡和日常账单，经 Nervos Fiber 即时送达。",
   powered: "由 Nervos Fiber 驱动",
   shop: "商店",
   account: "账户",

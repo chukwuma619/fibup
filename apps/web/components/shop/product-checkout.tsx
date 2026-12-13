@@ -314,9 +314,12 @@ export function ProductCheckout({
           network: product.backendNetwork,
           recipient: normalizedRecipient,
           variationCode:
-            apiProduct === "airtime" ? undefined : selectedPlanCode || undefined,
+            apiProduct === "airtime"
+              ? undefined
+              : selectedPlanCode || undefined,
           currency: nativeCurrency,
-          defaultAmount: effectiveAmountNgn > 0 ? effectiveAmountNgn : undefined,
+          defaultAmount:
+            effectiveAmountNgn > 0 ? effectiveAmountNgn : undefined,
         }),
       })
       const data = (await res.json()) as {

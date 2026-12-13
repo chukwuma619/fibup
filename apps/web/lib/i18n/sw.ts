@@ -50,7 +50,8 @@ export const sw: Dictionary = {
   trustInstantBody:
     "Muda wa maongezi, QR ya eSIM, kadi na tokeni za bili hufika kwa sekunde.",
   trustFiber: "Inalindwa na Fiber",
-  trustFiberBody: "Ankara ya kusubiri inamaliza CKB yako tu uthibitisho ukifika.",
+  trustFiberBody:
+    "Ankara ya kusubiri inamaliza CKB yako tu uthibitisho ukifika.",
   prefsTitle: "Mapendeleo",
   prefsCountry: "Nchi",
   prefsLanguage: "Lugha",

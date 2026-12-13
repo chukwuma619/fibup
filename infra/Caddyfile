@@ -1,7 +1,3 @@
-{
-	$FIBUP_DOMAIN:80
-}
-
 {$FIBUP_DOMAIN::80} {
 	encode gzip zstd
 

@@ -41,7 +41,8 @@ export const ha: Dictionary = {
   productCountOne: "Kaya 1",
   clear: "Share",
   emptyTitle: "Babu kayan da ya dace",
-  emptyHint: "Gwada kamfani, eSIM, ko katin kyauta da ake sayarwa a wannan ƙasa.",
+  emptyHint:
+    "Gwada kamfani, eSIM, ko katin kyauta da ake sayarwa a wannan ƙasa.",
   catalogHeading: "Abin da kake buƙata, an biya da CKB",
   trustNoAccount: "Ba a buƙatar asusu",
   trustNoAccountBody:
@@ -50,7 +51,8 @@ export const ha: Dictionary = {
   trustInstantBody:
     "Cika waya, QR na eSIM, katunan kyauta da token na biyan kuɗi suna zuwa cikin daƙiƙa.",
   trustFiber: "Fiber ke kare ka",
-  trustFiberBody: "Invoice ɗin riƙe yana biyan CKB ne kawai bayan an tabbatar da isarwa.",
+  trustFiberBody:
+    "Invoice ɗin riƙe yana biyan CKB ne kawai bayan an tabbatar da isarwa.",
   prefsTitle: "Zaɓuɓɓuka",
   prefsCountry: "Ƙasa",
   prefsLanguage: "Harshe",

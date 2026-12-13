@@ -7,7 +7,11 @@ import {
   type Product,
 } from "@workspace/providers/types"
 
-import { EXTRA_STORE_PRODUCTS, carrierSlugForPhone, localPhoneDigits } from "./market-catalog"
+import {
+  EXTRA_STORE_PRODUCTS,
+  carrierSlugForPhone,
+  localPhoneDigits,
+} from "./market-catalog"
 import {
   UNITS_PER_USD,
   convertMoney,
@@ -867,13 +871,6 @@ export const STORE_PRODUCTS: readonly StoreProduct[] = [
   ...EXTRA_STORE_PRODUCTS,
 ]
 
-export const POPULAR_HERO_SLUGS: readonly string[] = [
-  "mtn-nigeria",
-  "airtel-nigeria",
-  "nigeria-esim",
-  "steam-gift-card",
-]
-
 export const POPULAR_BY_COUNTRY: Record<CountryCode, readonly string[]> = {
   ng: ["mtn-nigeria", "airtel-nigeria", "glo-nigeria", "dstv"],
   gh: ["mtn-ghana", "telecel-ghana", "airteltigo-ghana", "ecg-ghana"],
@@ -881,17 +878,6 @@ export const POPULAR_BY_COUNTRY: Record<CountryCode, readonly string[]> = {
   gb: ["ee-uk", "o2-uk", "vodafone-uk", "sky-uk"],
   fr: ["orange-france", "sfr-france", "bouygues-france", "canal-plus"],
 }
-
-export const FEATURED_SLUGS: readonly string[] = [
-  "mtn-nigeria",
-  "airtel-nigeria",
-  "nigeria-esim",
-  "apple-gift-card",
-  "steam-gift-card",
-  "dstv",
-  "ikeja-electric",
-  "glo-nigeria",
-]
 
 export function productMarket(product: StoreProduct): CountryCode | "all" {
   if (product.market) return product.market
@@ -915,7 +901,9 @@ export function productAvailableIn(
 }
 
 export function productsForCountry(country: CountryCode): StoreProduct[] {
-  return STORE_PRODUCTS.filter((product) => productAvailableIn(product, country))
+  return STORE_PRODUCTS.filter((product) =>
+    productAvailableIn(product, country)
+  )
 }
 
 export function priceRangeLabel(
@@ -1158,7 +1146,8 @@ export function calculateQuote(
   rates: { ngnPerCkb: number; usdPerCkb: number }
 ) {
   const ngnPerCkb = rates.ngnPerCkb > 0 ? rates.ngnPerCkb : DEFAULT_NGN_PER_CKB
-  const usdPerCkb = rates.usdPerCkb > 0 ? rates.usdPerCkb : ngnPerCkb / UNITS_PER_USD.NGN
+  const usdPerCkb =
+    rates.usdPerCkb > 0 ? rates.usdPerCkb : ngnPerCkb / UNITS_PER_USD.NGN
   const fee = faceFee(amount, currency)
   const total = amount + fee
   const principalNgn = toNgn(amount, currency, { ngnPerCkb, usdPerCkb })
@@ -1174,7 +1163,8 @@ export function calculateQuote(
     totalNgn,
     ngnPerCkb,
     usdPerCkb,
-    fiatPerCkb: currency === "NGN" ? ngnPerCkb : usdPerCkb * UNITS_PER_USD[currency],
+    fiatPerCkb:
+      currency === "NGN" ? ngnPerCkb : usdPerCkb * UNITS_PER_USD[currency],
     amountCkb: amountCkbNum.toLocaleString("en-US", {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,

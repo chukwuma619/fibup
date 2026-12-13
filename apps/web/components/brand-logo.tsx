@@ -13,7 +13,9 @@ export function FibupLogo({
   const textSize = size === "sm" ? "text-base" : "text-lg"
 
   return (
-    <span className={cn("inline-flex items-center gap-2 select-none", className)}>
+    <span
+      className={cn("inline-flex items-center gap-2 select-none", className)}
+    >
       <svg
         viewBox="0 0 36 36"
         fill="none"
@@ -31,7 +33,12 @@ export function FibupLogo({
         />
       </svg>
       {showWordmark && (
-        <span className={cn("font-semibold tracking-tight text-foreground", textSize)}>
+        <span
+          className={cn(
+            "font-semibold tracking-tight text-foreground",
+            textSize
+          )}
+        >
           Fibup
         </span>
       )}

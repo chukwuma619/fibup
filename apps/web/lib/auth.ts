@@ -13,10 +13,9 @@ const FIBER_PUBKEY_ERROR =
   "Fiber pubkey must be a 66-character compressed secp256k1 hex key starting with 02 or 03"
 
 function authBaseURL(): string {
-  return (process.env.BETTER_AUTH_URL?.trim() || "http://localhost:3000").replace(
-    /\/+$/,
-    ""
-  )
+  return (
+    process.env.BETTER_AUTH_URL?.trim() || "http://localhost:3000"
+  ).replace(/\/+$/, "")
 }
 
 function normalizeFiberPubkey(value: unknown): string | null {

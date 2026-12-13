@@ -1,5 +1,9 @@
 import { createPayRequest, listPayRequestsForUser } from "@workspace/db/web"
-import { isFiatCurrency, type Network, type Product } from "@workspace/providers"
+import {
+  isFiatCurrency,
+  type Network,
+  type Product,
+} from "@workspace/providers"
 
 import { errorResponse } from "@/lib/orders-api"
 import { serializePayRequest } from "@/lib/serialize"

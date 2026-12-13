@@ -30,7 +30,10 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug, country } = await params
   const product = getProductBySlug(slug)
-  if (!product || (isCountry(country) && !productAvailableIn(product, country))) {
+  if (
+    !product ||
+    (isCountry(country) && !productAvailableIn(product, country))
+  ) {
     return { title: "Product Not Found" }
   }
   return {
@@ -57,7 +60,11 @@ export default async function ShopProductPage({
     getServerSession(),
   ])
   const product = getProductBySlug(slug)
-  if (!product || !isCountry(country) || !productAvailableIn(product, country)) {
+  if (
+    !product ||
+    !isCountry(country) ||
+    !productAvailableIn(product, country)
+  ) {
     notFound()
   }
 

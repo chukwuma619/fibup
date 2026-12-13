@@ -106,10 +106,7 @@ export default async function RootLayout({
             dict={dict}
           >
             <SessionBootstrap hasSession={session !== null} />
-            <SiteHeader
-              user={session?.user ?? null}
-              orderCount={orderCount}
-            />
+            <SiteHeader user={session?.user ?? null} orderCount={orderCount} />
             <div className="flex-1">{children}</div>
             <footer className="mt-20 border-t border-border/70 bg-muted/25 py-12 text-sm text-muted-foreground">
               <div className="mx-auto flex max-w-7xl flex-col gap-10 px-4 sm:px-8">
@@ -132,7 +129,11 @@ export default async function RootLayout({
                       {dict.shop}
                     </span>
                     <Link
-                      href={localePath(country, lang, "/?category=phone-refill")}
+                      href={localePath(
+                        country,
+                        lang,
+                        "/?category=phone-refill"
+                      )}
                       className="w-fit transition-colors hover:text-foreground"
                     >
                       {dict.footerRefill}

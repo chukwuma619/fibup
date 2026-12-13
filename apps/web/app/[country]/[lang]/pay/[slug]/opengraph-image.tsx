@@ -69,8 +69,8 @@ export default async function PayRequestOgImage({
       </div>
 
       <div style={{ fontSize: 22, color: "#6ee7b7" }}>
-        Fiber hold invoice settles only after delivery confirms · Preimage proof on
-        receipt
+        Fiber hold invoice settles only after delivery confirms · Preimage proof
+        on receipt
       </div>
     </div>,
     size

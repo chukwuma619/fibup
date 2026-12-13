@@ -11,7 +11,11 @@ import {
 } from "drizzle-orm"
 
 import { lockQuote } from "@workspace/pricing"
-import { isFiatCurrency, normalizeTarget, type ProviderName } from "@workspace/providers"
+import {
+  isFiatCurrency,
+  normalizeTarget,
+  type ProviderName,
+} from "@workspace/providers"
 
 import { getDb } from "../client.ts"
 import { OrderConflict } from "../errors.ts"
@@ -53,7 +57,8 @@ function insertedOrderId(result: unknown): string | undefined {
       ? result.rows
       : []
   const row = rows[0]
-  if (typeof row !== "object" || row === null || !("id" in row)) return undefined
+  if (typeof row !== "object" || row === null || !("id" in row))
+    return undefined
   return typeof row.id === "string" ? row.id : undefined
 }
 const DEMO_PAY_WINDOW_MS = 10 * 60 * 1_000
@@ -74,7 +79,9 @@ export async function createOrder(
     !Number.isSafeInteger(input.fee) ||
     input.fee < 0
   ) {
-    throw new OrderConflict("amount and fee must be whole numbers in the face currency")
+    throw new OrderConflict(
+      "amount and fee must be whole numbers in the face currency"
+    )
   }
   if (input.amountNgn > MAX_ORDER_AMOUNT_NGN) {
     throw new OrderConflict(

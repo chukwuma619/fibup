@@ -50,7 +50,10 @@ export function languageLabel(dict: Dictionary, lang: LanguageCode): string {
   }
 }
 
-export function currencyLabel(dict: Dictionary, currency: CurrencyCode): string {
+export function currencyLabel(
+  dict: Dictionary,
+  currency: CurrencyCode
+): string {
   switch (currency) {
     case "NGN":
       return dict.currencyNGN
