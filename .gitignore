@@ -49,3 +49,5 @@ scripts/.hold-spike-state.json.tmp
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+hackathon-submission.md
