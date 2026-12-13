@@ -4,14 +4,16 @@ Fibup separates the user-facing web app (`apps/web`) from the payment and fulfil
 
 ## Trust Boundaries
 
-- **`apps/web` (`app` network only):** Next.js 16 App Router UI, API routes, and Better Auth (`anonymous`, email and password, `passkey`). Imports only `@workspace/db/web`, `@workspace/pricing`, `@workspace/providers/catalog`, `@workspace/fiber/hash`, and `@workspace/fiber/hex`. It has zero network route to `fnn` and connects to Postgres as `fibup_web`, which can create orders and read public order status without accessing encrypted preimage columns or mutating Fiber/provider state.
+- **`apps/web` (`app` network only):** Next.js 16 App Router UI, API routes, and Better Auth (`anonymous`, email and password, `passkey`). Imports only `@workspace/db/web`, `@workspace/db/events`, `@workspace/db/limits`, `@workspace/pricing`, `@workspace/providers`, `@workspace/fiber/hash`, and `@workspace/fiber/hex` (never `@workspace/db/worker` or the `FiberClient` RPC client). It has zero network route to `fnn` and connects to Postgres as `fibup_web`, which can create orders and read public order status without accessing encrypted preimage columns or mutating Fiber/provider state.
 - **`apps/worker` (`app` + `fiber` networks):** Connects to Postgres as `fibup_worker` over TCP (`LISTEN/NOTIFY` on `fibup_orders` + fallback poll) and talks to `fnn` at `http://fnn:8227` (`172.31.210.10:8227`). Owns 32-byte preimage generation, AES-256-GCM encryption (`order.id` AAD), Fiber `new_invoice` / `settle_invoice` / `cancel_invoice`, inbound channel liquidity monitoring (`list_channels`), CoinGecko + Binance `CKBUSDT` price cross-checking, and idempotent fulfillment through `MockProvider`. Schema migrations remain on the owner login (`MIGRATE_DATABASE_URL`).
 
 ## Web Routes & APIs
 
-- **Storefront & Checkout:** `/[country]/[lang]` (storefront catalog), `/shop/[slug]` (product checkout with live quotes, recipient verification, and saved contacts), `/orders` (order, contact, and family-link history), and `/orders/[id]` (live SSE order view + in-browser preimage verifier).
-- **Family Pay-for-Me:** `/pay` and `/pay/[slug]` (shareable request links with WhatsApp share and generated OpenGraph preview images).
-- **Agent HTTP 402:** `/agents` (interactive inspector), `POST /api/402/topup`, and `GET /api/402/orders/[id]`.
+Page routes live under `/[country]/[lang]/...`, with `apps/web/proxy.ts` redirecting unprefixed paths (such as `/shop/[slug]`, `/orders`, `/pay`, and `/agents`) to the resolved locale prefix.
+
+- **Storefront & Checkout:** `/[country]/[lang]` (storefront catalog), `/[country]/[lang]/shop/[slug]` (product checkout with live quotes, recipient verification, and saved contacts), `/[country]/[lang]/orders` (order, contact, and family-link history), and `/[country]/[lang]/orders/[id]` (live SSE order view + in-browser preimage verifier).
+- **Family Pay-for-Me:** `/[country]/[lang]/pay` and `/[country]/[lang]/pay/[slug]` (shareable request links with WhatsApp share and generated OpenGraph preview images).
+- **Agent HTTP 402:** `/[country]/[lang]/agents` (interactive inspector), `POST /api/402/topup`, and `GET /api/402/orders/[id]`.
 
 ## Pricing, Liquidity & Real-Time Updates
 

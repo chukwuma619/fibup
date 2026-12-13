@@ -51,10 +51,11 @@ Each `runOnce` pass in `apps/worker/src/runner.ts` executes in deterministic ord
 | `MAX_SCHEDULE_LEAD_MS`     | `50 minutes`          | Max scheduled `deliver_at` lead time inside safe hold window     |
 | `MAX_ORDER_AMOUNT_NGN`     | `200,000`             | Single-order risk cap (`packages/db/src/limits.ts`)              |
 | `MAX_OPEN_HOLDS_PER_PAYER` | `3`                   | Concurrent open hold cap per session (`1` per recipient)         |
+| `MAX_OPEN_ANONYMOUS_HOLDS` | `10`                  | Concurrent open hold cap shared by keyless 402 and guest orders  |
 
 ## Simulated Provider Fixtures (`MockProvider`)
 
-For the hackathon demo, `MockProvider` returns deterministic outcomes so judges can test both settlement and atomic auto-refund reliably:
+`MockProvider` returns deterministic outcomes for testing settlement, retries, and auto-refunds:
 
 - **Airtime & Data:** `08011111111` → `delivered`; `201000000000` → `pending` (triggers hold-deadline capture/reconciliation); `300000000000` / `400000000000` / `500000000000` → transient retry errors (`timeout` / `no_response` / `unexpected`); any other valid number → `failed` (triggers `cancel_invoice` auto-refund).
 - **Electricity:** `1111111111111` (prepaid, returns 20-digit meter token) & `1010101010101` (postpaid) → `delivered`; others → `failed`.
