@@ -41,6 +41,7 @@ type OrderLiveViewProps = {
   capabilityToken: string | null
   demoBuyerEnabled: boolean
   brand?: string
+  serverNowMs: number
 }
 
 const TERMINAL_STATUSES = new Set<SerializedOrder["status"]>([
@@ -54,13 +55,14 @@ export function OrderLiveView({
   capabilityToken,
   demoBuyerEnabled,
   brand,
+  serverNowMs,
 }: OrderLiveViewProps) {
   const { href, lang } = useLocale()
   const [order, setOrder] = useState<SerializedOrder>(initialOrder)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
   const [demoBusy, setDemoBusy] = useState(false)
   const [demoError, setDemoError] = useState<string | null>(null)
-  const [nowMs, setNowMs] = useState(() => Date.now())
+  const [nowMs, setNowMs] = useState(() => serverNowMs)
   const [connected, setConnected] = useState(false)
   const prevStatusRef = useRef<SerializedOrder["status"]>(initialOrder.status)
 
@@ -237,7 +239,7 @@ export function OrderLiveView({
                     : "bg-muted-foreground"
               )}
             />
-            {isTerminal ? "Finalized" : connected ? "Live SSE" : "Connecting"}
+            {isTerminal ? "Finalized" : connected ? "Live" : "Connecting"}
           </Badge>
           <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
         </div>
@@ -281,26 +283,48 @@ export function OrderLiveView({
               <AlertTitle>
                 {order.product === "electricity"
                   ? "Prepaid Electricity Meter Token"
-                  : "Provider Confirmation Token"}
+                  : order.product === "gift-card"
+                    ? "Digital Gift Card Voucher"
+                    : order.product === "esim"
+                      ? "eSIM Activation Code"
+                      : "Subscription Confirmation Code"}
               </AlertTitle>
-              <AlertDescription className="mt-1.5 flex flex-wrap items-center justify-between gap-3">
-                <code className="rounded-xl border bg-background px-3.5 py-2 font-mono text-base font-semibold tracking-wider text-foreground">
-                  {order.providerToken}
-                </code>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => copyText("token", order.providerToken!)}
-                  className="fibup-press rounded-full"
-                >
-                  {copiedKey === "token" ? (
-                    <CheckIcon data-icon="inline-start" />
-                  ) : (
-                    <CopyIcon data-icon="inline-start" />
-                  )}
-                  {copiedKey === "token" ? "Copied" : "Copy Token"}
-                </Button>
+              <AlertDescription className="mt-2 flex flex-col gap-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <code className="rounded-xl border bg-background px-3.5 py-2 font-mono text-sm font-semibold break-all tracking-wider text-foreground sm:text-base">
+                    {order.providerToken}
+                  </code>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => copyText("token", order.providerToken!)}
+                    className="fibup-press rounded-full"
+                  >
+                    {copiedKey === "token" ? (
+                      <CheckIcon data-icon="inline-start" />
+                    ) : (
+                      <CopyIcon data-icon="inline-start" />
+                    )}
+                    {copiedKey === "token"
+                      ? "Copied"
+                      : order.product === "electricity"
+                        ? "Copy Token"
+                        : "Copy Code"}
+                  </Button>
+                </div>
+                {order.product === "esim" && (
+                  <div className="flex flex-wrap items-center gap-4 pt-1">
+                    <InvoiceQrCode
+                      value={order.providerToken}
+                      label="eSIM installation QR code"
+                    />
+                    <p className="max-w-xs text-xs leading-relaxed text-muted-foreground">
+                      Scan this QR code in your phone&apos;s cellular settings
+                      or paste the activation code above to install your eSIM.
+                    </p>
+                  </div>
+                )}
               </AlertDescription>
             </Alert>
           </CardContent>
@@ -312,11 +336,29 @@ export function OrderLiveView({
               <ClockIcon />
               <AlertTitle>Scheduled Delivery Hold Active</AlertTitle>
               <AlertDescription>
-                {order.fiberStatus === "Received"
-                  ? deliverRemainingSec > 0
-                    ? `Payment is held safely in flight. Delivery executes in ${formatSeconds(deliverRemainingSec)} (scheduled for ${new Date(order.deliverAt).toLocaleTimeString()}).`
-                    : "Scheduled time reached — executing delivery now."
-                  : `Pay before quote expiry to lock held funds until scheduled delivery at ${new Date(order.deliverAt).toLocaleTimeString()}.`}
+                {order.fiberStatus === "Received" ? (
+                  deliverRemainingSec > 0 ? (
+                    <>
+                      Payment is held safely in flight. Delivery executes in{" "}
+                      {formatSeconds(deliverRemainingSec)} (scheduled for{" "}
+                      <time dateTime={order.deliverAt} suppressHydrationWarning>
+                        {new Date(order.deliverAt).toLocaleTimeString()}
+                      </time>
+                      ).
+                    </>
+                  ) : (
+                    "Scheduled time reached — executing delivery now."
+                  )
+                ) : (
+                  <>
+                    Pay before quote expiry to lock held funds until scheduled
+                    delivery at{" "}
+                    <time dateTime={order.deliverAt} suppressHydrationWarning>
+                      {new Date(order.deliverAt).toLocaleTimeString()}
+                    </time>
+                    .
+                  </>
+                )}
               </AlertDescription>
             </Alert>
           </CardContent>
@@ -434,7 +476,7 @@ export function OrderLiveView({
               HTLC funds move only after provider delivery confirmation.
             </CardDescription>
           </CardHeader>
-          <CardContent className="flex flex-col gap-3.5">
+          <CardContent className="flex flex-col">
             <TrackStep
               done={order.invoiceAddress !== null}
               active={order.status === "creating_invoice"}
@@ -442,7 +484,7 @@ export function OrderLiveView({
               detail={
                 order.paymentHash
                   ? `Payment hash ${order.paymentHash.slice(0, 14)}…`
-                  : "Generating invoice on Fibup fnn node…"
+                  : "Generating invoice on Fibup's Fiber node…"
               }
             />
             <TrackStep
@@ -466,6 +508,7 @@ export function OrderLiveView({
               }
             />
             <TrackStep
+              isLast
               done={
                 order.status === "delivered" ||
                 order.status === "refunded" ||
@@ -494,13 +537,13 @@ export function OrderLiveView({
                   ? "Preimage revealed on Fiber; invoice Paid."
                   : order.status === "reconciling" &&
                       order.providerStatus === "failed"
-                    ? "Invoice Paid. The provider failed afterward, so Fibup owes a make-good."
+                    ? "Invoice Paid. Delivery failed afterward — Fibup will reconcile this from its float."
                     : order.status === "reconciling"
-                      ? "Invoice Paid while the provider is still confirming this vend."
+                      ? "Invoice Paid while the provider is still confirming delivery."
                       : order.status === "refunded"
                         ? "Invoice cancelled; held CKB failed back to buyer wallet."
                         : order.status === "refunding"
-                          ? "Cancelling hold invoice on fnn…"
+                          ? "Cancelling hold invoice on Fiber node…"
                           : "Waiting for provider outcome before settling."
               }
             />
@@ -517,7 +560,7 @@ export function OrderLiveView({
               Attempted strictly after Fiber holds your incoming HTLC.
             </CardDescription>
           </CardHeader>
-          <CardContent className="flex flex-col gap-3.5">
+          <CardContent className="flex flex-col">
             <TrackStep
               done={order.providerStatus !== "waiting"}
               active={
@@ -536,7 +579,7 @@ export function OrderLiveView({
                 order.providerStatus === "purchasing" ||
                 order.providerStatus === "pending"
               }
-              title="2. Telco / disco processing"
+              title="2. Provider processing"
               detail={
                 order.providerStatus === "pending" &&
                 order.status === "reconciling"
@@ -549,6 +592,7 @@ export function OrderLiveView({
               }
             />
             <TrackStep
+              isLast
               done={
                 order.providerStatus === "delivered" ||
                 order.providerStatus === "failed"
@@ -645,40 +689,53 @@ function TrackStep({
   done,
   active,
   destructive,
+  isLast = false,
   title,
   detail,
 }: {
   done: boolean
   active: boolean
   destructive?: boolean
+  isLast?: boolean
   title: string
   detail: string
 }) {
   return (
-    <div className="flex items-start gap-3">
-      <span
-        className={cn(
-          "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border",
-          destructive && done
-            ? "border-destructive bg-destructive/10 text-destructive"
-            : done
-              ? "border-primary bg-primary text-primary-foreground"
-              : active
-                ? "border-primary bg-accent text-primary"
-                : "border-border bg-muted/40 text-muted-foreground"
+    <div className="flex items-stretch gap-3">
+      <div className="flex flex-col items-center">
+        <span
+          className={cn(
+            "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border",
+            destructive && done
+              ? "border-destructive bg-destructive/10 text-destructive"
+              : done
+                ? "border-primary bg-primary text-primary-foreground"
+                : active
+                  ? "border-primary bg-accent text-primary"
+                  : "border-border bg-muted/40 text-muted-foreground"
+          )}
+        >
+          {destructive && done ? (
+            <XIcon className="size-3" />
+          ) : done ? (
+            <CheckIcon className="size-3" />
+          ) : active ? (
+            <Spinner className="size-3" />
+          ) : (
+            <span className="size-1.5 rounded-full bg-current" />
+          )}
+        </span>
+        {!isLast && (
+          <span
+            aria-hidden="true"
+            className={cn(
+              "my-1 w-px flex-1",
+              done ? "bg-primary/40" : "bg-border"
+            )}
+          />
         )}
-      >
-        {destructive && done ? (
-          <XIcon className="size-3" />
-        ) : done ? (
-          <CheckIcon className="size-3" />
-        ) : active ? (
-          <Spinner className="size-3" />
-        ) : (
-          <span className="size-1.5 rounded-full bg-current" />
-        )}
-      </span>
-      <div className="flex flex-col gap-0.5">
+      </div>
+      <div className={cn("flex flex-col gap-0.5", !isLast && "pb-3.5")}>
         <span className="text-sm font-medium">{title}</span>
         <span className="text-xs leading-relaxed text-muted-foreground">
           {detail}
@@ -700,7 +757,7 @@ function describeOrderStatus(order: SerializedOrder): {
         label: "Preparing Invoice",
         headline: "Creating Fiber hold invoice…",
         detail:
-          "Preimage generated safely inside worker; requesting invoice from fnn.",
+          "Preimage generated safely inside worker; requesting invoice from Fiber node.",
         variant: "secondary",
       }
     case "awaiting_payment":
@@ -710,7 +767,7 @@ function describeOrderStatus(order: SerializedOrder): {
           headline: "Payment held in flight — awaiting delivery",
           detail: order.deliverAt
             ? "Funds are locked in HTLC until your scheduled delivery window."
-            : "HTLC received on Fibup fnn. Calling top-up provider now.",
+            : "HTLC received on Fibup's Fiber node. Calling top-up provider now.",
           variant: "secondary",
         }
       }

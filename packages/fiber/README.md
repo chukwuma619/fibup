@@ -6,7 +6,7 @@ Typed JSON-RPC client for a Fiber `fnn` node. A hold invoice is `new_invoice` wi
 
 Invoice `expiry` defaults to 75 minutes and only stops a new payment while the invoice is `Open`. `final_expiry_delta` defaults to 4 hours. A release build rejects anything under 160 minutes, and it fails a held TLC once that TLC is inside the 160-minute safety window, so the usable hold is about 79 minutes. Fiber does not end a `Received` hold when the invoice expiry passes.
 
-`send_payment` is exposed only as `dryRunPayment`. A release node returns the fee and omits route hops; a debug node may include `routers`, which this client counts.
+`FiberClient` exposes `dryRunPayment`, `sendInvoicePayment`, and `sendKeysend` alongside hold-invoice helpers (`newHoldInvoice`, `settleHoldInvoice`, `cancelInvoice`). On `dryRunPayment`, a release node returns the fee and omits route hops; a debug node may include `routers`, which this client counts.
 
 The RPC URL is an argument. This package does not read the environment.
 

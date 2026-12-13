@@ -69,7 +69,7 @@ export default async function PayRequestOgImage({
       </div>
 
       <div style={{ fontSize: 22, color: "#6ee7b7" }}>
-        CKB HTLC settles only after delivery confirms · Check preimage proof on
+        Fiber hold invoice settles only after delivery confirms · Preimage proof on
         receipt
       </div>
     </div>,

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useSyncExternalStore } from "react"
 import Link from "next/link"
 import {
   BotIcon,
@@ -74,10 +74,11 @@ export function AgentInspector() {
     }
   }
 
-  const origin =
-    typeof window !== "undefined"
-      ? window.location.origin
-      : "http://localhost:3000"
+  const origin = useSyncExternalStore(
+    () => () => {},
+    () => window.location.origin,
+    () => "http://localhost:3000"
+  )
   const curlCommand = `curl -i -s -X POST ${origin}/api/402/topup \\
   -H "content-type: application/json" \\
   -d '{"product":"airtime","network":"${network}","recipient":"${recipient}","amount":${Number(amountNgn) || 500},"currency":"NGN"}'`
@@ -258,9 +259,26 @@ export function AgentInspector() {
                     {challenge.wwwAuthenticate}
                   </div>
                 )}
-                <pre className="max-h-96 overflow-auto rounded-2xl border bg-muted/45 p-3.5 font-mono text-xs">
-                  {JSON.stringify(challenge.body, null, 2)}
-                </pre>
+                <div className="relative rounded-2xl border bg-muted/45 p-3.5">
+                  <div className="mb-2 flex items-center justify-between font-mono text-[11px] text-muted-foreground uppercase">
+                    <span>JSON Payload</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        copyValue(
+                          "json",
+                          JSON.stringify(challenge.body, null, 2)
+                        )
+                      }
+                      className="transition-colors hover:text-foreground"
+                    >
+                      {copiedKey === "json" ? "Copied" : "Copy JSON"}
+                    </button>
+                  </div>
+                  <pre className="max-h-96 overflow-auto font-mono text-xs">
+                    {JSON.stringify(challenge.body, null, 2)}
+                  </pre>
+                </div>
                 {orderHref && (
                   <div>
                     <Button

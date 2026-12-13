@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { Spinner } from "@/components/ui/spinner"
-import { formatMoney, isCurrency } from "@/lib/markets"
+import { formatMoney, intlLocale, isCurrency } from "@/lib/markets"
 import {
   type SerializedOrder,
   type SerializedPayRequest,
@@ -125,8 +125,17 @@ export function PayLinkCheckout({
               <AlertTitle>Already Delivered!</AlertTitle>
               <AlertDescription className="flex flex-col gap-2">
                 <span>
-                  Fulfilled at{" "}
-                  {new Date(payRequest.fulfilledAt).toLocaleString()}.
+                  Fulfilled on{" "}
+                  <time
+                    dateTime={payRequest.fulfilledAt}
+                    suppressHydrationWarning
+                  >
+                    {new Intl.DateTimeFormat(intlLocale(lang), {
+                      dateStyle: "medium",
+                      timeStyle: "short",
+                    }).format(new Date(payRequest.fulfilledAt))}
+                  </time>
+                  .
                 </span>
                 {latestOrder.providerToken && (
                   <code className="font-mono font-semibold">

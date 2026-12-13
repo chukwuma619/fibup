@@ -107,7 +107,7 @@ sequenceDiagram
   end
 ```
 
-The diagram is the intended product flow. The order API and checkout UI are not built yet. `apps/worker` polls Postgres, creates the hold invoice, and settles or cancels it. The CLI spike can still exercise that Fiber path directly against a local `fnn`.
+`apps/web` creates the order row in Postgres, `apps/worker` mints the hold invoice on `fnn` and processes delivery, and SSE streams live updates back to the checkout screen. The CLI spike (`scripts/hold-spike.ts`) can also exercise the Fiber hold-invoice path directly against a local `fnn`.
 
 ## User flows and authentication
 
@@ -159,7 +159,7 @@ Partner with airtime, data, electricity, TV, eSIM, and gift-card providers so mo
 | **Fibup fulfillment**         | Mock for now. `MockProvider` returns deterministic dummy airtime, data, eSIM install codes, gift-card vouchers, electricity tokens, and TV confirmations. Later, Fibup can partner with providers to fulfill these services for real.                                                                                     | Built (mock)                                                      |
 | **CoinGecko + Binance**       | `apps/worker` polls mainnet `nervos-network` CKB/NGN (with a free Demo API key) cross-checked against Binance `CKBUSDT` from the non-US VPS and caches verified ticks in Postgres (rejects >5% divergence, 60s refresh, 7-day quote cache) so `apps/web` on Vercel avoids Binance HTTP 451 and keyless CoinGecko 429s | Worker cache built                                                |
 | **Fiber Studio + Studio LSP** | Recommended non-custodial buyer wallet and inbound liquidity channel pair                                                                                                                                                                                                                                                 | External wallet                                                   |
-| **Postgres**                  | Local Homebrew Postgres. Persistent Better Auth tables (`user`, `session`, `account`, `verification`, `passkey`), orders, AES-256-GCM encrypted preimages, saved recipients, and pay-for-me requests                                                                                                                      | Orders and price ticks built (`packages/db`); auth tables planned |
+| **Postgres**                  | Local Homebrew Postgres. Persistent Better Auth tables (`user`, `session`, `account`, `verification`, `passkey`), orders, AES-256-GCM encrypted preimages, price ticks, node liquidity, saved recipients, and pay-for-me requests | Built (`packages/db`) |
 | **Better Auth**               | Self-hosted auth in `apps/web`: `anonymous` guest sessions (`onLinkAccount` guest-to-user migration), email and password, and WebAuthn Passkeys (`@better-auth/passkey`)                                                                                                                                                | Built                                                             |
 
 ## Architecture
@@ -257,13 +257,15 @@ WORKER_POLL_MS=2000
 HOLD_DEADLINE_MS=300000              # 5 minutes default (30000..3540000 ms)
 ```
 
-Planned for the web app:
+Web app (`apps/web` + Caddy):
 
 ```
 BETTER_AUTH_SECRET=          # 32+ byte secret for Better Auth sessions and cookies
 BETTER_AUTH_URL=             # Public app origin (e.g. http://localhost:3000); required for Passkey RP origin
-# Email verification is off. RESEND_API_KEY and EMAIL_FROM are unused.
 DEMO_BUYER_FIBER_RPC_URL=    # Optional; localhost testnet-only capped demo buyer node (worker-only, routes via Studio LSP)
+DEMO_BUYER_MAX_SHANNONS=5000000000
+DEMO_BUYER_ENABLED=false
+FIBUP_DOMAIN=:80             # Set to your domain (e.g. fibup.example.com) with --profile proxy
 ```
 
 ## Hackathon alignment
@@ -278,17 +280,20 @@ Fibup targets the Nervos Community Catalyst **"Show Me the Use Case: Fiber Netwo
 | **Technical soundness**               | Strict trust boundary (`apps/web` never touches `fnn` or preimages; `apps/worker` never handles user auth), AES-256-GCM preimage storage, idempotent `requestId` requery, automated money-safety tests                                                 |
 | **User friendliness**                 | NGN-first pricing with clear mainnet quote label, plain-language "held in flight" status, email and password sign-in, saved recipients, and wallet-less family request links                                                          |
 | **Market viability**                  | Solves Bitrefill's post-settlement Lightning refund gap; targets Nigeria's $21.3B remittance diaspora and recurring utility spend with a clear 2% spread + 2–3.5% reseller margin                                                                      |
-| **Documentation quality**             | Per-package READMEs, runnable spike/agent scripts, and an in-app `/evidence` + `docs/` pack (state machine, threat model, API docs, unit economics)                                                                                                    |
+| **Documentation quality**             | Per-package READMEs, runnable spike/agent scripts, an interactive `/agents` 402 inspector, and the `docs/` pack (architecture, threat model, API 402 docs, unit economics)                                                                          |
 | **Practical usefulness**              | Protects buyers from lost funds on failed telco/meter deliveries—settling prepaid electricity only when a 20-digit meter token is issued                                                                                                               |
 | **Potential for further development** | Clear path from checkout to POS/agent reseller network (modeled on Indonesia's AgenBRILink), spend sink for Fiber apps, HTTP 402 agent economy, and RUSD/Reloadly expansion                                                                            |
 
 ## Status and roadmap
 
-Hackathon deadline: Fri 18 Dec 2026 23:59 UTC (Sat 19 Dec, 00:59 Africa/Lagos). Feature freeze target: 15 Dec; submit by 17 Dec.
+Hackathon deadline: Fri 18 Dec 2026 23:59 UTC (Sat 19 Dec, 00:59 Africa/Lagos).
 
-Already in the repo: Fiber hold-invoice client and CLI spike, CKB/NGN pricing, Fibup's dummy fulfillment provider, `packages/db` (price ticks, orders, capability tokens, and AES-256-GCM preimages), and `apps/worker` (price poll plus the hold, settle, and cancel order machine).
+Built in the repo today:
+- Core Fiber hold-invoice client (`packages/fiber`), CKB/NGN pricing (`packages/pricing`), mock fulfillment (`packages/providers`), Postgres schema & role split (`packages/db`), and the order/settlement worker (`apps/worker`).
+- Better Auth (`anonymous`, email/password, `@better-auth/passkey`), localized multi-country storefront (`/[country]/[lang]`), product checkout (`/shop/[slug]`), live SSE order tracking & in-browser preimage verifier (`/orders/[id]`), order/contact history (`/orders`), pay-for-me family links (`/pay`, `/pay/[slug]` with OpenGraph images), and the HTTP 402 agent endpoint (`/api/402/*`, `/agents`, `scripts/agent-402-demo.ts`).
 
-Still to build: Better Auth tables in `packages/db` and Better Auth itself (`anonymous`, email sign-in, and `passkey` in `apps/web`), checkout UI (quote, invoice copy/QR, dual-track timeline, hosted testnet demo wallet, in-browser receipt verifier), saved recipients, pay-for-me links, electricity and TV bills, HTTP 402 endpoint + `scripts/agent-402-demo.ts`, `/evidence` + `docs/`, and the demo video. Scheduled top-ups are also in Plus scope; gift cards and CKB cashback remain stretch items.
+Stretch and beyond:
+- Live telco/utility aggregator integrations replacing `MockProvider`, CKB cashback via `sendKeysend`, RUSD-denominated UDT channels, and POS/agent reseller workflows.
 
 ## What is mocked or sandboxed
 

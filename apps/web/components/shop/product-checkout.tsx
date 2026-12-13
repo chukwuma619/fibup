@@ -4,7 +4,14 @@ import { useMemo, useState } from "react"
 import Image from "next/image"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import type { Product } from "@workspace/providers/types"
+import {
+  SANDBOX_PENDING_PHONE,
+  SANDBOX_POSTPAID_METER,
+  SANDBOX_PREPAID_METER,
+  SANDBOX_SMARTCARD,
+  SANDBOX_SUCCESS_PHONE,
+  type Product,
+} from "@workspace/providers/types"
 import {
   BookmarkPlusIcon,
   CheckCircle2Icon,
@@ -366,6 +373,7 @@ export function ProductCheckout({
         customerName?: string
         address?: string
         meterType?: string
+        currentBouquet?: string
         message?: string
         error?: string
       }
@@ -379,7 +387,9 @@ export function ProductCheckout({
       setVerifyState({
         valid: Boolean(data.valid),
         customerName: data.customerName,
-        detail: [data.address, data.meterType].filter(Boolean).join(" · "),
+        detail: [data.address, data.meterType, data.currentBouquet]
+          .filter(Boolean)
+          .join(" · "),
         message: data.message,
       })
     } catch {
@@ -966,6 +976,110 @@ export function ProductCheckout({
                     </InputGroupAddon>
                   )}
                 </InputGroup>
+
+                {(product.subCategory === "telco" ||
+                  product.subCategory === "electricity" ||
+                  product.subCategory === "tv") && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[11px] text-muted-foreground">
+                    <span>Test:</span>
+                    {product.subCategory === "telco" && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRecipient(SANDBOX_SUCCESS_PHONE)
+                            setVerifyState(null)
+                          }}
+                          className="rounded-full border border-border/70 bg-muted/40 px-2.5 py-0.5 font-mono transition-colors hover:bg-muted hover:text-foreground"
+                        >
+                          Success ({SANDBOX_SUCCESS_PHONE})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRecipient("08099999999")
+                            setVerifyState(null)
+                          }}
+                          className="rounded-full border border-border/70 bg-muted/40 px-2.5 py-0.5 font-mono transition-colors hover:bg-muted hover:text-foreground"
+                        >
+                          Auto-refund (08099999999)
+                        </button>
+                        {country === "ng" && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRecipient(SANDBOX_PENDING_PHONE)
+                              setVerifyState(null)
+                            }}
+                            className="rounded-full border border-border/70 bg-muted/40 px-2.5 py-0.5 font-mono transition-colors hover:bg-muted hover:text-foreground"
+                          >
+                            Pending ({SANDBOX_PENDING_PHONE})
+                          </button>
+                        )}
+                      </>
+                    )}
+                    {product.subCategory === "electricity" && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedPlanCode("prepaid")
+                            setRecipient(SANDBOX_PREPAID_METER)
+                            setVerifyState(null)
+                          }}
+                          className="rounded-full border border-border/70 bg-muted/40 px-2.5 py-0.5 font-mono transition-colors hover:bg-muted hover:text-foreground"
+                        >
+                          Prepaid ({SANDBOX_PREPAID_METER})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedPlanCode("postpaid")
+                            setRecipient(SANDBOX_POSTPAID_METER)
+                            setVerifyState(null)
+                          }}
+                          className="rounded-full border border-border/70 bg-muted/40 px-2.5 py-0.5 font-mono transition-colors hover:bg-muted hover:text-foreground"
+                        >
+                          Postpaid ({SANDBOX_POSTPAID_METER})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRecipient("9999999999999")
+                            setVerifyState(null)
+                          }}
+                          className="rounded-full border border-border/70 bg-muted/40 px-2.5 py-0.5 font-mono transition-colors hover:bg-muted hover:text-foreground"
+                        >
+                          Auto-refund (9999999999999)
+                        </button>
+                      </>
+                    )}
+                    {product.subCategory === "tv" && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRecipient(SANDBOX_SMARTCARD)
+                            setVerifyState(null)
+                          }}
+                          className="rounded-full border border-border/70 bg-muted/40 px-2.5 py-0.5 font-mono transition-colors hover:bg-muted hover:text-foreground"
+                        >
+                          Smartcard ({SANDBOX_SMARTCARD})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRecipient("9999999999")
+                            setVerifyState(null)
+                          }}
+                          className="rounded-full border border-border/70 bg-muted/40 px-2.5 py-0.5 font-mono transition-colors hover:bg-muted hover:text-foreground"
+                        >
+                          Auto-refund (9999999999)
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
               </Field>
 
               {carrierMismatch && (

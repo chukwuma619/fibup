@@ -88,6 +88,13 @@
   }
   body {
     @apply bg-background text-foreground;
+    overflow-x: clip;
+  }
+  button,
+  a,
+  [role="button"] {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
   }
   button:not(:disabled),
   [role="button"]:not(:disabled) {
@@ -130,9 +137,16 @@
     box-shadow 180ms ease;
 }
 
+.fibup-media-zoom {
+  transition: transform 240ms var(--ease-fibup-out);
+}
+
 @media (hover: hover) and (pointer: fine) {
   .fibup-card-hover:hover {
     transform: translateY(-2px);
+  }
+  .group:hover .fibup-media-zoom {
+    transform: scale(1.03);
   }
 }
 
@@ -142,7 +156,8 @@
   }
   .fibup-press,
   .fibup-enter,
-  .fibup-card-hover {
+  .fibup-card-hover,
+  .fibup-media-zoom {
     transition-duration: 0.01ms !important;
     transform: none !important;
   }

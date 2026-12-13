@@ -260,6 +260,18 @@ export function CreatePayRequest({
                 <ExternalLinkIcon data-icon="inline-start" />
                 Open Payer View
               </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  setCreated(null)
+                  setError(null)
+                  setCopied(false)
+                }}
+                className="rounded-full px-4"
+              >
+                Create another link
+              </Button>
             </div>
           </CardContent>
         </Card>
@@ -427,7 +439,7 @@ export function CreatePayRequest({
                   <Textarea
                     id="req-note"
                     rows={2}
-                    placeholder="e.g. Monthly prepaid NEPA meter token for home"
+                    placeholder="e.g. Monthly electricity token or mobile data"
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
                     className="rounded-xl"

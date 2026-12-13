@@ -19,7 +19,7 @@ import { useLocale } from "@/components/locale-provider"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { toast } from "@/components/ui/toast"
-import { formatMoney, isCurrency } from "@/lib/markets"
+import { formatMoney, intlLocale, isCurrency } from "@/lib/markets"
 import {
   formatNgn,
   type SerializedOrder,
@@ -43,6 +43,33 @@ function statusBadgeVariant(
       return "outline"
     default:
       return "secondary"
+  }
+}
+
+function formatOrderStatus(status: SerializedOrder["status"]): string {
+  switch (status) {
+    case "creating_invoice":
+      return "Creating invoice"
+    case "awaiting_payment":
+      return "Awaiting payment"
+    case "purchasing":
+      return "Delivering"
+    case "settling":
+      return "Settling"
+    case "delivered":
+      return "Delivered"
+    case "reconciling":
+      return "Confirming"
+    case "refunding":
+      return "Refunding"
+    case "refunded":
+      return "Auto-refunded"
+    case "expired":
+      return "Expired"
+    default: {
+      const exhaustive: never = status
+      return exhaustive
+    }
   }
 }
 
@@ -207,15 +234,22 @@ export function HistoryView({
                       {order.product} · {operatorLabel(order.network)}
                     </span>
                     <Badge variant={statusBadgeVariant(order.status)}>
-                      {order.status.replace(/_/g, " ")}
+                      {formatOrderStatus(order.status)}
                     </Badge>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                     <span className="font-mono">{order.recipient}</span>
                     <span>·</span>
-                    <span className="tabular-nums">
-                      {new Date(order.createdAt).toLocaleString()}
-                    </span>
+                    <time
+                      dateTime={order.createdAt}
+                      suppressHydrationWarning
+                      className="tabular-nums"
+                    >
+                      {new Intl.DateTimeFormat(intlLocale(lang), {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                      }).format(new Date(order.createdAt))}
+                    </time>
                   </div>
                 </div>
 

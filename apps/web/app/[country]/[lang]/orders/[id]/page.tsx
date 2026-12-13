@@ -11,6 +11,17 @@ import { getServerSession } from "@/lib/session"
 
 export const dynamic = "force-dynamic"
 
+async function loadOrderPage(
+  id: string,
+  options: { capabilityToken: string | null; userId?: string }
+) {
+  const [order, serverNowMs] = await Promise.all([
+    readOrderAuthorized(id, options),
+    Promise.resolve(Date.now()),
+  ])
+  return { order, serverNowMs }
+}
+
 export default async function OrderPage({
   params,
   searchParams,
@@ -26,7 +37,7 @@ export default async function OrderPage({
   const country = isCountry(cParam) ? cParam : "ng"
   const lang = isLanguage(lParam) ? lParam : "en"
   const token = typeof query.token === "string" ? query.token.trim() : null
-  const order = await readOrderAuthorized(id, {
+  const { order, serverNowMs } = await loadOrderPage(id, {
     capabilityToken: token,
     userId: session?.user.id,
   })
@@ -66,6 +77,7 @@ export default async function OrderPage({
       capabilityToken={token}
       demoBuyerEnabled={isDemoBuyerEnabled()}
       brand={typeof query.brand === "string" ? query.brand : undefined}
+      serverNowMs={serverNowMs}
     />
   )
 }

@@ -22,7 +22,7 @@ export function BrandCard({ product }: { product: StoreProduct }) {
           width={400}
           height={240}
           unoptimized
-          className="size-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03]"
+          className="fibup-media-zoom size-full object-cover"
         />
       </div>
 

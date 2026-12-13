@@ -1,4 +1,11 @@
-import type { Network, Product } from "@workspace/providers/types"
+import {
+  SANDBOX_NO_RESPONSE_PHONE,
+  SANDBOX_PENDING_PHONE,
+  SANDBOX_TIMEOUT_PHONE,
+  SANDBOX_UNEXPECTED_PHONE,
+  type Network,
+  type Product,
+} from "@workspace/providers/types"
 
 import { EXTRA_STORE_PRODUCTS, carrierSlugForPhone, localPhoneDigits } from "./market-catalog"
 import {
@@ -975,6 +982,10 @@ export function resolveSlugFromLegacyQuery(
       return "ikeja-electric"
     case "tv":
       return "dstv"
+    case "esim":
+      return "esim-nigeria"
+    case "gift-card":
+      return "amazon"
     default:
       return null
   }
@@ -1022,8 +1033,18 @@ const GLO_PREFIXES = new Set([
 
 const NINE_MOBILE_PREFIXES = new Set(["0809", "0817", "0818", "0908", "0909"])
 
+const SANDBOX_LONG_PHONES = new Set<string>([
+  SANDBOX_PENDING_PHONE,
+  SANDBOX_TIMEOUT_PHONE,
+  SANDBOX_NO_RESPONSE_PHONE,
+  SANDBOX_UNEXPECTED_PHONE,
+])
+
 export function normalizeNigerianPhoneDigits(raw: string): string {
   const digits = raw.replace(/\D/g, "")
+  if (SANDBOX_LONG_PHONES.has(digits)) {
+    return digits
+  }
   if (digits.startsWith("234") && digits.length >= 13) {
     return `0${digits.slice(3, 13)}`
   }
@@ -1119,6 +1140,9 @@ export function formatNigerianPhone(raw: string): string {
 
 export function validateNigerianPhone(raw: string): boolean {
   const digits = raw.replace(/\D/g, "")
+  if (SANDBOX_LONG_PHONES.has(digits)) {
+    return true
+  }
   if (digits.startsWith("234")) {
     return digits.length === 13
   }
