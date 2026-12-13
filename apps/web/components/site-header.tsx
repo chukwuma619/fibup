@@ -1,12 +1,14 @@
 "use client"
 
-import { Suspense, useState } from "react"
+import { useState } from "react"
 import Link from "next/link"
-import { useRouter, useSearchParams } from "next/navigation"
+import { useRouter } from "next/navigation"
 import {
+  BotIcon,
   MoonIcon,
   ReceiptTextIcon,
   SearchIcon,
+  StoreIcon,
   SunIcon,
   UsersIcon,
 } from "lucide-react"
@@ -18,55 +20,26 @@ import { LocalePreferences } from "@/components/locale-preferences"
 import { useLocale } from "@/components/locale-provider"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { useClientOrders } from "@/lib/client-orders"
 import type { ServerUser } from "@/lib/session"
 import { cn } from "@/lib/utils"
 
-const NAV_ITEMS = [
-  { href: "/?category=phone-refill#catalog", category: "phone-refill", labelKey: "navRefills" },
-  { href: "/?category=esim#catalog", category: "esim", labelKey: "navEsims" },
-  { href: "/?category=gift-cards#catalog", category: "gift-cards", labelKey: "navGifts" },
-  { href: "/?category=bills#catalog", category: "bills", labelKey: "navBills" },
-] as const
-
-function HeaderNavLinks() {
-  const { href, restPath, dict } = useLocale()
-  const searchParams = useSearchParams()
-  const activeCategory = restPath === "/" ? searchParams.get("category") : null
-
-  return (
-    <nav className="flex items-center gap-1 overflow-x-auto sm:gap-2">
-      {NAV_ITEMS.map((item) => {
-        const isActive = restPath === "/" && activeCategory === item.category
-        return (
-          <Link
-            key={item.category}
-            href={href(item.href)}
-            className={cn(
-              "shrink-0 rounded-full px-3.5 py-1.5 text-sm transition-colors",
-              isActive
-                ? "border border-foreground/25 font-medium text-foreground"
-                : "text-muted-foreground hover:text-foreground"
-            )}
-          >
-            {dict[item.labelKey]}
-          </Link>
-        )
-      })}
-    </nav>
-  )
-}
-
-export function SiteHeader({ user }: { user: ServerUser | null }) {
+export function SiteHeader({
+  user,
+  orderCount = 0,
+}: {
+  user: ServerUser | null
+  orderCount?: number
+}) {
   const router = useRouter()
   const { href, restPath, dict } = useLocale()
   const { resolvedTheme, setTheme } = useTheme()
-  const clientOrders = useClientOrders()
   const [headerQuery, setHeaderQuery] = useState("")
 
   const showHeaderSearch = restPath !== "/"
+  const onStore = restPath === "/" || restPath.startsWith("/shop")
   const onOrders = restPath.startsWith("/orders")
   const onPay = restPath.startsWith("/pay")
+  const onAgents = restPath.startsWith("/agents")
 
   function handleHeaderSearch(e: React.FormEvent) {
     e.preventDefault()
@@ -77,58 +50,105 @@ export function SiteHeader({ user }: { user: ServerUser | null }) {
   }
 
   return (
-    <header className="sticky top-0 z-40 bg-background/90 backdrop-blur-md">
+    <header className="sticky top-0 z-40 border-b border-border/60 bg-background/80 backdrop-blur-xl">
       <div className="mx-auto flex w-full max-w-7xl flex-col px-4 sm:px-8">
-        <div className="flex h-16 items-center justify-between gap-4">
-          <div className="flex min-w-0 flex-1 items-center gap-6">
-            <Link href={href("/")} aria-label="Fibup Home" className="fibup-press shrink-0">
+        <div className="flex h-16 items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-6">
+            <Link
+              href={href("/")}
+              aria-label="Fibup Home"
+              className="fibup-press shrink-0"
+            >
               <FibupLogo size="sm" />
             </Link>
 
-            {showHeaderSearch && (
-              <form
-                onSubmit={handleHeaderSearch}
-                className="hidden w-full max-w-md items-center rounded-full border bg-muted/60 px-4 py-1.5 md:flex"
+            <nav
+              aria-label="Primary navigation"
+              className="hidden items-center gap-1 md:flex"
+            >
+              <Link
+                href={href("/")}
+                className={cn(
+                  "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors",
+                  onStore
+                    ? "bg-secondary text-foreground"
+                    : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                )}
               >
-                <input
-                  value={headerQuery}
-                  onChange={(e) => setHeaderQuery(e.target.value)}
-                  placeholder={dict.searchPlaceholder}
-                  aria-label={dict.searchStore}
-                  className="w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  aria-label={dict.searchAction}
-                  className="ml-2 text-muted-foreground transition-colors hover:text-foreground"
-                >
-                  <SearchIcon className="size-4" />
-                </button>
-              </form>
-            )}
+                <StoreIcon className="size-3.5" />
+                {dict.shop}
+              </Link>
+              <Link
+                href={href("/pay")}
+                className={cn(
+                  "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors",
+                  onPay
+                    ? "bg-secondary text-foreground"
+                    : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                )}
+              >
+                <UsersIcon className="size-3.5" />
+                {dict.family}
+              </Link>
+              <Link
+                href={href("/orders")}
+                className={cn(
+                  "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors",
+                  onOrders
+                    ? "bg-secondary text-foreground"
+                    : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                )}
+              >
+                <ReceiptTextIcon className="size-3.5" />
+                {dict.orders}
+                {orderCount > 0 && (
+                  <Badge
+                    variant="secondary"
+                    className="ml-0.5 px-1.5 text-[10px] tabular-nums"
+                  >
+                    {orderCount}
+                  </Badge>
+                )}
+              </Link>
+              <Link
+                href={href("/agents")}
+                className={cn(
+                  "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors",
+                  onAgents
+                    ? "bg-secondary text-foreground"
+                    : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                )}
+              >
+                <BotIcon className="size-3.5" />
+                402 API
+              </Link>
+            </nav>
           </div>
 
-          <div className="flex items-center gap-1 sm:gap-2">
-            <LocalePreferences />
-
-            <Button
-              variant={onOrders ? "secondary" : "ghost"}
-              size="sm"
-              render={<Link href={href("/orders")} />}
-              nativeButton={false}
-              className="fibup-press"
+          {showHeaderSearch && (
+            <form
+              onSubmit={handleHeaderSearch}
+              className="hidden w-full max-w-xs items-center rounded-full border border-border/80 bg-muted/50 px-3.5 py-1.5 transition-colors focus-within:border-primary/40 focus-within:bg-background lg:flex"
             >
-              <ReceiptTextIcon data-icon="inline-start" />
-              <span className="hidden sm:inline">{dict.orders}</span>
-              {clientOrders.length > 0 && (
-                <Badge
-                  variant="secondary"
-                  className="ml-0.5 px-1.5 text-[11px] tabular-nums"
-                >
-                  {clientOrders.length}
-                </Badge>
-              )}
-            </Button>
+              <input
+                value={headerQuery}
+                onChange={(e) => setHeaderQuery(e.target.value)}
+                placeholder={dict.searchPlaceholder}
+                aria-label={dict.searchStore}
+                className="w-full bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus:outline-none"
+              />
+              <button
+                type="submit"
+                aria-label={dict.searchAction}
+                className="ml-2 text-muted-foreground transition-colors hover:text-foreground"
+              >
+                <SearchIcon className="size-3.5" />
+              </button>
+            </form>
+          )}
+
+          <div className="flex items-center gap-1.5">
+            <LocalePreferences />
 
             <AccountDialog user={user} />
 
@@ -140,7 +160,7 @@ export function SiteHeader({ user }: { user: ServerUser | null }) {
               onClick={() =>
                 setTheme(resolvedTheme === "dark" ? "light" : "dark")
               }
-              className="fibup-press"
+              className="fibup-press rounded-full"
             >
               <SunIcon className="hidden dark:block" />
               <MoonIcon className="dark:hidden" />
@@ -148,24 +168,61 @@ export function SiteHeader({ user }: { user: ServerUser | null }) {
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-4 pb-3">
-          <Suspense fallback={<div className="h-8" />}>
-            <HeaderNavLinks />
-          </Suspense>
-
+        {/* Compact mobile nav strip */}
+        <nav
+          aria-label="Mobile navigation"
+          className="flex items-center gap-1.5 overflow-x-auto pb-2.5 md:hidden"
+        >
           <Link
-            href={href("/pay")}
+            href={href("/")}
             className={cn(
-              "hidden shrink-0 items-center gap-1.5 text-xs transition-colors sm:inline-flex",
-              onPay
-                ? "font-medium text-foreground"
+              "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors",
+              onStore
+                ? "bg-secondary text-foreground"
                 : "text-muted-foreground hover:text-foreground"
             )}
           >
-            <UsersIcon className="size-3.5" />
+            {dict.shop}
+          </Link>
+          <Link
+            href={href("/pay")}
+            className={cn(
+              "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors",
+              onPay
+                ? "bg-secondary text-foreground"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
             {dict.family}
           </Link>
-        </div>
+          <Link
+            href={href("/orders")}
+            className={cn(
+              "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors",
+              onOrders
+                ? "bg-secondary text-foreground"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            {dict.orders}
+            {orderCount > 0 && (
+              <span className="text-[11px] text-muted-foreground tabular-nums">
+                ({orderCount})
+              </span>
+            )}
+          </Link>
+          <Link
+            href={href("/agents")}
+            className={cn(
+              "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors",
+              onAgents
+                ? "bg-secondary text-foreground"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            402 API
+          </Link>
+        </nav>
       </div>
     </header>
   )

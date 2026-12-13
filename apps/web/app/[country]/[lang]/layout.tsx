@@ -3,6 +3,7 @@ import { Geist_Mono, Inter } from "next/font/google"
 import Link from "next/link"
 import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
+import { listOrdersForUser } from "@workspace/db/web"
 
 import "../../globals.css"
 import { AppProviders } from "@/components/app-providers"
@@ -66,6 +67,15 @@ export default async function RootLayout({
     : currencyForCountry(country)
   const home = localePath(country, lang, "/")
 
+  let orderCount = 0
+  if (session !== null) {
+    try {
+      orderCount = (await listOrdersForUser(session.user.id)).length
+    } catch {
+      orderCount = 0
+    }
+  }
+
   return (
     <html
       lang={htmlLanguage(lang)}
@@ -96,78 +106,84 @@ export default async function RootLayout({
             dict={dict}
           >
             <SessionBootstrap hasSession={session !== null} />
-            <SiteHeader user={session?.user ?? null} />
+            <SiteHeader
+              user={session?.user ?? null}
+              orderCount={orderCount}
+            />
             <div className="flex-1">{children}</div>
-            <footer className="mt-20 border-t py-14 text-sm text-muted-foreground">
-              <div className="mx-auto grid max-w-7xl gap-8 px-4 sm:grid-cols-2 sm:px-8 lg:grid-cols-4">
-                <div className="flex flex-col gap-3">
-                  <Link href={home} className="w-fit">
-                    <FibupLogo size="sm" />
-                  </Link>
-                  <p className="text-xs leading-relaxed text-muted-foreground">
-                    {dict.footerBlurb}
-                  </p>
-                  <span className="text-xs font-medium text-foreground/80">
-                    {dict.powered}
-                  </span>
+            <footer className="mt-20 border-t border-border/70 bg-muted/25 py-12 text-sm text-muted-foreground">
+              <div className="mx-auto flex max-w-7xl flex-col gap-10 px-4 sm:px-8">
+                <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr]">
+                  <div className="flex flex-col gap-3">
+                    <Link href={home} className="w-fit">
+                      <FibupLogo size="sm" />
+                    </Link>
+                    <p className="max-w-sm text-xs leading-relaxed text-muted-foreground">
+                      {dict.footerBlurb}
+                    </p>
+                    <div className="inline-flex w-fit items-center gap-2 rounded-full border border-border/80 bg-background/80 px-3 py-1 text-xs font-medium text-foreground/85">
+                      <span className="size-1.5 rounded-full bg-primary" />
+                      {dict.powered}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-2.5 text-xs">
+                    <span className="font-semibold text-foreground">
+                      {dict.shop}
+                    </span>
+                    <Link
+                      href={localePath(country, lang, "/?category=phone-refill")}
+                      className="w-fit transition-colors hover:text-foreground"
+                    >
+                      {dict.footerRefill}
+                    </Link>
+                    <Link
+                      href={localePath(country, lang, "/?category=esim")}
+                      className="w-fit transition-colors hover:text-foreground"
+                    >
+                      {dict.footerEsim}
+                    </Link>
+                    <Link
+                      href={localePath(country, lang, "/?category=gift-cards")}
+                      className="w-fit transition-colors hover:text-foreground"
+                    >
+                      {dict.footerGifts}
+                    </Link>
+                    <Link
+                      href={localePath(country, lang, "/?category=bills")}
+                      className="w-fit transition-colors hover:text-foreground"
+                    >
+                      {dict.footerBills}
+                    </Link>
+                  </div>
+
+                  <div className="flex flex-col gap-2.5 text-xs">
+                    <span className="font-semibold text-foreground">
+                      {dict.account} &amp; {dict.resources}
+                    </span>
+                    <Link
+                      href={localePath(country, lang, "/orders")}
+                      className="w-fit transition-colors hover:text-foreground"
+                    >
+                      {dict.yourOrders}
+                    </Link>
+                    <Link
+                      href={localePath(country, lang, "/pay")}
+                      className="w-fit transition-colors hover:text-foreground"
+                    >
+                      {dict.askFamily}
+                    </Link>
+                    <Link
+                      href={localePath(country, lang, "/agents")}
+                      className="w-fit transition-colors hover:text-foreground"
+                    >
+                      {dict.agents}
+                    </Link>
+                  </div>
                 </div>
 
-                <div className="flex flex-col gap-2.5 text-xs">
-                  <span className="font-semibold text-foreground">{dict.shop}</span>
-                  <Link
-                    href={localePath(country, lang, "/?category=phone-refill")}
-                    className="transition-colors hover:text-foreground"
-                  >
-                    {dict.footerRefill}
-                  </Link>
-                  <Link
-                    href={localePath(country, lang, "/?category=esim")}
-                    className="transition-colors hover:text-foreground"
-                  >
-                    {dict.footerEsim}
-                  </Link>
-                  <Link
-                    href={localePath(country, lang, "/?category=gift-cards")}
-                    className="transition-colors hover:text-foreground"
-                  >
-                    {dict.footerGifts}
-                  </Link>
-                  <Link
-                    href={localePath(country, lang, "/?category=bills")}
-                    className="transition-colors hover:text-foreground"
-                  >
-                    {dict.footerBills}
-                  </Link>
-                </div>
-
-                <div className="flex flex-col gap-2.5 text-xs">
-                  <span className="font-semibold text-foreground">
-                    {dict.account}
-                  </span>
-                  <Link
-                    href={localePath(country, lang, "/orders")}
-                    className="transition-colors hover:text-foreground"
-                  >
-                    {dict.yourOrders}
-                  </Link>
-                  <Link
-                    href={localePath(country, lang, "/pay")}
-                    className="transition-colors hover:text-foreground"
-                  >
-                    {dict.askFamily}
-                  </Link>
-                </div>
-
-                <div className="flex flex-col gap-2.5 text-xs">
-                  <span className="font-semibold text-foreground">
-                    {dict.resources}
-                  </span>
-                  <Link
-                    href={localePath(country, lang, "/agents")}
-                    className="transition-colors hover:text-foreground"
-                  >
-                    {dict.agents}
-                  </Link>
+                <div className="border-t border-border/60 pt-6 text-xs text-muted-foreground">
+                  {dict.heroDisclaimer}
                 </div>
               </div>
             </footer>

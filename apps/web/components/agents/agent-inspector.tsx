@@ -11,6 +11,7 @@ import {
   TerminalIcon,
 } from "lucide-react"
 
+import { useLocale } from "@/components/locale-provider"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -32,13 +33,14 @@ type ChallengeResponse = {
 }
 
 export function AgentInspector() {
+  const { href } = useLocale()
   const [recipient, setRecipient] = useState("08011111111")
   const [network, setNetwork] = useState("mtn")
   const [amountNgn, setAmountNgn] = useState("500")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [challenge, setChallenge] = useState<ChallengeResponse | null>(null)
-  const [copied, setCopied] = useState(false)
+  const [copiedKey, setCopiedKey] = useState<string | null>(null)
 
   async function fireChallenge(e: React.FormEvent) {
     e.preventDefault()
@@ -72,14 +74,20 @@ export function AgentInspector() {
     }
   }
 
-  const curlCommand = `curl -i -s -X POST http://localhost:3000/api/402/topup \\
+  const origin =
+    typeof window !== "undefined"
+      ? window.location.origin
+      : "http://localhost:3000"
+  const curlCommand = `curl -i -s -X POST ${origin}/api/402/topup \\
   -H "content-type: application/json" \\
   -d '{"product":"airtime","network":"${network}","recipient":"${recipient}","amount":${Number(amountNgn) || 500},"currency":"NGN"}'`
 
-  async function copyCurl() {
-    await navigator.clipboard.writeText(curlCommand)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1800)
+  async function copyValue(key: string, text: string) {
+    await navigator.clipboard.writeText(text)
+    setCopiedKey(key)
+    setTimeout(() => {
+      setCopiedKey((prev) => (prev === key ? null : prev))
+    }, 1800)
   }
 
   const receiptUrl =
@@ -87,17 +95,20 @@ export function AgentInspector() {
       ? challenge.body.receiptUrl
       : null
 
+  const orderHref =
+    receiptUrl && receiptUrl.startsWith("/") ? href(receiptUrl) : receiptUrl
+
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-8 sm:px-6">
+    <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-10 sm:px-6">
       <div className="flex flex-col gap-2">
-        <Badge variant="secondary" className="w-fit">
+        <Badge variant="secondary" className="w-fit rounded-full">
           <BotIcon data-icon="inline-start" />
           HTTP 402 · Payment Required
         </Badge>
-        <h1 className="text-2xl font-semibold tracking-tight">
+        <h1 className="text-3xl font-bold tracking-tight">
           Agent-Native 402 Payment Protocol
         </h1>
-        <p className="max-w-3xl text-sm text-muted-foreground">
+        <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground">
           AI agents call <code className="font-mono">POST /api/402/topup</code>{" "}
           without an account or API key. Fibup responds with HTTP{" "}
           <code className="font-mono">402 Payment Required</code>, a{" "}
@@ -112,7 +123,12 @@ export function AgentInspector() {
       <div className="grid gap-6 lg:grid-cols-[0.9fr_1.1fr]">
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Send Test 402 Request</CardTitle>
+            <div className="flex items-center justify-between gap-2">
+              <CardTitle className="text-base">Send Test 402 Request</CardTitle>
+              <Badge variant="outline" className="font-mono text-[11px]">
+                POST /api/402/topup
+              </Badge>
+            </div>
             <CardDescription>
               Creates a real hold-invoice challenge in Postgres and waits for
               the worker to mint the Fiber invoice.
@@ -120,14 +136,14 @@ export function AgentInspector() {
           </CardHeader>
           <CardContent className="flex flex-col gap-5">
             <form onSubmit={fireChallenge} className="flex flex-col gap-4">
-              <FieldGroup>
+              <FieldGroup className="gap-4">
                 <Field>
                   <FieldLabel htmlFor="agent-network">Telco network</FieldLabel>
                   <Input
                     id="agent-network"
                     value={network}
                     onChange={(e) => setNetwork(e.target.value)}
-                    className="font-mono"
+                    className="h-10 rounded-xl font-mono"
                   />
                 </Field>
                 <Field>
@@ -136,7 +152,7 @@ export function AgentInspector() {
                     id="agent-recipient"
                     value={recipient}
                     onChange={(e) => setRecipient(e.target.value)}
-                    className="font-mono"
+                    className="h-10 rounded-xl font-mono"
                   />
                 </Field>
                 <Field>
@@ -146,7 +162,7 @@ export function AgentInspector() {
                     type="number"
                     value={amountNgn}
                     onChange={(e) => setAmountNgn(e.target.value)}
-                    className="font-mono tabular-nums"
+                    className="h-10 rounded-xl font-mono tabular-nums"
                   />
                 </Field>
               </FieldGroup>
@@ -157,17 +173,22 @@ export function AgentInspector() {
                 </Alert>
               )}
 
-              <Button type="submit" disabled={busy} className="fibup-press">
+              <Button
+                type="submit"
+                size="lg"
+                disabled={busy}
+                className="fibup-press h-11 rounded-full"
+              >
                 {busy ? (
                   <Spinner data-icon="inline-start" />
                 ) : (
                   <PlayIcon data-icon="inline-start" />
                 )}
-                POST /api/402/topup
+                Trigger 402 Challenge
               </Button>
             </form>
 
-            <div className="flex flex-col gap-2 rounded-2xl border bg-muted/40 p-3">
+            <div className="flex flex-col gap-2 rounded-2xl border bg-muted/40 p-3.5">
               <div className="flex items-center justify-between text-xs font-medium">
                 <span className="flex items-center gap-1.5">
                   <TerminalIcon className="size-3.5" />
@@ -177,9 +198,10 @@ export function AgentInspector() {
                   type="button"
                   size="xs"
                   variant="ghost"
-                  onClick={copyCurl}
+                  onClick={() => copyValue("curl", curlCommand)}
+                  className="rounded-full"
                 >
-                  {copied ? (
+                  {copiedKey === "curl" ? (
                     <CheckIcon data-icon="inline-start" />
                   ) : (
                     <CopyIcon data-icon="inline-start" />
@@ -213,30 +235,40 @@ export function AgentInspector() {
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             {challenge === null ? (
-              <p className="text-sm text-muted-foreground">
+              <div className="rounded-2xl border border-dashed bg-muted/20 p-6 text-sm text-muted-foreground">
                 Trigger the 402 request on the left to inspect the live
                 response.
-              </p>
+              </div>
             ) : (
               <>
                 {challenge.wwwAuthenticate && (
-                  <div className="rounded-2xl bg-muted/60 p-3 font-mono text-xs break-all">
-                    <div className="mb-1 text-[11px] text-muted-foreground uppercase">
-                      WWW-Authenticate
+                  <div className="rounded-2xl border bg-muted/45 p-3.5 font-mono text-xs break-all">
+                    <div className="mb-1 flex items-center justify-between text-[11px] text-muted-foreground uppercase">
+                      <span>WWW-Authenticate</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          copyValue("auth", challenge.wwwAuthenticate!)
+                        }
+                        className="transition-colors hover:text-foreground"
+                      >
+                        {copiedKey === "auth" ? "Copied" : "Copy"}
+                      </button>
                     </div>
                     {challenge.wwwAuthenticate}
                   </div>
                 )}
-                <pre className="max-h-96 overflow-auto rounded-2xl bg-muted/60 p-3 font-mono text-xs">
+                <pre className="max-h-96 overflow-auto rounded-2xl border bg-muted/45 p-3.5 font-mono text-xs">
                   {JSON.stringify(challenge.body, null, 2)}
                 </pre>
-                {receiptUrl && (
+                {orderHref && (
                   <div>
                     <Button
                       variant="outline"
                       size="sm"
-                      render={<Link href={receiptUrl} />}
+                      render={<Link href={orderHref} />}
                       nativeButton={false}
+                      className="fibup-press rounded-full"
                     >
                       <ExternalLinkIcon data-icon="inline-start" />
                       Open Live Order &amp; Pay Invoice

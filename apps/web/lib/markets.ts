@@ -294,19 +294,6 @@ export function splitLocalePath(pathname: string): {
   return { rest: pathname.length > 0 ? pathname : "/" }
 }
 
-/** Positive finite amounts only. Query strings like `face=abc` are rejected. */
-export function parsePositiveAmount(
-  raw: string | number | undefined | null
-): number | null {
-  if (typeof raw === "number") {
-    return Number.isFinite(raw) && raw > 0 ? raw : null
-  }
-  if (typeof raw !== "string" || raw.trim() === "") return null
-  const value = Number(raw)
-  if (!Number.isFinite(value) || value <= 0) return null
-  return value
-}
-
 export function formatMoney(
   amount: number,
   currency: CurrencyCode,

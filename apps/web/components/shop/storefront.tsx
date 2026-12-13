@@ -107,216 +107,273 @@ export function Storefront({
   const countryName = countryLabel(dict, country)
 
   return (
-    <main className="mx-auto flex w-full max-w-7xl flex-col px-4 sm:px-8">
-      {/* Spacious Centered Hero */}
-      <section className="mx-auto flex w-full max-w-3xl flex-col items-center pt-12 pb-20 text-center sm:pt-20 sm:pb-28">
-        <h1 className="text-4xl leading-[1.06] font-extrabold tracking-tight uppercase sm:text-6xl">
-          <span className="text-primary">{dict.heroLead}</span> {dict.heroTitle}
-          <br />
-          {dict.heroPaid}
-        </h1>
+    <main className="relative overflow-x-clip">
+      <div
+        aria-hidden="true"
+        className="fibup-hero-glow pointer-events-none absolute inset-x-0 top-0 h-112"
+      />
 
-        <p className="mt-4 max-w-xl text-sm text-muted-foreground sm:text-base">
-          {fill(dict.heroSubtitle, { country: countryName })}
-        </p>
-        <p className="mt-3 max-w-xl text-xs text-muted-foreground sm:text-sm">
-          {dict.heroDisclaimer}
-        </p>
-
-        {/* Centered Pill Search */}
-        <form
-          onSubmit={handleSearchSubmit}
-          className="mt-9 flex h-12 w-full max-w-[460px] items-center gap-2 rounded-full border border-border bg-muted/65 pr-1.5 pl-5 transition-colors focus-within:border-foreground/30"
-        >
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={dict.searchPlaceholder}
-            aria-label={dict.searchPlaceholder}
-            className="min-w-0 flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
-          />
-          {trimmedSearch.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setSearch("")}
-              aria-label={dict.clearSearch}
-              className="rounded-full p-1 text-muted-foreground transition-colors hover:text-foreground"
-            >
-              <XIcon className="size-4" />
-            </button>
-          )}
-          <button
-            type="submit"
-            aria-label={dict.searchAction}
-            className="fibup-press flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"
-          >
-            <SearchIcon className="size-4" />
-          </button>
-        </form>
-
-        {/* Smart Nigerian Carrier Prompt when typing a phone number */}
-        {detectedPhoneCarrier && (
-          <Link
-            href={href(
-              `/shop/${detectedPhoneCarrier.slug}?recipient=${encodeURIComponent(
-                trimmedSearch.replace(/\D/g, "")
-              )}`
-            )}
-            className="fibup-enter mt-3 inline-flex items-center gap-2 rounded-full border bg-card px-4 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-primary/40"
-          >
-            <span>
-              {fill(dict.topUp, {
-                phone: formatLocalPhone(country, trimmedSearch),
-                brand: detectedPhoneCarrier.shortName,
-              })}
-            </span>
-            <ArrowRightIcon className="size-3.5 text-primary" />
-          </Link>
-        )}
-
-        {/* Compact Popular in Nigeria Tray */}
-        <div className="mt-4 w-full max-w-[460px] rounded-2xl border border-border/80 bg-card/70 p-3.5 text-left">
-          <div className="mb-2.5 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+      <div className="relative mx-auto flex w-full max-w-7xl flex-col px-4 sm:px-8">
+        {/* Hero */}
+        <section className="mx-auto flex w-full max-w-2xl flex-col items-center pt-10 pb-14 text-center sm:pt-16 sm:pb-20">
+          <div className="inline-flex items-center gap-2 rounded-full border border-border/80 bg-card/85 px-3.5 py-1 text-xs font-medium text-muted-foreground shadow-2xs">
+            <span className="size-1.5 rounded-full bg-primary" />
+            <span>{dict.powered}</span>
+            <span className="text-border">·</span>
             <span aria-hidden="true">{countryFlag(country)}</span>
-            <span>{fill(dict.popularIn, { country: countryName })}</span>
+            <span className="text-foreground/85">{countryName}</span>
           </div>
-          <div className="grid grid-cols-4 gap-2.5">
-            {popularHeroProducts.map((item) => (
-              <Link
-                key={item.slug}
-                href={href(`/shop/${item.slug}`)}
-                aria-label={item.name}
-                className="fibup-card-hover aspect-[5/3] overflow-hidden rounded-lg ring-1 ring-foreground/8"
+
+          <h1 className="mt-6 text-4xl leading-[1.06] font-bold tracking-[-0.035em] text-balance sm:text-6xl">
+            <span className="text-primary">{dict.heroLead}</span>{" "}
+            {dict.heroTitle}
+            <br />
+            {dict.heroPaid}
+          </h1>
+
+          <p className="mt-4 max-w-lg text-sm leading-relaxed text-muted-foreground sm:text-base">
+            {fill(dict.heroSubtitle, { country: countryName })}
+          </p>
+
+          {/* Pill Search */}
+          <form
+            onSubmit={handleSearchSubmit}
+            className="mt-8 flex h-13 w-full max-w-lg items-center gap-2 rounded-full border border-border bg-card pr-1.5 pl-4 shadow-sm transition-[border-color,box-shadow] focus-within:border-primary/50 focus-within:ring-4 focus-within:ring-primary/10"
+          >
+            <SearchIcon
+              aria-hidden="true"
+              className="size-4 shrink-0 text-muted-foreground"
+            />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={dict.searchPlaceholder}
+              aria-label={dict.searchPlaceholder}
+              className="min-w-0 flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
+            />
+            {trimmedSearch.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                aria-label={dict.clearSearch}
+                className="rounded-full p-1 text-muted-foreground transition-colors hover:text-foreground"
               >
-                <Image
-                  src={item.image}
-                  alt={item.name}
-                  width={400}
-                  height={240}
-                  unoptimized
-                  className="size-full object-cover"
-                />
-              </Link>
-            ))}
-          </div>
-        </div>
-
-        <a
-          href="#catalog"
-          className="fibup-press mt-9 inline-flex h-11 items-center justify-center rounded-full bg-foreground px-7 text-sm font-medium text-background transition-opacity hover:opacity-90"
-        >
-          {dict.browse}
-        </a>
-      </section>
-
-      {/* Catalog Section */}
-      <section id="catalog" className="scroll-mt-28 py-10 sm:py-16">
-        {trimmedSearch.length > 0 && !detectedPhoneCarrier ? (
-          <div className="flex flex-col gap-8">
-            <div className="flex items-center justify-between gap-4">
-              <h2 className="text-xl font-bold tracking-tight sm:text-2xl">
-                {fill(dict.resultsFor, { query: trimmedSearch })}
-              </h2>
-              <div className="flex items-center gap-3">
-                <span className="text-xs text-muted-foreground tabular-nums">
-                  {searchResults.length === 1
-                    ? dict.productCountOne
-                    : fill(dict.productCount, { count: searchResults.length })}
-                </span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setSearch("")}
-                >
-                  {dict.clear}
-                </Button>
-              </div>
-            </div>
-
-            {searchResults.length === 0 ? (
-              <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border py-16 text-center">
-                <p className="text-sm font-medium text-foreground">
-                  {dict.emptyTitle}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {dict.emptyHint}
-                </p>
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3 lg:grid-cols-4">
-                {searchResults.map((product) => (
-                  <BrandCard key={product.slug} product={product} />
-                ))}
-              </div>
+                <XIcon className="size-4" />
+              </button>
             )}
-          </div>
-        ) : (
-          <div className="flex flex-col">
-            <h2 className="text-center text-2xl font-bold tracking-tight sm:text-3xl">
-              {dict.catalogHeading}
-            </h2>
+            <button
+              type="submit"
+              aria-label={dict.searchAction}
+              className="fibup-press flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-xs"
+            >
+              <ArrowRightIcon className="size-4" />
+            </button>
+          </form>
 
-            {/* Centered Segmented Pill Switcher */}
-            <div className="mt-7 flex justify-center">
-              <div className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full bg-muted/70 p-1.5">
-                {CATALOG_TABS.map((tab) => {
-                  const active = category === tab.id
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => handleTabChange(tab.id)}
-                      className={cn(
-                        "fibup-press shrink-0 rounded-full px-5 py-2 text-sm font-medium transition-colors",
-                        active
-                          ? "bg-foreground text-background shadow-xs"
-                          : "text-muted-foreground hover:text-foreground"
-                      )}
-                    >
-                      {dict[tab.labelKey]}
-                    </button>
-                  )
+          {/* Smart Carrier Prompt when typing a phone number */}
+          {detectedPhoneCarrier && (
+            <Link
+              href={href(
+                `/shop/${detectedPhoneCarrier.slug}?recipient=${encodeURIComponent(
+                  trimmedSearch.replace(/\D/g, "")
+                )}`
+              )}
+              className="fibup-enter mt-3 inline-flex items-center gap-2 rounded-full border border-primary/30 bg-accent/60 px-4 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+            >
+              <span>
+                {fill(dict.topUp, {
+                  phone: formatLocalPhone(country, trimmedSearch),
+                  brand: detectedPhoneCarrier.shortName,
                 })}
-              </div>
-            </div>
+              </span>
+              <ArrowRightIcon className="size-3.5 text-primary" />
+            </Link>
+          )}
 
-            {/* 4-Column Spacious Product Grid */}
-            <div className="mt-10 grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3 lg:grid-cols-4">
-              {categoryProducts.map((product) => (
-                <BrandCard key={product.slug} product={product} />
+          <p className="mt-3 text-xs text-muted-foreground">
+            {dict.heroDisclaimer}
+          </p>
+
+          {/* Popular Quick-Pick Strip */}
+          <div className="mt-7 w-full max-w-lg rounded-2xl border border-border/70 bg-card/75 p-3.5 text-left shadow-2xs">
+            <div className="mb-2.5 flex items-center justify-between text-xs font-medium text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden="true">{countryFlag(country)}</span>
+                <span>{fill(dict.popularIn, { country: countryName })}</span>
+              </span>
+              <a
+                href="#catalog"
+                className="text-foreground/75 transition-colors hover:text-primary"
+              >
+                {dict.browse} →
+              </a>
+            </div>
+            <div className="grid grid-cols-4 gap-2.5">
+              {popularHeroProducts.map((item) => (
+                <Link
+                  key={item.slug}
+                  href={href(`/shop/${item.slug}`)}
+                  aria-label={item.name}
+                  className="fibup-card-hover aspect-5/3 overflow-hidden rounded-xl ring-1 ring-foreground/8"
+                >
+                  <Image
+                    src={item.image}
+                    alt={item.name}
+                    width={400}
+                    height={240}
+                    unoptimized
+                    className="size-full object-cover"
+                  />
+                </Link>
               ))}
             </div>
           </div>
-        )}
-      </section>
+        </section>
 
-      {/* Quiet 3-Column Trust Strip */}
-      <section className="mt-10 grid gap-8 border-t py-16 sm:grid-cols-3">
-        <div className="flex flex-col gap-2">
-          <UserCheckIcon className="size-5 text-primary" />
-          <h3 className="text-sm font-semibold">{dict.trustNoAccount}</h3>
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            {dict.trustNoAccountBody}
-          </p>
-        </div>
+        {/* Catalog Section */}
+        <section id="catalog" className="scroll-mt-24 py-8 sm:py-12">
+          {trimmedSearch.length > 0 && !detectedPhoneCarrier ? (
+            <div className="flex flex-col gap-6">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <h2 className="text-xl font-bold tracking-tight sm:text-2xl">
+                  {fill(dict.resultsFor, { query: trimmedSearch })}
+                </h2>
+                <div className="flex items-center gap-3">
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    {searchResults.length === 1
+                      ? dict.productCountOne
+                      : fill(dict.productCount, { count: searchResults.length })}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setSearch("")}
+                    className="rounded-full"
+                  >
+                    {dict.clear}
+                  </Button>
+                </div>
+              </div>
 
-        <div className="flex flex-col gap-2">
-          <ZapIcon className="size-5 text-primary" />
-          <h3 className="text-sm font-semibold">{dict.trustInstant}</h3>
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            {dict.trustInstantBody}
-          </p>
-        </div>
+              {searchResults.length === 0 ? (
+                <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed bg-card/50 py-16 text-center">
+                  <p className="text-sm font-medium text-foreground">
+                    {dict.emptyTitle}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {dict.emptyHint}
+                  </p>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setSearch("")}
+                    className="mt-1 rounded-full"
+                  >
+                    {dict.clearSearch}
+                  </Button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4">
+                  {searchResults.map((product) => (
+                    <BrandCard key={product.slug} product={product} />
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="flex flex-col gap-8">
+              <div className="flex flex-col items-center justify-between gap-4 md:flex-row">
+                <div className="flex items-baseline gap-3">
+                  <h2 className="text-2xl font-bold tracking-tight">
+                    {dict.catalogHeading}
+                  </h2>
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    {categoryProducts.length === 1
+                      ? dict.productCountOne
+                      : fill(dict.productCount, {
+                          count: categoryProducts.length,
+                        })}
+                  </span>
+                </div>
 
-        <div className="flex flex-col gap-2">
-          <ShieldCheckIcon className="size-5 text-primary" />
-          <h3 className="text-sm font-semibold">{dict.trustFiber}</h3>
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            {dict.trustFiberBody}
-          </p>
-        </div>
-      </section>
+                <div
+                  role="tablist"
+                  aria-label={dict.catalogHeading}
+                  className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full bg-muted/80 p-1"
+                >
+                  {CATALOG_TABS.map((tab) => {
+                    const active = category === tab.id
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => handleTabChange(tab.id)}
+                        className={cn(
+                          "fibup-press shrink-0 rounded-full px-4 py-1.5 text-xs font-medium transition-colors sm:text-sm",
+                          active
+                            ? "bg-background text-foreground shadow-xs ring-1 ring-foreground/6"
+                            : "text-muted-foreground hover:text-foreground"
+                        )}
+                      >
+                        {dict[tab.labelKey]}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4">
+                {categoryProducts.map((product) => (
+                  <BrandCard key={product.slug} product={product} />
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* Trust Strip */}
+        <section className="mt-10 grid gap-5 border-t border-border/70 pt-14 sm:grid-cols-3">
+          <div className="flex flex-col gap-3 rounded-2xl border border-border/70 bg-card/70 p-6">
+            <div className="flex size-9 items-center justify-center rounded-xl bg-accent text-primary">
+              <UserCheckIcon className="size-4" />
+            </div>
+            <div className="flex flex-col gap-1">
+              <h3 className="text-sm font-semibold">{dict.trustNoAccount}</h3>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                {dict.trustNoAccountBody}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-3 rounded-2xl border border-border/70 bg-card/70 p-6">
+            <div className="flex size-9 items-center justify-center rounded-xl bg-accent text-primary">
+              <ZapIcon className="size-4" />
+            </div>
+            <div className="flex flex-col gap-1">
+              <h3 className="text-sm font-semibold">{dict.trustInstant}</h3>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                {dict.trustInstantBody}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-3 rounded-2xl border border-border/70 bg-card/70 p-6">
+            <div className="flex size-9 items-center justify-center rounded-xl bg-accent text-primary">
+              <ShieldCheckIcon className="size-4" />
+            </div>
+            <div className="flex flex-col gap-1">
+              <h3 className="text-sm font-semibold">{dict.trustFiber}</h3>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                {dict.trustFiberBody}
+              </p>
+            </div>
+          </div>
+        </section>
+      </div>
     </main>
   )
 }

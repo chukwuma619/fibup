@@ -5,6 +5,8 @@ import { paymentHash, type FiberHashAlgorithm } from "@workspace/fiber/hash"
 import { hexToBytes, isHash256 } from "@workspace/fiber/hex"
 import {
   CheckCircle2Icon,
+  CheckIcon,
+  CopyIcon,
   RotateCcwIcon,
   ShieldAlertIcon,
   SparklesIcon,
@@ -21,6 +23,7 @@ import {
 } from "@/components/ui/card"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { toast } from "@/components/ui/toast"
 
 export function PreimageVerifier({
   expectedPaymentHash,
@@ -32,6 +35,7 @@ export function PreimageVerifier({
   hashAlgorithm: FiberHashAlgorithm
 }) {
   const [candidate, setCandidate] = useState(revealedPreimage)
+  const [copiedKey, setCopiedKey] = useState<string | null>(null)
 
   const check = useMemo(() => {
     const clean = candidate.trim().toLowerCase()
@@ -59,6 +63,19 @@ export function PreimageVerifier({
     setCandidate(flipped)
   }
 
+  async function copyHex(key: string, value: string, label: string) {
+    try {
+      await navigator.clipboard.writeText(value)
+      setCopiedKey(key)
+      toast.add({ type: "info", title: `${label} copied` })
+      setTimeout(() => {
+        setCopiedKey((prev) => (prev === key ? null : prev))
+      }, 1800)
+    } catch {
+      // Clipboard unavailable
+    }
+  }
+
   return (
     <Card className="fibup-enter">
       <CardHeader>
@@ -77,18 +94,33 @@ export function PreimageVerifier({
         </div>
         <CardDescription>
           Computed locally in your browser using Fiber&apos;s{" "}
-          <code className="font-mono">{hashAlgorithm}</code> (BLAKE2b-256 with{" "}
-          <code className="font-mono">ckb-default-hash</code> personalization).
+          <code className="font-mono">{hashAlgorithm}</code>.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <Field>
-          <FieldLabel htmlFor="preimage-input">Revealed Preimage</FieldLabel>
+          <div className="flex items-center justify-between gap-2">
+            <FieldLabel htmlFor="preimage-input">Revealed Preimage</FieldLabel>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              onClick={() => copyHex("preimage", candidate, "Preimage")}
+              className="rounded-full"
+            >
+              {copiedKey === "preimage" ? (
+                <CheckIcon data-icon="inline-start" />
+              ) : (
+                <CopyIcon data-icon="inline-start" />
+              )}
+              Copy
+            </Button>
+          </div>
           <Input
             id="preimage-input"
             value={candidate}
             onChange={(e) => setCandidate(e.target.value)}
-            className="font-mono text-xs"
+            className="h-10 rounded-xl font-mono text-xs"
             spellCheck={false}
           />
           <FieldDescription>
@@ -97,14 +129,25 @@ export function PreimageVerifier({
           </FieldDescription>
         </Field>
 
-        <div className="grid gap-2 rounded-2xl bg-muted/60 p-3 font-mono text-xs">
-          <div className="flex flex-col gap-0.5">
-            <span className="text-[11px] tracking-wide text-muted-foreground uppercase">
-              Invoice Payment Hash
-            </span>
+        <div className="grid gap-3 rounded-2xl border bg-muted/40 p-3.5 font-mono text-xs">
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] tracking-wide text-muted-foreground uppercase">
+                Invoice Payment Hash
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  copyHex("hash", expectedPaymentHash, "Payment hash")
+                }
+                className="text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+              >
+                {copiedKey === "hash" ? "Copied" : "Copy"}
+              </button>
+            </div>
             <span className="break-all">{expectedPaymentHash}</span>
           </div>
-          <div className="flex flex-col gap-0.5">
+          <div className="flex flex-col gap-1">
             <span className="text-[11px] tracking-wide text-muted-foreground uppercase">
               Computed {hashAlgorithm}(preimage)
             </span>
@@ -120,7 +163,7 @@ export function PreimageVerifier({
             variant="outline"
             size="sm"
             onClick={handleTamper}
-            className="fibup-press"
+            className="fibup-press rounded-full"
           >
             <SparklesIcon data-icon="inline-start" />
             Tamper 1 byte
@@ -131,7 +174,7 @@ export function PreimageVerifier({
               variant="secondary"
               size="sm"
               onClick={() => setCandidate(revealedPreimage)}
-              className="fibup-press"
+              className="fibup-press rounded-full"
             >
               <RotateCcwIcon data-icon="inline-start" />
               Restore revealed preimage

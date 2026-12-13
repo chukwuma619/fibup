@@ -10,7 +10,6 @@ import {
   CheckCircle2Icon,
   CheckIcon,
   ChevronRightIcon,
-  GiftIcon,
   LinkIcon,
   ShieldCheckIcon,
   UserCheckIcon,
@@ -27,6 +26,7 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -38,7 +38,6 @@ import {
 } from "@/components/ui/input-group"
 import { Separator } from "@/components/ui/separator"
 import { Spinner } from "@/components/ui/spinner"
-import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { fill } from "@/lib/i18n/labels"
@@ -48,13 +47,10 @@ import {
   formatMoney,
   intlLocale,
   UNITS_PER_USD,
+  type CountryCode,
   type CurrencyCode,
 } from "@/lib/markets"
-import {
-  saveClientRecipient,
-  simulateRecipientLookup,
-  useClientSavedRecipients,
-} from "@/lib/client-orders"
+import type { SerializedSavedRecipient } from "@/lib/serialize"
 import {
   STORE_CATEGORIES,
   STORE_PRODUCTS,
@@ -77,25 +73,33 @@ export type ProductPrefill = {
   variation?: string
 }
 
+function digitsForOrder(country: CountryCode, raw: string): string {
+  if (country === "ng") return normalizeNigerianPhoneDigits(raw)
+  return localPhoneDigits(country, raw)
+}
+
 export function ProductCheckout({
   product,
   ngnPerCkb,
   usdPerCkb,
   prefill,
+  initialSavedRecipients,
 }: {
   product: StoreProduct
   ngnPerCkb: number
   usdPerCkb: number
   prefill: ProductPrefill
+  initialSavedRecipients: SerializedSavedRecipient[]
 }) {
   const router = useRouter()
   const { country, lang, currency: displayCurrency, dict, href } = useLocale()
   const nativeCurrency = productCurrency(product)
   const money = (amount: number, currency: CurrencyCode = nativeCurrency) =>
     formatMoney(amount, currency, lang)
-  const savedRecipients = useClientSavedRecipients().filter(
-    (item) => item.productSlug === product.slug
-  )
+
+  const [savedRecipients, setSavedRecipients] = useState<
+    SerializedSavedRecipient[]
+  >(initialSavedRecipients)
 
   const initialMode =
     product.subCategory === "telco" && prefill.mode === "data"
@@ -128,7 +132,10 @@ export function ProductCheckout({
       product.quickAmountsNgn?.[1] ??
       product.quickAmountsNgn?.[0] ??
       product.minAmountNgn
-    if (product.subCategory === "telco" || product.subCategory === "electricity") {
+    if (
+      product.subCategory === "telco" ||
+      product.subCategory === "electricity"
+    ) {
       return String(quick ?? 10)
     }
     if (initialPlan) return String(initialPlan.amountNgn)
@@ -140,12 +147,9 @@ export function ProductCheckout({
     prefill.recipient?.trim() ?? ""
   )
 
-  const [isGift, setIsGift] = useState(false)
-  const [giftRecipientName, setGiftRecipientName] = useState("")
-  const [giftMessage, setGiftMessage] = useState("")
-
   const [showSaveBox, setShowSaveBox] = useState(false)
   const [saveLabel, setSaveLabel] = useState("")
+  const [savingContact, setSavingContact] = useState(false)
   const [copiedLink, setCopiedLink] = useState(false)
 
   const [verifying, setVerifying] = useState(false)
@@ -227,21 +231,13 @@ export function ProductCheckout({
     amountInput,
   ])
 
-  const quote = useMemo(
-    () =>
-      effectiveAmountNgn > 0
-        ? calculateQuote(effectiveAmountNgn, nativeCurrency, {
-            ngnPerCkb,
-            usdPerCkb,
-          })
-        : null,
-    [effectiveAmountNgn, nativeCurrency, ngnPerCkb, usdPerCkb]
-  )
-
-  function digitsForOrder(raw: string): string {
-    if (country === "ng") return normalizeNigerianPhoneDigits(raw)
-    return localPhoneDigits(country, raw)
-  }
+  const quote =
+    effectiveAmountNgn > 0
+      ? calculateQuote(effectiveAmountNgn, nativeCurrency, {
+          ngnPerCkb,
+          usdPerCkb,
+        })
+      : null
 
   const recipientValid = useMemo(() => {
     const trimmed = recipient.trim()
@@ -267,6 +263,15 @@ export function ProductCheckout({
 
   const canCheckout = recipientValid && amountValid && quote !== null
 
+  const apiProduct: Product | null =
+    product.backendProduct === undefined || product.backendNetwork === undefined
+      ? null
+      : product.subCategory === "telco"
+        ? telcoMode === "data"
+          ? "data"
+          : "airtime"
+        : product.backendProduct
+
   async function handleCopyProductLink() {
     try {
       await navigator.clipboard.writeText(window.location.href)
@@ -278,53 +283,118 @@ export function ProductCheckout({
     }
   }
 
-  function handleSaveContact() {
-    if (!saveLabel.trim() || !recipientValid) return
-    saveClientRecipient({
-      label: saveLabel.trim(),
-      productSlug: product.slug,
-      productName: product.shortName,
-      recipient:
-        product.subCategory === "telco"
-          ? digitsForOrder(recipient)
-          : recipient.trim(),
-    })
-    toast.add({
-      type: "success",
-      title: "Contact saved",
-      description: `${saveLabel.trim()} added for quick refills.`,
-    })
-    setSaveLabel("")
-    setShowSaveBox(false)
+  async function handleSaveContact() {
+    if (
+      !saveLabel.trim() ||
+      !recipientValid ||
+      !apiProduct ||
+      !product.backendNetwork
+    ) {
+      return
+    }
+    setSavingContact(true)
+    const normalizedRecipient =
+      product.subCategory === "telco"
+        ? digitsForOrder(country, recipient)
+        : recipient.trim()
+    try {
+      const res = await fetch("/api/recipients", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          label: saveLabel.trim(),
+          product: apiProduct,
+          network: product.backendNetwork,
+          recipient: normalizedRecipient,
+          variationCode:
+            apiProduct === "airtime" ? undefined : selectedPlanCode || undefined,
+          currency: nativeCurrency,
+          defaultAmount: effectiveAmountNgn > 0 ? effectiveAmountNgn : undefined,
+        }),
+      })
+      const data = (await res.json()) as {
+        recipient?: SerializedSavedRecipient
+        error?: string
+      }
+      if (!res.ok || !data.recipient) {
+        toast.add({
+          type: "error",
+          title: "Could not save contact",
+          description: data.error ?? "Please try again.",
+        })
+        return
+      }
+      setSavedRecipients((prev) => [
+        data.recipient!,
+        ...prev.filter((item) => item.id !== data.recipient!.id),
+      ])
+      toast.add({
+        type: "success",
+        title: "Contact saved",
+        description: `${data.recipient.label} added for quick refills.`,
+      })
+      setSaveLabel("")
+      setShowSaveBox(false)
+    } catch {
+      toast.add({
+        type: "error",
+        title: "Could not save contact",
+        description: "Network error while saving recipient.",
+      })
+    } finally {
+      setSavingContact(false)
+    }
   }
 
-  function handleVerifyRecipient() {
+  async function handleVerifyRecipient() {
+    if (!product.backendNetwork) return
     setVerifying(true)
     setVerifyState(null)
-    window.setTimeout(() => {
-      const result = simulateRecipientLookup(product, recipient)
-      setVerifyState(result)
+    try {
+      const res = await fetch("/api/verify-recipient", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          product: product.subCategory === "tv" ? "tv" : "electricity",
+          network: product.backendNetwork,
+          recipient: recipient.trim(),
+          variationCode: activePlan?.code,
+        }),
+      })
+      const data = (await res.json()) as {
+        valid?: boolean
+        customerName?: string
+        address?: string
+        meterType?: string
+        message?: string
+        error?: string
+      }
+      if (!res.ok) {
+        setVerifyState({
+          valid: false,
+          message: data.error ?? "Verification failed",
+        })
+        return
+      }
+      setVerifyState({
+        valid: Boolean(data.valid),
+        customerName: data.customerName,
+        detail: [data.address, data.meterType].filter(Boolean).join(" · "),
+        message: data.message,
+      })
+    } catch {
+      setVerifyState({
+        valid: false,
+        message: "Network error while verifying recipient.",
+      })
+    } finally {
       setVerifying(false)
-    }, 350)
-  }
-
-  function checkoutProduct(): Product | null {
-    if (
-      product.backendProduct === undefined ||
-      product.backendNetwork === undefined
-    ) {
-      return null
     }
-    if (product.subCategory === "telco") {
-      return telcoMode === "data" ? "data" : "airtime"
-    }
-    return product.backendProduct
   }
 
   async function handleCheckoutSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!canCheckout || !quote) return
-    const apiProduct = checkoutProduct()
     if (apiProduct === null || product.backendNetwork === undefined) {
       setSubmitError("This product cannot open a Fiber invoice.")
       return
@@ -337,7 +407,7 @@ export function ProductCheckout({
     }
     const orderRecipient =
       product.subCategory === "telco"
-        ? digitsForOrder(recipient)
+        ? digitsForOrder(country, recipient)
         : recipient.trim()
 
     setSubmitting(true)
@@ -365,8 +435,6 @@ export function ProductCheckout({
       }
       const target = new URL(data.orderUrl, "http://localhost")
       target.searchParams.set("brand", product.shortName)
-      target.searchParams.set("face", String(quote.total))
-      target.searchParams.set("ccy", nativeCurrency)
       router.push(href(`${target.pathname}${target.search}`))
     } catch {
       setSubmitError("Network error while creating the Fiber invoice")
@@ -375,8 +443,8 @@ export function ProductCheckout({
     }
   }
 
-  const familyHref = useMemo(() => {
-    if (!product.backendProduct || !product.backendNetwork) return null
+  let familyHref: string | null = null
+  if (product.backendProduct && product.backendNetwork) {
     const params = new URLSearchParams({
       product:
         product.subCategory === "telco" && telcoMode === "data"
@@ -392,7 +460,7 @@ export function ProductCheckout({
       params.set(
         "recipient",
         product.subCategory === "telco"
-          ? digitsForOrder(recipient)
+          ? digitsForOrder(country, recipient)
           : recipient.trim()
       )
     }
@@ -402,45 +470,112 @@ export function ProductCheckout({
     ) {
       params.set("variation", selectedPlanCode)
     }
-    return href(`/pay?${params.toString()}`)
-  }, [product, telcoMode, effectiveAmountNgn, recipient, selectedPlanCode, href, country, quote, nativeCurrency, ngnPerCkb, usdPerCkb])
+    familyHref = href(`/pay?${params.toString()}`)
+  }
+
+  const formattedCkbRate = new Intl.NumberFormat(intlLocale(lang), {
+    style: "currency",
+    currency: displayCurrency,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 6,
+  }).format(
+    displayCurrency === "NGN"
+      ? (quote?.ngnPerCkb ?? ngnPerCkb)
+      : (quote?.usdPerCkb ?? usdPerCkb) * UNITS_PER_USD[displayCurrency]
+  )
 
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-col px-4 pt-6 pb-20 sm:px-8">
       {/* Main 2-Column Split */}
-      <div className="grid gap-10 lg:grid-cols-[0.95fr_1.05fr] lg:items-start lg:gap-16">
-        {/* Left: Serene Brand Showcase Stage */}
-        <div className="relative flex aspect-4/3 items-center justify-center rounded-2xl bg-muted/55 p-8 sm:aspect-square sm:p-14">
-          <button
-            type="button"
-            onClick={handleCopyProductLink}
-            aria-label="Copy product link"
-            className="fibup-press absolute top-4 right-4 flex size-9 items-center justify-center rounded-full bg-background/85 text-muted-foreground shadow-xs transition-colors hover:bg-background hover:text-foreground"
-          >
-            {copiedLink ? (
-              <CheckIcon className="size-4 text-primary" />
-            ) : (
-              <LinkIcon className="size-4" />
-            )}
-          </button>
+      <div className="grid gap-10 lg:grid-cols-[0.9fr_1.1fr] lg:items-start lg:gap-14">
+        {/* Left: Sticky Brand Showcase + Live Order Summary */}
+        <div className="flex flex-col gap-4 lg:sticky lg:top-24">
+          <div className="relative flex aspect-4/3 items-center justify-center rounded-3xl border border-border/70 bg-muted/40 p-8 sm:p-12">
+            <button
+              type="button"
+              onClick={handleCopyProductLink}
+              aria-label="Copy product link"
+              className="fibup-press absolute top-4 right-4 flex size-9 items-center justify-center rounded-full border border-border/70 bg-background/90 text-muted-foreground shadow-2xs transition-colors hover:bg-background hover:text-foreground"
+            >
+              {copiedLink ? (
+                <CheckIcon className="size-4 text-primary" />
+              ) : (
+                <LinkIcon className="size-4" />
+              )}
+            </button>
 
-          <div className="aspect-5/3 w-full max-w-90 overflow-hidden rounded-xl shadow-md ring-1 ring-foreground/8">
-            <Image
-              src={product.image}
-              alt={product.name}
-              width={400}
-              height={240}
-              unoptimized
-              className="size-full object-cover"
-            />
+            <div className="aspect-5/3 w-full max-w-88 overflow-hidden rounded-2xl shadow-lg ring-1 ring-foreground/10">
+              <Image
+                src={product.image}
+                alt={product.name}
+                width={400}
+                height={240}
+                unoptimized
+                className="size-full object-cover"
+              />
+            </div>
           </div>
+
+          {quote && (
+            <div className="hidden flex-col gap-3 rounded-2xl border border-border/70 bg-card p-5 text-xs tabular-nums lg:flex">
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">Face value</span>
+                <span className="font-medium text-foreground">
+                  {money(quote.amount)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">
+                  Fiber hold spread (2%)
+                </span>
+                <span className="font-medium text-foreground">
+                  {money(quote.fee)}
+                </span>
+              </div>
+              <Separator />
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-sm font-semibold text-foreground">
+                  Total in Fiber CKB
+                </span>
+                <div className="text-right">
+                  <div className="font-mono text-lg font-bold text-foreground">
+                    {quote.amountCkb} CKB
+                  </div>
+                  <div className="text-[11px] text-muted-foreground">
+                    {money(quote.total)}
+                    {displayCurrency !== nativeCurrency
+                      ? ` · ${new Intl.NumberFormat(intlLocale(lang), {
+                          style: "currency",
+                          currency: displayCurrency,
+                          maximumFractionDigits: 2,
+                        }).format(
+                          convertMoney(
+                            quote.total,
+                            nativeCurrency,
+                            displayCurrency
+                          )
+                        )}`
+                      : ""}
+                  </div>
+                </div>
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                {fill(dict.ckbRate, { rate: formattedCkbRate })}
+              </p>
+            </div>
+          )}
         </div>
 
-        {/* Right: Clean Unboxed Purchase Controls */}
+        {/* Right: Purchase Controls */}
         <div className="flex flex-col">
           {/* Quiet Breadcrumb */}
           <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <span>{product.country}</span>
+            <Link
+              href={href("/")}
+              className="transition-colors hover:text-foreground"
+            >
+              {dict.shop}
+            </Link>
             <ChevronRightIcon className="size-3.5" />
             <Link
               href={href(`/?category=${product.category}#catalog`)}
@@ -448,33 +583,40 @@ export function ProductCheckout({
             >
               {categoryLabel}
             </Link>
+            <ChevronRightIcon className="size-3.5" />
+            <span className="text-foreground">{product.shortName}</span>
           </div>
 
-          <h1 className="mt-2 text-3xl font-bold tracking-tight">
-            {product.name}
-          </h1>
+          <div className="mt-3 flex flex-wrap items-center gap-2.5">
+            <h1 className="text-3xl font-bold tracking-tight">
+              {product.name}
+            </h1>
+            {product.badge && (
+              <Badge variant="secondary" className="rounded-full">
+                {product.badge}
+              </Badge>
+            )}
+          </div>
 
-          <p className="mt-2.5 text-sm leading-relaxed text-muted-foreground">
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
             {product.description}
           </p>
 
-          <div className="mt-4 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-            <span>
-              Works in:{" "}
-              <strong className="font-medium text-foreground">
-                {product.country}
-              </strong>
-            </span>
-            <span>·</span>
-            <span>{product.deliveryMethod}</span>
+          <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
+            <Badge variant="outline" className="rounded-full font-normal">
+              Works in {product.country}
+            </Badge>
+            <Badge variant="outline" className="rounded-full font-normal">
+              {product.deliveryMethod}
+            </Badge>
           </div>
 
           <form
             onSubmit={handleCheckoutSubmit}
-            className="mt-7 flex flex-col gap-5"
+            className="mt-7 flex flex-col gap-6"
           >
             <FieldGroup className="gap-5">
-              {/* Telco: Minimal Airtime / Data Switch */}
+              {/* Telco: Airtime / Data Switch */}
               {product.subCategory === "telco" && (
                 <Field>
                   <ToggleGroup
@@ -521,10 +663,10 @@ export function ProductCheckout({
                           type="button"
                           onClick={() => setSelectedPlanCode(plan.code)}
                           className={cn(
-                            "fibup-press flex flex-col items-start gap-0.5 rounded-xl border p-3.5 text-left transition-colors",
+                            "fibup-press flex flex-col items-start gap-0.5 rounded-2xl border p-3.5 text-left transition-colors",
                             selected
-                              ? "border-foreground bg-muted/50"
-                              : "hover:bg-muted/35"
+                              ? "border-primary bg-accent/55 ring-1 ring-primary/30"
+                              : "bg-card hover:bg-muted/40"
                           )}
                         >
                           <span className="text-sm font-medium text-foreground">
@@ -557,7 +699,7 @@ export function ProductCheckout({
                     value={amountInput}
                     onChange={(e) => setAmountInput(e.target.value)}
                     aria-invalid={!amountValid && amountInput.length > 0}
-                    className="h-12 rounded-xl font-mono text-base tabular-nums"
+                    className="h-12 rounded-2xl font-mono text-base tabular-nums"
                   />
                   <div className="flex flex-wrap gap-2 pt-1">
                     {(
@@ -572,8 +714,8 @@ export function ProductCheckout({
                           className={cn(
                             "fibup-press rounded-full border px-3.5 py-1.5 text-xs font-medium tabular-nums transition-colors",
                             selected
-                              ? "border-foreground bg-foreground text-background"
-                              : "text-muted-foreground hover:text-foreground"
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "bg-card text-muted-foreground hover:text-foreground"
                           )}
                         >
                           {money(amt)}
@@ -600,10 +742,10 @@ export function ProductCheckout({
                             type="button"
                             onClick={() => setSelectedPlanCode(plan.code)}
                             className={cn(
-                              "fibup-press flex items-center justify-between gap-2 rounded-xl border p-3.5 text-left transition-colors",
+                              "fibup-press flex items-center justify-between gap-2 rounded-2xl border p-3.5 text-left transition-colors",
                               selected
-                                ? "border-foreground bg-muted/50"
-                                : "hover:bg-muted/35"
+                                ? "border-primary bg-accent/55 ring-1 ring-primary/30"
+                                : "bg-card hover:bg-muted/40"
                             )}
                           >
                             <div className="flex flex-col gap-0.5">
@@ -643,10 +785,10 @@ export function ProductCheckout({
                             type="button"
                             onClick={() => setSelectedPlanCode(plan.code)}
                             className={cn(
-                              "fibup-press flex items-center justify-between gap-2 rounded-xl border p-3.5 text-left transition-colors",
+                              "fibup-press flex items-center justify-between gap-2 rounded-2xl border p-3.5 text-left transition-colors",
                               selected
-                                ? "border-foreground bg-muted/50"
-                                : "hover:bg-muted/35"
+                                ? "border-primary bg-accent/55 ring-1 ring-primary/30"
+                                : "bg-card hover:bg-muted/40"
                             )}
                           >
                             <div className="flex flex-col gap-0.5">
@@ -683,10 +825,10 @@ export function ProductCheckout({
                           type="button"
                           onClick={() => setSelectedPlanCode(denom.code)}
                           className={cn(
-                            "fibup-press flex flex-col items-start gap-0.5 rounded-xl border p-3 text-left transition-colors",
+                            "fibup-press flex flex-col items-start gap-0.5 rounded-2xl border p-3 text-left transition-colors",
                             selected
-                              ? "border-foreground bg-muted/50"
-                              : "hover:bg-muted/35"
+                              ? "border-primary bg-accent/55 ring-1 ring-primary/30"
+                              : "bg-card hover:bg-muted/40"
                           )}
                         >
                           <span className="text-sm font-semibold text-foreground tabular-nums">
@@ -704,7 +846,7 @@ export function ProductCheckout({
                 </Field>
               )}
 
-              {/* Saved Contacts (only when present) */}
+              {/* Saved Contacts */}
               {savedRecipients.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="mr-1 text-xs text-muted-foreground">
@@ -718,7 +860,7 @@ export function ProductCheckout({
                         setRecipient(item.recipient)
                         setVerifyState(null)
                       }}
-                      className="fibup-press rounded-full bg-muted px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted/80"
+                      className="fibup-press rounded-full border border-border/70 bg-muted/60 px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted"
                     >
                       {item.label}
                     </button>
@@ -752,6 +894,7 @@ export function ProductCheckout({
                       size="xs"
                       onClick={() => setShowSaveBox((v) => !v)}
                       disabled={!recipientValid}
+                      className="rounded-full"
                     >
                       <BookmarkPlusIcon data-icon="inline-start" />
                       Save
@@ -759,7 +902,7 @@ export function ProductCheckout({
                   )}
                 </div>
 
-                <InputGroup className="h-12 rounded-xl">
+                <InputGroup className="h-12 rounded-2xl">
                   {product.subCategory === "telco" && (
                     <InputGroupAddon
                       align="inline-start"
@@ -839,12 +982,13 @@ export function ProductCheckout({
                         <Link
                           href={href(
                             `/shop/${carrierMismatch.slug}?recipient=${encodeURIComponent(
-                              digitsForOrder(recipient)
+                              digitsForOrder(country, recipient)
                             )}`
                           )}
                         />
                       }
                       nativeButton={false}
+                      className="rounded-full"
                     >
                       Switch to {carrierMismatch.shortName}
                     </Button>
@@ -853,20 +997,22 @@ export function ProductCheckout({
               )}
 
               {showSaveBox && (
-                <div className="fibup-enter flex items-center gap-2 rounded-xl border bg-muted/40 p-2.5">
+                <div className="fibup-enter flex items-center gap-2 rounded-2xl border bg-muted/40 p-2.5">
                   <Input
                     placeholder="Name (e.g. Mom's MTN)"
                     value={saveLabel}
                     onChange={(e) => setSaveLabel(e.target.value)}
-                    className="h-8 text-xs"
+                    className="h-9 rounded-xl text-xs"
                   />
                   <Button
                     type="button"
                     size="sm"
                     variant="secondary"
                     onClick={handleSaveContact}
-                    disabled={!saveLabel.trim()}
+                    disabled={!saveLabel.trim() || savingContact}
+                    className="rounded-full px-4"
                   >
+                    {savingContact && <Spinner data-icon="inline-start" />}
                     Save
                   </Button>
                 </div>
@@ -890,64 +1036,22 @@ export function ProductCheckout({
                   </AlertDescription>
                 </Alert>
               )}
-
-              {/* Optional Gift Details when toggled via "Purchase as gift" */}
-              {product.subCategory === "gift-card" && isGift && (
-                <div className="fibup-enter flex flex-col gap-3 rounded-xl border bg-muted/35 p-3.5">
-                  <Input
-                    placeholder="Recipient's name (e.g. Tunde)"
-                    value={giftRecipientName}
-                    onChange={(e) => setGiftRecipientName(e.target.value)}
-                    className="h-9 text-xs"
-                  />
-                  <Textarea
-                    rows={2}
-                    placeholder="Personal gift message (optional)"
-                    value={giftMessage}
-                    onChange={(e) => setGiftMessage(e.target.value)}
-                    className="text-xs"
-                  />
-                </div>
-              )}
             </FieldGroup>
 
-            {/* Quiet 1-Line Live Total */}
+            {/* Mobile Live Total (desktop uses sticky summary card on left) */}
             {quote && (
-              <div className="flex items-center justify-between text-xs text-muted-foreground tabular-nums">
-                <span>
-                  {fill(dict.ckbRate, {
-                    rate: new Intl.NumberFormat(intlLocale(lang), {
-                      style: "currency",
-                      currency: displayCurrency,
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 6,
-                    }).format(
-                      displayCurrency === "NGN"
-                        ? quote.ngnPerCkb
-                        : quote.usdPerCkb * UNITS_PER_USD[displayCurrency]
-                    ),
-                  })}
-                </span>
-                <span className="font-semibold text-foreground">
-                  {quote.amountCkb} CKB ({money(quote.total)}
-                  {displayCurrency !== nativeCurrency
-                    ? ` · ${new Intl.NumberFormat(intlLocale(lang), {
-                        style: "currency",
-                        currency: displayCurrency,
-                        maximumFractionDigits: 2,
-                      }).format(
-                        convertMoney(quote.total, nativeCurrency, displayCurrency)
-                      )}`
-                    : ""}
-                  )
+              <div className="flex items-center justify-between rounded-2xl border border-border/70 bg-card px-4 py-3 text-xs text-muted-foreground tabular-nums lg:hidden">
+                <span>{fill(dict.ckbRate, { rate: formattedCkbRate })}</span>
+                <span className="font-mono font-semibold text-foreground">
+                  {quote.amountCkb} CKB ({money(quote.total)})
                 </span>
               </div>
             )}
 
             {submitError && (
-              <p className="text-sm text-destructive" role="alert">
-                {submitError}
-              </p>
+              <Alert variant="destructive">
+                <AlertDescription>{submitError}</AlertDescription>
+              </Alert>
             )}
 
             {/* Full-Pill CTA Row */}
@@ -956,7 +1060,7 @@ export function ProductCheckout({
                 type="submit"
                 size="lg"
                 disabled={!canCheckout || submitting}
-                className="fibup-press h-12 flex-1 rounded-full text-sm font-semibold"
+                className="fibup-press h-12 flex-1 rounded-full text-sm font-semibold shadow-sm"
               >
                 {submitting ? (
                   <Spinner data-icon="inline-start" />
@@ -966,37 +1070,24 @@ export function ProductCheckout({
                 {submitting ? dict.creatingInvoice : dict.payWithFiber}
               </Button>
 
-              {product.subCategory === "gift-card" ? (
+              {familyHref && (
                 <Button
-                  type="button"
                   size="lg"
                   variant="secondary"
-                  onClick={() => setIsGift((prev) => !prev)}
+                  render={<Link href={familyHref} />}
+                  nativeButton={false}
                   className="fibup-press h-12 rounded-full px-6 text-sm"
                 >
-                  <GiftIcon data-icon="inline-start" />
-                  {isGift ? "Gift added" : "Purchase as gift"}
+                  <UsersIcon data-icon="inline-start" />
+                  Ask family to pay
                 </Button>
-              ) : (
-                familyHref && (
-                  <Button
-                    size="lg"
-                    variant="secondary"
-                    render={<Link href={familyHref} />}
-                    nativeButton={false}
-                    className="fibup-press h-12 rounded-full px-6 text-sm"
-                  >
-                    <UsersIcon data-icon="inline-start" />
-                    Ask family to pay
-                  </Button>
-                )
               )}
             </div>
           </form>
 
           <Separator className="my-7" />
 
-          {/* Quiet 3-Item Horizontal Trust Strip */}
+          {/* Quiet 3-Item Trust Strip */}
           <div className="grid grid-cols-3 gap-4 text-center text-xs text-muted-foreground">
             <div className="flex flex-col items-center gap-1.5">
               <UserCheckIcon className="size-4 text-primary" />
@@ -1008,20 +1099,20 @@ export function ProductCheckout({
             </div>
             <div className="flex flex-col items-center gap-1.5">
               <ShieldCheckIcon className="size-4 text-primary" />
-              <span>Private &amp; Safe</span>
+              <span>Auto-Refund Hold</span>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Below the Fold: More in Category & Minimal Details */}
-      <section className="mt-20 flex flex-col gap-16 border-t pt-14">
+      {/* Below the Fold: More in Category & Details */}
+      <section className="mt-20 flex flex-col gap-14 border-t border-border/70 pt-14">
         {siblingProducts.length > 0 && (
           <div className="flex flex-col gap-6">
             <h2 className="text-xl font-bold tracking-tight">
               More in {categoryLabel}
             </h2>
-            <div className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4">
               {siblingProducts.map((item) => (
                 <BrandCard key={item.slug} product={item} />
               ))}
@@ -1035,7 +1126,7 @@ export function ProductCheckout({
               <AccordionTrigger>How it works</AccordionTrigger>
               <AccordionContent className="text-xs leading-relaxed text-muted-foreground">
                 {product.subCategory === "telco" &&
-                  "Enter the Nigerian phone number, choose an airtime amount or data bundle, and pay the Fiber invoice. Credit lands directly on the recipient's line within seconds."}
+                  "Enter the phone number, choose an airtime amount or data bundle, and pay the Fiber invoice. Credit lands directly on the recipient's line within seconds."}
                 {product.subCategory === "esim" &&
                   "Select a data package and enter your email. After paying the Fiber invoice, scan the eSIM QR code in your phone settings to connect immediately."}
                 {product.subCategory === "gift-card" &&

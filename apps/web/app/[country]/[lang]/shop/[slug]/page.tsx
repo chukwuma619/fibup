@@ -1,9 +1,18 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
-import { freshPriceTick, latestPriceTick } from "@workspace/db/web"
+import {
+  freshPriceTick,
+  latestPriceTick,
+  listSavedRecipients,
+} from "@workspace/db/web"
 
 import { ProductCheckout } from "@/components/shop/product-checkout"
 import { isCountry } from "@/lib/markets"
+import {
+  serializeSavedRecipient,
+  type SerializedSavedRecipient,
+} from "@/lib/serialize"
+import { getServerSession } from "@/lib/session"
 import {
   DEFAULT_NGN_PER_CKB,
   getProductBySlug,
@@ -42,7 +51,11 @@ export default async function ShopProductPage({
     variation?: string
   }>
 }) {
-  const [{ slug, country }, query] = await Promise.all([params, searchParams])
+  const [{ slug, country }, query, session] = await Promise.all([
+    params,
+    searchParams,
+    getServerSession(),
+  ])
   const product = getProductBySlug(slug)
   if (!product || !isCountry(country) || !productAvailableIn(product, country)) {
     notFound()
@@ -50,10 +63,13 @@ export default async function ShopProductPage({
 
   let ngnPerCkb = DEFAULT_NGN_PER_CKB
   let usdPerCkb = DEFAULT_USD_PER_CKB
+  let initialSavedRecipients: SerializedSavedRecipient[] = []
+
   try {
-    const [freshTick, latestTick] = await Promise.all([
+    const [freshTick, latestTick, recipients] = await Promise.all([
       freshPriceTick(new Date()),
       latestPriceTick(),
+      session ? listSavedRecipients(session.user.id) : Promise.resolve([]),
     ])
     const displayTick = freshTick ?? latestTick
     if (displayTick && displayTick.coingeckoNgn > 0) {
@@ -62,8 +78,13 @@ export default async function ShopProductPage({
     if (displayTick && displayTick.coingeckoUsd > 0) {
       usdPerCkb = displayTick.coingeckoUsd
     }
+    if (product.backendNetwork) {
+      initialSavedRecipients = recipients
+        .filter((item) => item.network === product.backendNetwork)
+        .map(serializeSavedRecipient)
+    }
   } catch {
-    // Database may not be running in frontend-only mode; keep default rate.
+    // Database may not be running in frontend-only mode; keep defaults.
   }
 
   return (
@@ -72,6 +93,7 @@ export default async function ShopProductPage({
       ngnPerCkb={ngnPerCkb}
       usdPerCkb={usdPerCkb}
       prefill={query}
+      initialSavedRecipients={initialSavedRecipients}
     />
   )
 }

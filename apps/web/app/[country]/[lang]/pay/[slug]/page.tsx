@@ -7,7 +7,14 @@ import { operatorLabel } from "@workspace/providers/catalog"
 import { PayLinkCheckout } from "@/components/pay/pay-link-checkout"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { formatMoney, isCurrency, isLanguage, toNgn } from "@/lib/markets"
+import {
+  formatMoney,
+  isCountry,
+  isCurrency,
+  isLanguage,
+  localePath,
+  toNgn,
+} from "@/lib/markets"
 import {
   formatShannonsToCkb,
   serializeOrder,
@@ -52,9 +59,11 @@ export async function generateMetadata({
 export default async function PaySlugPage({
   params,
 }: {
-  params: Promise<{ slug: string }>
+  params: Promise<{ country: string; lang: string; slug: string }>
 }) {
-  const { slug } = await params
+  const { country: cParam, lang: lParam, slug } = await params
+  const country = isCountry(cParam) ? cParam : "ng"
+  const lang = isLanguage(lParam) ? lParam : "en"
   const [found, tick] = await Promise.all([
     getPayRequestBySlug(slug),
     freshPriceTick(new Date()),
@@ -67,7 +76,11 @@ export default async function PaySlugPage({
             <CardTitle>Pay link not found</CardTitle>
           </CardHeader>
           <CardContent>
-            <Button render={<Link href="/pay" />} nativeButton={false}>
+            <Button
+              render={<Link href={localePath(country, lang, "/pay")} />}
+              nativeButton={false}
+              className="rounded-full"
+            >
               Create a Family Request Link
             </Button>
           </CardContent>

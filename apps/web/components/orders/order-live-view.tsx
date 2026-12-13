@@ -13,6 +13,7 @@ import {
   RotateCcwIcon,
   ShieldCheckIcon,
   WalletIcon,
+  XIcon,
 } from "lucide-react"
 
 import { useLocale } from "@/components/locale-provider"
@@ -31,16 +32,14 @@ import {
 import { Separator } from "@/components/ui/separator"
 import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
-import { formatNgn, type SerializedOrder } from "@/lib/serialize"
 import { formatMoney, isCurrency } from "@/lib/markets"
+import { formatNgn, type SerializedOrder } from "@/lib/serialize"
 import { cn } from "@/lib/utils"
 
 type OrderLiveViewProps = {
   initialOrder: SerializedOrder
   capabilityToken: string | null
   demoBuyerEnabled: boolean
-  faceAmount?: string
-  faceCurrency?: string
   brand?: string
 }
 
@@ -54,8 +53,6 @@ export function OrderLiveView({
   initialOrder,
   capabilityToken,
   demoBuyerEnabled,
-  faceAmount,
-  faceCurrency,
   brand,
 }: OrderLiveViewProps) {
   const { href, lang } = useLocale()
@@ -195,23 +192,37 @@ export function OrderLiveView({
   }, [href, order])
 
   const statusMeta = describeOrderStatus(order)
+  const showInvoiceCard =
+    order.status === "creating_invoice" ||
+    (order.status === "awaiting_payment" && order.fiberStatus !== "Received")
 
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-8 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
           <Button
             variant="ghost"
             size="sm"
             render={<Link href={href("/")} />}
             nativeButton={false}
+            className="rounded-full"
           >
             <ArrowLeftIcon data-icon="inline-start" />
             Back to Store
           </Button>
-          <span className="font-mono text-xs text-muted-foreground">
+          <button
+            type="button"
+            onClick={() => copyText("orderId", order.id)}
+            className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-muted/40 px-2.5 py-1 font-mono text-xs text-muted-foreground transition-colors hover:text-foreground"
+            title="Copy full order ID"
+          >
             #{order.id.slice(0, 8)}
-          </span>
+            {copiedKey === "orderId" ? (
+              <CheckIcon className="size-3 text-primary" />
+            ) : (
+              <CopyIcon className="size-3" />
+            )}
+          </button>
         </div>
 
         <div className="flex items-center gap-2">
@@ -222,7 +233,7 @@ export function OrderLiveView({
                 isTerminal
                   ? "bg-muted-foreground"
                   : connected
-                    ? "bg-primary"
+                    ? "animate-pulse bg-primary"
                     : "bg-muted-foreground"
               )}
             />
@@ -233,7 +244,13 @@ export function OrderLiveView({
       </div>
 
       {/* Prominent Summary Hero */}
-      <Card>
+      <Card
+        className={cn(
+          order.status === "delivered" && "ring-primary/25",
+          (order.status === "refunded" || order.status === "refunding") &&
+            "ring-destructive/25"
+        )}
+      >
         <CardHeader>
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="flex flex-col gap-1">
@@ -241,14 +258,17 @@ export function OrderLiveView({
               <CardDescription>{statusMeta.detail}</CardDescription>
             </div>
             <div className="text-right tabular-nums">
-              <div className="text-2xl font-semibold">
+              <div className="font-mono text-2xl font-bold tracking-tight">
                 {order.amountCkb} CKB
               </div>
               <div className="text-xs text-muted-foreground">
                 {isCurrency(order.currency)
                   ? `${formatMoney(order.amount, order.currency, lang)} + ${formatMoney(order.fee, order.currency, lang)} fee · `
                   : `${formatNgn(order.amountNgn)} + ${formatNgn(order.feeNgn)} fee · `}
-                {brand && brand.trim() !== "" ? brand : operatorLabel(order.network)} ({order.recipient})
+                {brand && brand.trim() !== ""
+                  ? brand
+                  : operatorLabel(order.network)}{" "}
+                ({order.recipient})
               </div>
             </div>
           </div>
@@ -256,15 +276,15 @@ export function OrderLiveView({
 
         {order.providerToken && (
           <CardContent>
-            <Alert>
-              <ShieldCheckIcon />
+            <Alert className="border-primary/25 bg-accent/50">
+              <ShieldCheckIcon className="text-primary" />
               <AlertTitle>
                 {order.product === "electricity"
                   ? "Prepaid Electricity Meter Token"
                   : "Provider Confirmation Token"}
               </AlertTitle>
-              <AlertDescription className="mt-1 flex flex-wrap items-center justify-between gap-3">
-                <code className="rounded-xl bg-muted px-3 py-1.5 font-mono text-base font-semibold tracking-wider text-foreground">
+              <AlertDescription className="mt-1.5 flex flex-wrap items-center justify-between gap-3">
+                <code className="rounded-xl border bg-background px-3.5 py-2 font-mono text-base font-semibold tracking-wider text-foreground">
                   {order.providerToken}
                 </code>
                 <Button
@@ -272,14 +292,14 @@ export function OrderLiveView({
                   size="sm"
                   variant="outline"
                   onClick={() => copyText("token", order.providerToken!)}
-                  className="fibup-press"
+                  className="fibup-press rounded-full"
                 >
                   {copiedKey === "token" ? (
                     <CheckIcon data-icon="inline-start" />
                   ) : (
                     <CopyIcon data-icon="inline-start" />
                   )}
-                  Copy Token
+                  {copiedKey === "token" ? "Copied" : "Copy Token"}
                 </Button>
               </AlertDescription>
             </Alert>
@@ -303,6 +323,103 @@ export function OrderLiveView({
         )}
       </Card>
 
+      {/* Invoice Payment Card prioritized right below summary while awaiting payment */}
+      {showInvoiceCard && (
+        <Card className="fibup-enter ring-primary/20">
+          <CardHeader>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle className="text-base">
+                Pay Fiber Hold Invoice
+              </CardTitle>
+              <Badge variant="secondary" className="tabular-nums">
+                <ClockIcon data-icon="inline-start" />
+                Quote expires in {formatSeconds(quoteRemainingSec)}
+              </Badge>
+            </div>
+            <CardDescription>
+              Scan or copy the invoice into your Fiber wallet to pay. Funds stay
+              protected until delivery completes.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {order.invoiceAddress === null ? (
+              <div className="flex items-center gap-3 rounded-2xl border bg-muted/30 p-6 text-sm text-muted-foreground">
+                <Spinner />
+                Creating hold invoice on Fibup&apos;s Fiber node…
+              </div>
+            ) : (
+              <div className="flex flex-col gap-6 md:flex-row md:items-center">
+                <InvoiceQrCode value={order.invoiceAddress} />
+                <div className="flex flex-1 flex-col gap-3">
+                  <div className="rounded-2xl border bg-muted/50 p-3.5 font-mono text-xs break-all text-foreground/90">
+                    {order.invoiceAddress}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      onClick={() => copyText("invoice", order.invoiceAddress!)}
+                      className="fibup-press rounded-full px-5"
+                    >
+                      {copiedKey === "invoice" ? (
+                        <CheckIcon data-icon="inline-start" />
+                      ) : (
+                        <CopyIcon data-icon="inline-start" />
+                      )}
+                      {copiedKey === "invoice" ? "Copied" : "Copy Invoice"}
+                    </Button>
+
+                    {demoBuyerEnabled && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        disabled={demoBusy || order.demoPayStatus !== "none"}
+                        onClick={triggerDemoPay}
+                        className="fibup-press rounded-full px-5"
+                      >
+                        {demoBusy ? (
+                          <Spinner data-icon="inline-start" />
+                        ) : (
+                          <WalletIcon data-icon="inline-start" />
+                        )}
+                        {order.demoPayStatus === "none"
+                          ? "Pay with Hosted Demo Wallet"
+                          : order.demoPayStatus === "requested"
+                            ? "Demo Payment Queued…"
+                            : order.demoPayStatus === "sent"
+                              ? "Demo Payment Sent"
+                              : "Demo Payment Failed"}
+                      </Button>
+                    )}
+                  </div>
+
+                  {order.demoDryRunFeeShannons !== null && (
+                    <p className="text-xs text-muted-foreground tabular-nums">
+                      Multi-hop dry-run route preview: fee{" "}
+                      <span className="font-mono">
+                        {order.demoDryRunFeeShannons} shannons
+                      </span>
+                      {order.demoDryRunHops !== null
+                        ? ` across ${order.demoDryRunHops} hops`
+                        : ""}
+                      .
+                    </p>
+                  )}
+
+                  {(demoError || order.demoPayError) && (
+                    <Alert variant="destructive">
+                      <AlertTriangleIcon />
+                      <AlertDescription>
+                        {demoError ?? order.demoPayError}
+                      </AlertDescription>
+                    </Alert>
+                  )}
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
       {/* Dual-Track Live Timeline */}
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
@@ -317,7 +434,7 @@ export function OrderLiveView({
               HTLC funds move only after provider delivery confirmation.
             </CardDescription>
           </CardHeader>
-          <CardContent className="flex flex-col gap-3">
+          <CardContent className="flex flex-col gap-3.5">
             <TrackStep
               done={order.invoiceAddress !== null}
               active={order.status === "creating_invoice"}
@@ -400,7 +517,7 @@ export function OrderLiveView({
               Attempted strictly after Fiber holds your incoming HTLC.
             </CardDescription>
           </CardHeader>
-          <CardContent className="flex flex-col gap-3">
+          <CardContent className="flex flex-col gap-3.5">
             <TrackStep
               done={order.providerStatus !== "waiting"}
               active={
@@ -458,105 +575,6 @@ export function OrderLiveView({
         </Card>
       </div>
 
-      {/* Invoice Payment Card (while awaiting payment) */}
-      {(order.status === "creating_invoice" ||
-        (order.status === "awaiting_payment" &&
-          order.fiberStatus !== "Received")) && (
-        <Card>
-          <CardHeader>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <CardTitle className="text-base">
-                Pay Fiber Hold Invoice
-              </CardTitle>
-              <Badge variant="secondary" className="tabular-nums">
-                <ClockIcon data-icon="inline-start" />
-                Quote expires in {formatSeconds(quoteRemainingSec)}
-              </Badge>
-            </div>
-            <CardDescription>
-              Scan or copy the invoice into your Fiber wallet to pay. Funds stay
-              protected until delivery completes.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {order.invoiceAddress === null ? (
-              <div className="flex items-center gap-3 rounded-2xl border p-6 text-sm text-muted-foreground">
-                <Spinner />
-                Creating hold invoice on Fibup&apos;s Fiber node…
-              </div>
-            ) : (
-              <div className="flex flex-col gap-6 md:flex-row md:items-center">
-                <InvoiceQrCode value={order.invoiceAddress} />
-                <div className="flex flex-1 flex-col gap-3">
-                  <div className="rounded-2xl bg-muted/60 p-3 font-mono text-xs break-all">
-                    {order.invoiceAddress}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      type="button"
-                      onClick={() => copyText("invoice", order.invoiceAddress!)}
-                      className="fibup-press"
-                    >
-                      {copiedKey === "invoice" ? (
-                        <CheckIcon data-icon="inline-start" />
-                      ) : (
-                        <CopyIcon data-icon="inline-start" />
-                      )}
-                      {copiedKey === "invoice" ? "Copied" : "Copy Invoice"}
-                    </Button>
-
-                    {demoBuyerEnabled && (
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        disabled={demoBusy || order.demoPayStatus !== "none"}
-                        onClick={triggerDemoPay}
-                        className="fibup-press"
-                      >
-                        {demoBusy ? (
-                          <Spinner data-icon="inline-start" />
-                        ) : (
-                          <WalletIcon data-icon="inline-start" />
-                        )}
-                        {order.demoPayStatus === "none"
-                          ? "Pay with Hosted Demo Wallet"
-                          : order.demoPayStatus === "requested"
-                            ? "Demo Payment Queued…"
-                            : order.demoPayStatus === "sent"
-                              ? "Demo Payment Sent"
-                              : "Demo Payment Failed"}
-                      </Button>
-                    )}
-                  </div>
-
-                  {order.demoDryRunFeeShannons !== null && (
-                    <p className="text-xs text-muted-foreground tabular-nums">
-                      Multi-hop dry-run route preview: fee{" "}
-                      <span className="font-mono">
-                        {order.demoDryRunFeeShannons} shannons
-                      </span>
-                      {order.demoDryRunHops !== null
-                        ? ` across ${order.demoDryRunHops} hops`
-                        : ""}
-                      .
-                    </p>
-                  )}
-
-                  {(demoError || order.demoPayError) && (
-                    <Alert variant="destructive">
-                      <AlertTriangleIcon />
-                      <AlertDescription>
-                        {demoError ?? order.demoPayError}
-                      </AlertDescription>
-                    </Alert>
-                  )}
-                </div>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      )}
-
       {/* Preimage Cryptographic Verifier (once delivered) */}
       {(order.status === "delivered" || order.status === "reconciling") &&
         order.revealedPreimage &&
@@ -601,6 +619,7 @@ export function OrderLiveView({
             variant="outline"
             render={<Link href={reorderHref} />}
             nativeButton={false}
+            className="fibup-press rounded-full px-5"
           >
             <RefreshCwIcon data-icon="inline-start" />
             Repeat This Top-Up
@@ -609,6 +628,7 @@ export function OrderLiveView({
             variant="ghost"
             render={<Link href={href("/orders")} />}
             nativeButton={false}
+            className="rounded-full px-4"
           >
             View All Orders
           </Button>
@@ -638,21 +658,31 @@ function TrackStep({
     <div className="flex items-start gap-3">
       <span
         className={cn(
-          "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border text-[11px]",
+          "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border",
           destructive && done
             ? "border-destructive bg-destructive/10 text-destructive"
             : done
               ? "border-primary bg-primary text-primary-foreground"
               : active
                 ? "border-primary bg-accent text-primary"
-                : "border-border text-muted-foreground"
+                : "border-border bg-muted/40 text-muted-foreground"
         )}
       >
-        {done ? "✓" : active ? "…" : "·"}
+        {destructive && done ? (
+          <XIcon className="size-3" />
+        ) : done ? (
+          <CheckIcon className="size-3" />
+        ) : active ? (
+          <Spinner className="size-3" />
+        ) : (
+          <span className="size-1.5 rounded-full bg-current" />
+        )}
       </span>
       <div className="flex flex-col gap-0.5">
         <span className="text-sm font-medium">{title}</span>
-        <span className="text-xs text-muted-foreground">{detail}</span>
+        <span className="text-xs leading-relaxed text-muted-foreground">
+          {detail}
+        </span>
       </div>
     </div>
   )

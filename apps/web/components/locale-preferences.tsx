@@ -10,6 +10,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import {
   countryLabel,
   currencyLabel,
@@ -27,7 +36,7 @@ import {
   type CurrencyCode,
   type LanguageCode,
 } from "@/lib/markets"
-import { productAvailableIn, getProductBySlug } from "@/lib/store-catalog"
+import { getProductBySlug, productAvailableIn } from "@/lib/store-catalog"
 
 import { useLocale } from "./locale-provider"
 
@@ -63,6 +72,33 @@ export function LocalePreferences() {
     return localePath(draftCountry, draftLang, restPath || "/")
   }, [draftCountry, draftLang, restPath])
 
+  const countryItems = useMemo(
+    () =>
+      COUNTRY_CODES.map((code) => ({
+        value: code,
+        label: `${countryFlag(code)} ${countryLabel(dict, code)}`,
+      })),
+    [dict]
+  )
+
+  const languageItems = useMemo(
+    () =>
+      LANGUAGE_CODES.map((code) => ({
+        value: code,
+        label: languageLabel(dict, code),
+      })),
+    [dict]
+  )
+
+  const currencyItems = useMemo(
+    () =>
+      CURRENCY_CODES.map((code) => ({
+        value: code,
+        label: currencyLabel(dict, code),
+      })),
+    [dict]
+  )
+
   function save() {
     writeLocaleCookies(
       { country: draftCountry, lang: draftLang },
@@ -78,12 +114,12 @@ export function LocalePreferences() {
       <button
         type="button"
         onClick={openDialog}
-        className="fibup-press inline-flex h-8 items-center gap-1.5 rounded-full px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:px-2.5"
+        className="fibup-press inline-flex h-8 items-center gap-1.5 rounded-full border border-border/70 bg-muted/40 px-2.5 text-xs font-medium text-foreground/85 transition-colors hover:bg-muted hover:text-foreground"
         aria-label={dict.prefsTitle}
       >
         <span aria-hidden="true">{countryFlag(country)}</span>
-        <span>
-          {lang.toUpperCase()} / {currency}
+        <span className="tabular-nums">
+          {lang.toUpperCase()} · {currency}
         </span>
       </button>
 
@@ -92,59 +128,88 @@ export function LocalePreferences() {
           <DialogHeader>
             <DialogTitle>{dict.prefsTitle}</DialogTitle>
           </DialogHeader>
-          <div className="flex flex-col gap-4">
-            <label className="flex flex-col gap-1.5 text-xs font-medium text-muted-foreground">
-              {dict.prefsCountry}
-              <select
+          <FieldGroup className="gap-4">
+            <Field>
+              <FieldLabel>{dict.prefsCountry}</FieldLabel>
+              <Select
+                items={countryItems}
                 value={draftCountry}
-                onChange={(event) =>
-                  onCountryChange(event.target.value as CountryCode)
-                }
-                className="h-11 rounded-xl border bg-background px-3 text-sm text-foreground"
+                onValueChange={(value) => {
+                  if (value) onCountryChange(value as CountryCode)
+                }}
               >
-                {COUNTRY_CODES.map((code) => (
-                  <option key={code} value={code}>
-                    {countryFlag(code)} {countryLabel(dict, code)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1.5 text-xs font-medium text-muted-foreground">
-              {dict.prefsLanguage}
-              <select
+                <SelectTrigger className="h-10 w-full rounded-xl">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {countryItems.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </Field>
+
+            <Field>
+              <FieldLabel>{dict.prefsLanguage}</FieldLabel>
+              <Select
+                items={languageItems}
                 value={draftLang}
-                onChange={(event) =>
-                  setDraftLang(event.target.value as LanguageCode)
-                }
-                className="h-11 rounded-xl border bg-background px-3 text-sm text-foreground"
+                onValueChange={(value) => {
+                  if (value) setDraftLang(value as LanguageCode)
+                }}
               >
-                {LANGUAGE_CODES.map((code) => (
-                  <option key={code} value={code}>
-                    {languageLabel(dict, code)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1.5 text-xs font-medium text-muted-foreground">
-              {dict.prefsCurrency}
-              <select
+                <SelectTrigger className="h-10 w-full rounded-xl">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {languageItems.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </Field>
+
+            <Field>
+              <FieldLabel>{dict.prefsCurrency}</FieldLabel>
+              <Select
+                items={currencyItems}
                 value={draftCurrency}
-                onChange={(event) =>
-                  setDraftCurrency(event.target.value as CurrencyCode)
-                }
-                className="h-11 rounded-xl border bg-background px-3 text-sm text-foreground"
+                onValueChange={(value) => {
+                  if (value) setDraftCurrency(value as CurrencyCode)
+                }}
               >
-                {CURRENCY_CODES.map((code) => (
-                  <option key={code} value={code}>
-                    {currencyLabel(dict, code)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Button type="button" className="h-11 rounded-full" onClick={save}>
+                <SelectTrigger className="h-10 w-full rounded-xl">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {currencyItems.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </Field>
+
+            <Button
+              type="button"
+              size="lg"
+              className="fibup-press mt-1 h-11 w-full rounded-full"
+              onClick={save}
+            >
               {dict.prefsSave}
             </Button>
-          </div>
+          </FieldGroup>
         </DialogContent>
       </Dialog>
     </>

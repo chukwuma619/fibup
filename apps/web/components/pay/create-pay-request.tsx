@@ -68,7 +68,7 @@ export function CreatePayRequest({
     currency?: string
   }
 }) {
-  const { lang } = useLocale()
+  const { href, lang } = useLocale()
   const faceCurrency = isCurrency(prefill.currency) ? prefill.currency : "NGN"
   const amountCap = faceCurrency === "NGN" ? MAX_ORDER_AMOUNT_NGN : 1_000_000
   const initialProduct: Product =
@@ -162,7 +162,9 @@ export function CreatePayRequest({
 
   const shareOrigin =
     typeof window !== "undefined" ? window.location.origin : ""
-  const shareUrl = created ? `${shareOrigin}/pay/${created.slug}` : ""
+  const shareUrl = created
+    ? `${shareOrigin}${href(`/pay/${created.slug}`)}`
+    : ""
   const whatsappHref = created
     ? `https://wa.me/?text=${encodeURIComponent(
         `Hi! Could you help cover this ${formatMoney(created.amount, isCurrency(created.currency) ? created.currency : faceCurrency, lang)} ${operatorLabel(created.network)} ${created.product} top-up for ${created.requesterName}? Pay in CKB over Fiber (auto-refunds if delivery fails): ${shareUrl}`
@@ -187,24 +189,23 @@ export function CreatePayRequest({
   }))
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-8 sm:px-6">
+    <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-10 sm:px-6">
       <div className="flex flex-col gap-2">
-        <Badge variant="secondary" className="w-fit">
+        <Badge variant="secondary" className="w-fit rounded-full">
           <UsersIcon data-icon="inline-start" />
           No Wallet Needed to Request
         </Badge>
-        <h1 className="text-2xl font-bold tracking-tight">
+        <h1 className="text-3xl font-bold tracking-tight">
           Send to Family — Request a Top-Up
         </h1>
         <p className="text-sm text-muted-foreground">
-          Create a payment link for Nigerian airtime, data, electricity, or TV
-          and share it on WhatsApp. Anyone with a Fiber wallet can cover it in
-          seconds.
+          Create a payment link for airtime, data, electricity, or TV and share
+          it on WhatsApp. Anyone with a Fiber wallet can cover it in seconds.
         </p>
       </div>
 
       {created ? (
-        <Card className="fibup-enter">
+        <Card className="fibup-enter ring-primary/20">
           <CardHeader>
             <CardTitle>Shareable Pay-for-Me Link Ready</CardTitle>
             <CardDescription>
@@ -219,11 +220,15 @@ export function CreatePayRequest({
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
-            <div className="rounded-2xl bg-muted/60 p-3 font-mono text-xs break-all">
+            <div className="rounded-2xl border bg-muted/50 p-3.5 font-mono text-xs break-all">
               {shareUrl}
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button type="button" onClick={copyLink} className="fibup-press">
+              <Button
+                type="button"
+                onClick={copyLink}
+                className="fibup-press rounded-full px-5"
+              >
                 {copied ? (
                   <CheckIcon data-icon="inline-start" />
                 ) : (
@@ -241,14 +246,16 @@ export function CreatePayRequest({
                   />
                 }
                 nativeButton={false}
+                className="fibup-press rounded-full px-5"
               >
                 <MessageCircleIcon data-icon="inline-start" />
                 Share on WhatsApp
               </Button>
               <Button
                 variant="outline"
-                render={<Link href={`/pay/${created.slug}`} />}
+                render={<Link href={href(`/pay/${created.slug}`)} />}
                 nativeButton={false}
+                className="fibup-press rounded-full px-5"
               >
                 <ExternalLinkIcon data-icon="inline-start" />
                 Open Payer View
@@ -263,7 +270,7 @@ export function CreatePayRequest({
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="flex flex-col gap-6">
-              <FieldGroup>
+              <FieldGroup className="gap-5">
                 <Field>
                   <FieldLabel htmlFor="req-name">Your name</FieldLabel>
                   <Input
@@ -272,6 +279,7 @@ export function CreatePayRequest({
                     placeholder="e.g. Chinedu in Lagos"
                     value={requesterName}
                     onChange={(e) => setRequesterName(e.target.value)}
+                    className="h-11 rounded-xl"
                   />
                 </Field>
 
@@ -284,13 +292,13 @@ export function CreatePayRequest({
                       if (next && isProduct(next)) switchProduct(next)
                     }}
                     variant="outline"
-                    className="flex w-full flex-wrap"
+                    className="flex w-full flex-wrap rounded-2xl p-1"
                   >
                     {PRODUCT_CATALOG.map((p) => (
                       <ToggleGroupItem
                         key={p.id}
                         value={p.id}
-                        className="flex-1"
+                        className="flex-1 rounded-xl"
                       >
                         {p.label}
                       </ToggleGroupItem>
@@ -316,7 +324,7 @@ export function CreatePayRequest({
                         }
                       }}
                     >
-                      <SelectTrigger className="w-full">
+                      <SelectTrigger className="h-11 w-full rounded-xl">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -347,7 +355,7 @@ export function CreatePayRequest({
                           }
                         }}
                       >
-                        <SelectTrigger className="w-full">
+                        <SelectTrigger className="h-11 w-full rounded-xl">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -385,24 +393,28 @@ export function CreatePayRequest({
                       }
                       value={recipient}
                       onChange={(e) => setRecipient(e.target.value)}
-                      className="font-mono"
+                      className="h-11 rounded-xl font-mono"
                     />
                   </Field>
-                  <Field>
-                    <FieldLabel htmlFor="req-amount">Amount (NGN)</FieldLabel>
+                  <Field data-invalid={amountInput.length > 0 && !amountValid}>
+                    <FieldLabel htmlFor="req-amount">
+                      Amount ({faceCurrency})
+                    </FieldLabel>
                     <Input
                       id="req-amount"
                       type="number"
-                      min={50}
+                      min={faceCurrency === "NGN" ? 50 : 1}
                       required
                       value={amountInput}
                       onChange={(e) => setAmountInput(e.target.value)}
-                      className="font-mono tabular-nums"
+                      aria-invalid={amountInput.length > 0 && !amountValid}
+                      className="h-11 rounded-xl font-mono tabular-nums"
                     />
                     {amountInput.length > 0 && !amountValid ? (
                       <p className="text-xs text-destructive">
-                        Enter a whole naira amount up to{" "}
-                        {MAX_ORDER_AMOUNT_NGN.toLocaleString("en-NG")}.
+                        {faceCurrency === "NGN"
+                          ? `Enter a whole naira amount up to ${MAX_ORDER_AMOUNT_NGN.toLocaleString("en-NG")}.`
+                          : `Enter a whole ${faceCurrency} amount up to ${amountCap.toLocaleString("en-US")}.`}
                       </p>
                     ) : null}
                   </Field>
@@ -418,6 +430,7 @@ export function CreatePayRequest({
                     placeholder="e.g. Monthly prepaid NEPA meter token for home"
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
+                    className="rounded-xl"
                   />
                   <FieldDescription>
                     Shown safely on the WhatsApp/OpenGraph link card.
@@ -435,7 +448,7 @@ export function CreatePayRequest({
                 type="submit"
                 size="lg"
                 disabled={busy || !amountValid}
-                className="fibup-press"
+                className="fibup-press h-11 rounded-full"
               >
                 {busy && <Spinner data-icon="inline-start" />}
                 Create Shareable Pay Link

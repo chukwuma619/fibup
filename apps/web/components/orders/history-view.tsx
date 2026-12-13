@@ -1,34 +1,24 @@
 "use client"
 
 import { useState } from "react"
-import Image from "next/image"
 import Link from "next/link"
 import { operatorLabel } from "@workspace/providers/catalog"
 import {
   ArrowRightIcon,
+  ArrowUpRightIcon,
+  CheckIcon,
+  CopyIcon,
   ReceiptTextIcon,
   RefreshCwIcon,
   Trash2Icon,
+  UsersIcon,
+  ZapIcon,
 } from "lucide-react"
 
-import { OrderReceiptBody } from "@/components/shop/order-receipt-body"
 import { useLocale } from "@/components/locale-provider"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
 import { toast } from "@/components/ui/toast"
-import {
-  deleteClientRecipient,
-  useClientOrders,
-  useClientSavedRecipients,
-  type ClientOrder,
-} from "@/lib/client-orders"
 import { formatMoney, isCurrency } from "@/lib/markets"
 import {
   formatNgn,
@@ -38,6 +28,23 @@ import {
 } from "@/lib/serialize"
 import { resolveSlugFromLegacyQuery } from "@/lib/store-catalog"
 import { cn } from "@/lib/utils"
+
+function statusBadgeVariant(
+  status: SerializedOrder["status"]
+): "default" | "secondary" | "destructive" | "outline" {
+  switch (status) {
+    case "delivered":
+      return "default"
+    case "refunded":
+    case "refunding":
+      return "destructive"
+    case "awaiting_payment":
+    case "expired":
+      return "outline"
+    default:
+      return "secondary"
+  }
+}
 
 export function HistoryView({
   initialOrders,
@@ -51,43 +58,48 @@ export function HistoryView({
   isAnonymous: boolean
 }) {
   const { href, lang } = useLocale()
-  const clientOrders = useClientOrders()
-  const clientRecipients = useClientSavedRecipients()
   const [serverRecipients, setServerRecipients] = useState(initialRecipients)
-  const [activeTab, setActiveTab] = useState<"orders" | "contacts">("orders")
+  const [activeTab, setActiveTab] = useState<"orders" | "contacts" | "links">(
+    "orders"
+  )
+  const [copiedSlug, setCopiedSlug] = useState<string | null>(null)
 
-  const [receiptOrder, setReceiptOrder] = useState<ClientOrder | null>(null)
-
-  async function removeServerRecipient(id: string) {
+  async function removeServerRecipient(id: string, label: string) {
     try {
       const res = await fetch(`/api/recipients/${id}`, { method: "DELETE" })
       if (res.ok) {
         setServerRecipients((prev) => prev.filter((item) => item.id !== id))
+        toast.add({ type: "info", title: `Removed ${label}` })
+      } else {
+        toast.add({ type: "error", title: "Could not remove contact" })
       }
     } catch {
-      // Ignore network failure
+      toast.add({ type: "error", title: "Network error removing contact" })
     }
   }
 
-  function removeClientRecipient(id: string, label: string) {
-    deleteClientRecipient(id)
-    toast.add({
-      type: "info",
-      title: `Removed ${label}`,
-    })
+  async function copyShareUrl(slug: string) {
+    try {
+      const url = `${window.location.origin}${href(`/pay/${slug}`)}`
+      await navigator.clipboard.writeText(url)
+      setCopiedSlug(slug)
+      toast.add({ type: "info", title: "Pay link copied" })
+      setTimeout(() => {
+        setCopiedSlug((prev) => (prev === slug ? null : prev))
+      }, 1800)
+    } catch {
+      // Clipboard unavailable
+    }
   }
 
-  const totalContacts = clientRecipients.length + serverRecipients.length
-  const hasAnyOrders = clientOrders.length > 0 || initialOrders.length > 0
-
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-col gap-10 px-4 py-10 sm:px-8 sm:py-14">
+    <main className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-10 sm:px-8 sm:py-14">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1">
           <h1 className="text-3xl font-bold tracking-tight">Your Orders</h1>
           <p className="text-sm text-muted-foreground">
             {isAnonymous
-              ? "Stored locally on this device. Sign in anytime to sync across devices."
+              ? "Tied to your guest browser session. Sign in anytime to sync across devices."
               : "Synced to your Fibup account."}
           </p>
         </div>
@@ -102,255 +114,181 @@ export function HistoryView({
         </Button>
       </div>
 
-      {/* Minimal Pill Switcher */}
-      <div className="inline-flex w-fit items-center gap-1 rounded-full bg-muted/70 p-1">
+      {/* Segmented Pill Switcher */}
+      <div
+        role="tablist"
+        aria-label="Order history sections"
+        className="inline-flex w-fit max-w-full items-center gap-1 overflow-x-auto rounded-full bg-muted/80 p-1"
+      >
         <button
           type="button"
+          role="tab"
+          aria-selected={activeTab === "orders"}
           onClick={() => setActiveTab("orders")}
           className={cn(
-            "fibup-press rounded-full px-4 py-1.5 text-sm font-medium transition-colors",
+            "fibup-press shrink-0 rounded-full px-4 py-1.5 text-sm font-medium transition-colors",
             activeTab === "orders"
-              ? "bg-foreground text-background shadow-xs"
+              ? "bg-background text-foreground shadow-xs ring-1 ring-foreground/6"
               : "text-muted-foreground hover:text-foreground"
           )}
         >
           Orders
+          {initialOrders.length > 0 ? ` (${initialOrders.length})` : ""}
         </button>
         <button
           type="button"
+          role="tab"
+          aria-selected={activeTab === "contacts"}
           onClick={() => setActiveTab("contacts")}
           className={cn(
-            "fibup-press rounded-full px-4 py-1.5 text-sm font-medium transition-colors",
+            "fibup-press shrink-0 rounded-full px-4 py-1.5 text-sm font-medium transition-colors",
             activeTab === "contacts"
-              ? "bg-foreground text-background shadow-xs"
+              ? "bg-background text-foreground shadow-xs ring-1 ring-foreground/6"
               : "text-muted-foreground hover:text-foreground"
           )}
         >
-          Saved Contacts{totalContacts > 0 ? ` (${totalContacts})` : ""}
+          Saved Contacts
+          {serverRecipients.length > 0 ? ` (${serverRecipients.length})` : ""}
         </button>
+        {initialPayRequests.length > 0 && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "links"}
+            onClick={() => setActiveTab("links")}
+            className={cn(
+              "fibup-press shrink-0 rounded-full px-4 py-1.5 text-sm font-medium transition-colors",
+              activeTab === "links"
+                ? "bg-background text-foreground shadow-xs ring-1 ring-foreground/6"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            Family Links ({initialPayRequests.length})
+          </button>
+        )}
       </div>
 
       {/* Orders Tab */}
       {activeTab === "orders" && (
-        <div className="flex flex-col gap-10">
-          {!hasAnyOrders ? (
-            <div className="flex flex-col items-start gap-4 border-t pt-10">
-              <p className="text-sm text-muted-foreground">
-                You haven&apos;t placed any orders yet. Pick a refill, eSIM, or
-                gift card from the store to get started.
-              </p>
+        <div className="flex flex-col gap-3">
+          {initialOrders.length === 0 ? (
+            <div className="flex flex-col items-start gap-4 rounded-2xl border border-dashed bg-card/60 p-8">
+              <div className="flex size-10 items-center justify-center rounded-xl bg-accent text-primary">
+                <ReceiptTextIcon className="size-5" />
+              </div>
+              <div className="flex flex-col gap-1">
+                <p className="text-sm font-semibold text-foreground">
+                  No orders yet
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Pick a refill, eSIM, gift card, or utility bill from the store
+                  to open your first Fiber hold invoice.
+                </p>
+              </div>
               <Button
                 variant="outline"
                 render={<Link href={href("/")} />}
                 nativeButton={false}
                 className="fibup-press rounded-full px-5"
               >
+                <ZapIcon data-icon="inline-start" />
                 Explore Store
               </Button>
             </div>
           ) : (
-            <div className="divide-y border-y">
-              {clientOrders.map((order) => (
-                <div
-                  key={order.id}
-                  className="flex flex-wrap items-center justify-between gap-4 py-5"
-                >
-                  <div className="flex min-w-0 items-center gap-4">
-                    <div className="h-12 w-20 shrink-0 overflow-hidden rounded-lg ring-1 ring-foreground/8">
-                      <Image
-                        src={order.productImage}
-                        alt={order.productName}
-                        width={400}
-                        height={240}
-                        unoptimized
-                        className="size-full object-cover"
-                      />
-                    </div>
-                    <div className="flex min-w-0 flex-col gap-0.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="truncate text-sm font-semibold text-foreground">
-                          {order.productName}
-                        </span>
-                        <Badge
-                          variant={
-                            order.status === "delivered"
-                              ? "secondary"
-                              : "outline"
-                          }
-                          className="text-[11px]"
-                        >
-                          {order.status === "delivered"
-                            ? "Delivered"
-                            : order.status === "holding"
-                              ? "Delivering"
-                              : "Awaiting payment"}
-                        </Badge>
-                      </div>
-                      <span className="truncate text-xs text-muted-foreground">
-                        {order.planLabel} ·{" "}
-                        <span className="font-mono">{order.recipient}</span>
-                      </span>
-                      <span className="text-[11px] text-muted-foreground tabular-nums">
-                        {order.id} ·{" "}
-                        {new Date(order.createdAt).toLocaleString()}
-                      </span>
-                    </div>
+            initialOrders.map((order) => (
+              <div
+                key={order.id}
+                className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border/70 bg-card px-5 py-4 transition-colors hover:border-foreground/20"
+              >
+                <div className="flex min-w-0 flex-col gap-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-semibold capitalize">
+                      {order.product} · {operatorLabel(order.network)}
+                    </span>
+                    <Badge variant={statusBadgeVariant(order.status)}>
+                      {order.status.replace(/_/g, " ")}
+                    </Badge>
                   </div>
-
-                  <div className="flex items-center gap-4">
-                    <div className="text-right tabular-nums">
-                      <div className="text-sm font-semibold text-foreground">
-                        {order.amountCkb} CKB
-                      </div>
-                      <div className="text-xs text-muted-foreground">
-                        {formatNgn(order.totalNgn)}
-                      </div>
-                    </div>
-
-                    {order.status === "delivered" ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setReceiptOrder(order)}
-                        className="fibup-press rounded-full px-4"
-                      >
-                        <ReceiptTextIcon data-icon="inline-start" />
-                        Receipt
-                      </Button>
-                    ) : (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        render={<Link href={href(`/shop/${order.productSlug}`)} />}
-                        nativeButton={false}
-                        className="fibup-press rounded-full px-4"
-                      >
-                        Place on Fiber
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              ))}
-
-              {initialOrders.map((order) => (
-                <div
-                  key={order.id}
-                  className="flex flex-wrap items-center justify-between gap-4 py-5"
-                >
-                  <div className="flex flex-col gap-0.5">
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-semibold capitalize">
-                        {order.product} · {operatorLabel(order.network)}
-                      </span>
-                      <Badge
-                        variant={
-                          order.status === "delivered"
-                            ? "secondary"
-                            : order.status === "refunded"
-                              ? "destructive"
-                              : "outline"
-                        }
-                      >
-                        {order.status}
-                      </Badge>
-                    </div>
-                    <span className="font-mono text-xs text-muted-foreground">
-                      {order.recipient}
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                    <span className="font-mono">{order.recipient}</span>
+                    <span>·</span>
+                    <span className="tabular-nums">
+                      {new Date(order.createdAt).toLocaleString()}
                     </span>
                   </div>
-
-                  <div className="flex items-center gap-4">
-                    <div className="text-right tabular-nums">
-                      <div className="text-sm font-semibold">
-                        {order.amountCkb} CKB
-                      </div>
-                      <div className="text-xs text-muted-foreground">
-                        {isCurrency(order.currency)
-                          ? formatMoney(order.amount, order.currency, lang)
-                          : formatNgn(order.amountNgn)}
-                      </div>
-                    </div>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      render={<Link href={href(`/orders/${order.id}`)} />}
-                      nativeButton={false}
-                      className="fibup-press rounded-full px-4"
-                    >
-                      Details
-                    </Button>
-                  </div>
                 </div>
-              ))}
-            </div>
-          )}
 
-          {initialPayRequests.length > 0 && (
-            <div className="flex flex-col gap-4">
-              <h2 className="text-base font-semibold">Family Pay Links</h2>
-              <div className="divide-y border-y">
-                {initialPayRequests.map((req) => (
-                  <div
-                    key={req.id}
-                    className="flex flex-wrap items-center justify-between gap-3 py-4 text-sm"
-                  >
-                    <div className="flex flex-col gap-0.5">
-                      <span className="font-medium">
-                        {req.requesterName} · {operatorLabel(req.network)} (
-                        {isCurrency(req.currency)
-                          ? formatMoney(req.amount, req.currency, lang)
-                          : req.amount})
-                      </span>
-                      <span className="font-mono text-xs text-muted-foreground">
-                        /pay/{req.slug} · {req.recipient}
-                      </span>
+                <div className="flex items-center gap-4">
+                  <div className="text-right tabular-nums">
+                    <div className="font-mono text-sm font-semibold">
+                      {order.amountCkb} CKB
                     </div>
-                    <div className="flex items-center gap-2">
-                      <Badge
-                        variant={req.fulfilledAt ? "secondary" : "outline"}
-                      >
-                        {req.fulfilledAt ? "Fulfilled" : "Open"}
-                      </Badge>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        render={<Link href={href(`/pay/${req.slug}`)} />}
-                        nativeButton={false}
-                        className="rounded-full px-4"
-                      >
-                        Open
-                      </Button>
+                    <div className="text-xs text-muted-foreground">
+                      {isCurrency(order.currency)
+                        ? formatMoney(order.amount, order.currency, lang)
+                        : formatNgn(order.amountNgn)}
                     </div>
                   </div>
-                ))}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    render={<Link href={href(`/orders/${order.id}`)} />}
+                    nativeButton={false}
+                    className="fibup-press rounded-full px-4"
+                  >
+                    Details
+                    <ArrowUpRightIcon data-icon="inline-end" />
+                  </Button>
+                </div>
               </div>
-            </div>
+            ))
           )}
         </div>
       )}
 
       {/* Saved Contacts Tab */}
       {activeTab === "contacts" && (
-        <div>
-          {totalContacts === 0 ? (
-            <div className="border-t pt-10 text-sm text-muted-foreground">
-              No saved contacts yet. Use &ldquo;Save&rdquo; on any product page
-              to keep a phone number or meter handy.
+        <div className="flex flex-col gap-3">
+          {serverRecipients.length === 0 ? (
+            <div className="flex flex-col items-start gap-3 rounded-2xl border border-dashed bg-card/60 p-8">
+              <p className="text-sm font-semibold text-foreground">
+                No saved contacts yet
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Use &ldquo;Save&rdquo; on any product page to keep a phone
+                number, meter, or smartcard handy for one-tap refills.
+              </p>
             </div>
           ) : (
-            <div className="divide-y border-y">
-              {clientRecipients.map((item) => (
+            serverRecipients.map((item) => {
+              const slug =
+                resolveSlugFromLegacyQuery(item.product, item.network) ??
+                "mtn-nigeria"
+              const params = new URLSearchParams({
+                recipient: item.recipient,
+              })
+              if (item.variationCode) {
+                params.set("variation", item.variationCode)
+              }
+              if (item.defaultAmount !== null) {
+                params.set("amount", String(item.defaultAmount))
+                params.set("currency", item.currency)
+              }
+              if (item.product === "data") {
+                params.set("mode", "data")
+              }
+              return (
                 <div
                   key={item.id}
-                  className="flex items-center justify-between gap-4 py-4"
+                  className="flex items-center justify-between gap-4 rounded-2xl border border-border/70 bg-card px-5 py-4"
                 >
                   <div className="flex min-w-0 flex-col gap-0.5">
-                    <span className="truncate text-sm font-medium">
+                    <span className="truncate text-sm font-semibold">
                       {item.label}
                     </span>
                     <span className="truncate font-mono text-xs text-muted-foreground">
-                      {item.productName} · {item.recipient}
+                      {operatorLabel(item.network)} · {item.recipient}
                     </span>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
@@ -359,11 +297,7 @@ export function HistoryView({
                       variant="secondary"
                       render={
                         <Link
-                          href={href(
-                            `/shop/${item.productSlug}?recipient=${encodeURIComponent(
-                              item.recipient
-                            )}`
-                          )}
+                          href={href(`/shop/${slug}?${params.toString()}`)}
                         />
                       }
                       nativeButton={false}
@@ -377,138 +311,75 @@ export function HistoryView({
                       size="icon-sm"
                       variant="ghost"
                       aria-label={`Delete ${item.label}`}
-                      onClick={() => removeClientRecipient(item.id, item.label)}
+                      onClick={() => removeServerRecipient(item.id, item.label)}
+                      className="rounded-full text-muted-foreground hover:text-destructive"
                     >
                       <Trash2Icon />
                     </Button>
                   </div>
                 </div>
-              ))}
-
-              {serverRecipients.map((item) => {
-                const slug =
-                  resolveSlugFromLegacyQuery(item.product, item.network) ??
-                  "mtn-nigeria"
-                const params = new URLSearchParams({
-                  recipient: item.recipient,
-                })
-                if (item.variationCode) {
-                  params.set("variation", item.variationCode)
-                }
-                if (item.defaultAmount !== null) {
-                  params.set("amount", String(item.defaultAmount))
-                  params.set("currency", item.currency)
-                }
-                if (item.product === "data") {
-                  params.set("mode", "data")
-                }
-                return (
-                  <div
-                    key={item.id}
-                    className="flex items-center justify-between gap-4 py-4"
-                  >
-                    <div className="flex min-w-0 flex-col gap-0.5">
-                      <span className="truncate text-sm font-medium">
-                        {item.label}
-                      </span>
-                      <span className="truncate font-mono text-xs text-muted-foreground">
-                        {operatorLabel(item.network)} · {item.recipient}
-                      </span>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        render={
-                          <Link href={href(`/shop/${slug}?${params.toString()}`)} />
-                        }
-                        nativeButton={false}
-                        className="fibup-press rounded-full px-4"
-                      >
-                        <RefreshCwIcon data-icon="inline-start" />
-                        Buy
-                      </Button>
-                      <Button
-                        type="button"
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={`Delete ${item.label}`}
-                        onClick={() => removeServerRecipient(item.id)}
-                      >
-                        <Trash2Icon />
-                      </Button>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
+              )
+            })
           )}
         </div>
       )}
 
-      {/* Delivered Receipt Dialog */}
-      <Dialog
-        open={receiptOrder !== null}
-        onOpenChange={(open) => {
-          if (!open) setReceiptOrder(null)
-        }}
-      >
-        <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
-          {receiptOrder && (
-            <>
-              <DialogHeader>
-                <div className="flex items-center gap-3">
-                  <div className="h-10 w-16 shrink-0 overflow-hidden rounded-lg ring-1 ring-foreground/10">
-                    <Image
-                      src={receiptOrder.productImage}
-                      alt={receiptOrder.productName}
-                      width={400}
-                      height={240}
-                      unoptimized
-                      className="size-full object-cover"
-                    />
-                  </div>
-                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <DialogTitle className="truncate text-base">
-                      {receiptOrder.productName} Receipt
-                    </DialogTitle>
-                    <DialogDescription className="truncate text-xs">
-                      {receiptOrder.planLabel} · {receiptOrder.recipient}
-                    </DialogDescription>
-                  </div>
+      {/* Family Pay Links Tab */}
+      {activeTab === "links" && (
+        <div className="flex flex-col gap-3">
+          {initialPayRequests.map((req) => (
+            <div
+              key={req.id}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/70 bg-card px-5 py-4 text-sm"
+            >
+              <div className="flex min-w-0 flex-col gap-1">
+                <div className="flex items-center gap-2">
+                  <UsersIcon className="size-3.5 text-primary" />
+                  <span className="font-semibold">
+                    {req.requesterName} · {operatorLabel(req.network)} (
+                    {isCurrency(req.currency)
+                      ? formatMoney(req.amount, req.currency, lang)
+                      : req.amount}
+                    )
+                  </span>
+                  <Badge variant={req.fulfilledAt ? "default" : "outline"}>
+                    {req.fulfilledAt ? "Fulfilled" : "Open"}
+                  </Badge>
                 </div>
-              </DialogHeader>
-              <OrderReceiptBody order={receiptOrder} />
-              <div className="flex flex-col gap-2 pt-1 sm:flex-row">
-                <Button
-                  variant="outline"
-                  render={
-                    <Link
-                      href={href(
-                        `/shop/${receiptOrder.productSlug}?recipient=${encodeURIComponent(
-                          receiptOrder.recipient
-                        )}`
-                      )}
-                    />
-                  }
-                  nativeButton={false}
-                  className="fibup-press rounded-full sm:flex-1"
-                >
-                  <RefreshCwIcon data-icon="inline-start" />
-                  Buy Again
-                </Button>
+                <span className="font-mono text-xs text-muted-foreground">
+                  /pay/{req.slug} · {req.recipient}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
                 <Button
                   type="button"
-                  onClick={() => setReceiptOrder(null)}
-                  className="fibup-press rounded-full sm:flex-1"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => copyShareUrl(req.slug)}
+                  className="rounded-full"
                 >
-                  Close
+                  {copiedSlug === req.slug ? (
+                    <CheckIcon data-icon="inline-start" />
+                  ) : (
+                    <CopyIcon data-icon="inline-start" />
+                  )}
+                  {copiedSlug === req.slug ? "Copied" : "Copy Link"}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  render={<Link href={href(`/pay/${req.slug}`)} />}
+                  nativeButton={false}
+                  className="fibup-press rounded-full px-4"
+                >
+                  Open
+                  <ArrowUpRightIcon data-icon="inline-end" />
                 </Button>
               </div>
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
+            </div>
+          ))}
+        </div>
+      )}
     </main>
   )
 }

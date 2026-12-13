@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { useRouter } from "next/navigation"
 import {
   FingerprintIcon,
@@ -47,9 +47,14 @@ export function AccountDialog({ user }: { user: ServerUser | null }) {
 
   const isGuest = user === null || user.isAnonymous === true
 
-  useEffect(() => {
-    setFiberPubkey(user?.fiberPubkey ?? "")
-  }, [user?.fiberPubkey])
+  function handleOpenChange(nextOpen: boolean) {
+    if (nextOpen) {
+      setError(null)
+      setNotice(null)
+      setFiberPubkey(user?.fiberPubkey ?? "")
+    }
+    setOpen(nextOpen)
+  }
 
   function finish(title: string, description?: string) {
     toast.add({
@@ -76,7 +81,10 @@ export function AccountDialog({ user }: { user: ServerUser | null }) {
         setError(signInError.message ?? "Could not sign in")
         return
       }
-      finish("Signed in to Fibup", "Your orders and saved contacts are now synced.")
+      finish(
+        "Signed in to Fibup",
+        "Your orders and saved contacts are now synced."
+      )
     } catch {
       setError("Could not sign in")
     } finally {
@@ -99,7 +107,10 @@ export function AccountDialog({ user }: { user: ServerUser | null }) {
         setError(signUpError.message ?? "Could not create account")
         return
       }
-      finish("Account created", "Your orders and saved contacts are now synced.")
+      finish(
+        "Account created",
+        "Your orders and saved contacts are now synced."
+      )
     } catch {
       setError("Could not create account")
     } finally {
@@ -186,18 +197,18 @@ export function AccountDialog({ user }: { user: ServerUser | null }) {
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger
         render={
           <Button
             variant={isGuest ? "ghost" : "secondary"}
             size="sm"
-            className="fibup-press gap-1.5"
+            className="fibup-press gap-1.5 rounded-full px-3"
           />
         }
       >
         <UserIcon data-icon="inline-start" />
-        <span className="max-w-32 truncate">
+        <span className="max-w-28 truncate text-xs">
           {isGuest ? "Sign in" : user.email}
         </span>
       </DialogTrigger>
@@ -227,13 +238,19 @@ export function AccountDialog({ user }: { user: ServerUser | null }) {
 
         {isGuest ? (
           <Tabs defaultValue="sign-in">
-            <TabsList className="w-full">
-              <TabsTrigger value="sign-in">Sign in</TabsTrigger>
-              <TabsTrigger value="sign-up">Sign up</TabsTrigger>
-              <TabsTrigger value="passkey">Passkey</TabsTrigger>
+            <TabsList className="w-full rounded-full">
+              <TabsTrigger value="sign-in" className="rounded-full">
+                Sign in
+              </TabsTrigger>
+              <TabsTrigger value="sign-up" className="rounded-full">
+                Sign up
+              </TabsTrigger>
+              <TabsTrigger value="passkey" className="rounded-full">
+                Passkey
+              </TabsTrigger>
             </TabsList>
 
-            <TabsContent value="sign-in" className="pt-3">
+            <TabsContent value="sign-in" className="pt-4">
               <form onSubmit={handleEmailSignIn}>
                 <FieldGroup>
                   <Field>
@@ -246,6 +263,7 @@ export function AccountDialog({ user }: { user: ServerUser | null }) {
                       placeholder="you@example.com"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
+                      className="h-10 rounded-xl"
                     />
                   </Field>
                   <Field>
@@ -258,12 +276,14 @@ export function AccountDialog({ user }: { user: ServerUser | null }) {
                       autoComplete="current-password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
+                      className="h-10 rounded-xl"
                     />
                   </Field>
                   <Button
                     type="submit"
+                    size="lg"
                     disabled={busy}
-                    className="fibup-press w-full"
+                    className="fibup-press h-10 w-full rounded-full"
                   >
                     {busy && <Spinner data-icon="inline-start" />}
                     Sign in
@@ -272,7 +292,7 @@ export function AccountDialog({ user }: { user: ServerUser | null }) {
               </form>
             </TabsContent>
 
-            <TabsContent value="sign-up" className="pt-3">
+            <TabsContent value="sign-up" className="pt-4">
               <form onSubmit={handleEmailSignUp}>
                 <FieldGroup>
                   <Field>
@@ -284,6 +304,7 @@ export function AccountDialog({ user }: { user: ServerUser | null }) {
                       placeholder="Ada Lovelace"
                       value={name}
                       onChange={(e) => setName(e.target.value)}
+                      className="h-10 rounded-xl"
                     />
                   </Field>
                   <Field>
@@ -298,6 +319,7 @@ export function AccountDialog({ user }: { user: ServerUser | null }) {
                       placeholder="you@example.com"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
+                      className="h-10 rounded-xl"
                     />
                   </Field>
                   <Field>
@@ -312,13 +334,15 @@ export function AccountDialog({ user }: { user: ServerUser | null }) {
                       autoComplete="new-password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
+                      className="h-10 rounded-xl"
                     />
                     <FieldDescription>At least 8 characters.</FieldDescription>
                   </Field>
                   <Button
                     type="submit"
+                    size="lg"
                     disabled={busy}
-                    className="fibup-press w-full"
+                    className="fibup-press h-10 w-full rounded-full"
                   >
                     {busy && <Spinner data-icon="inline-start" />}
                     Create account
@@ -327,17 +351,18 @@ export function AccountDialog({ user }: { user: ServerUser | null }) {
               </form>
             </TabsContent>
 
-            <TabsContent value="passkey" className="pt-3">
-              <div className="flex flex-col gap-3">
-                <p className="text-xs text-muted-foreground">
+            <TabsContent value="passkey" className="pt-4">
+              <div className="flex flex-col gap-4">
+                <p className="text-xs leading-relaxed text-muted-foreground">
                   Sign in with a passkey you already registered. Create an
                   account first if this device does not have one yet.
                 </p>
                 <Button
                   type="button"
+                  size="lg"
                   disabled={busy}
                   onClick={handlePasskeySignIn}
-                  className="fibup-press w-full"
+                  className="fibup-press h-10 w-full rounded-full"
                 >
                   {busy ? (
                     <Spinner data-icon="inline-start" />
@@ -351,7 +376,7 @@ export function AccountDialog({ user }: { user: ServerUser | null }) {
           </Tabs>
         ) : (
           <div className="flex flex-col gap-4">
-            <div className="flex items-center justify-between rounded-2xl border p-3">
+            <div className="flex items-center justify-between rounded-2xl border bg-muted/35 p-3.5">
               <div className="flex flex-col gap-0.5">
                 <span className="text-xs font-medium">Biometric Passkey</span>
                 <span className="text-xs text-muted-foreground">
@@ -364,7 +389,7 @@ export function AccountDialog({ user }: { user: ServerUser | null }) {
                 size="sm"
                 disabled={busy}
                 onClick={handleRegisterPasskey}
-                className="fibup-press"
+                className="fibup-press rounded-full"
               >
                 <KeyRoundIcon data-icon="inline-start" />
                 Add Passkey
@@ -380,7 +405,7 @@ export function AccountDialog({ user }: { user: ServerUser | null }) {
                   <Input
                     id="fibup-pubkey"
                     placeholder="02... or 03... (66 hex chars)"
-                    className="font-mono text-xs"
+                    className="h-10 rounded-xl font-mono text-xs"
                     value={fiberPubkey}
                     onChange={(e) => setFiberPubkey(e.target.value)}
                   />
@@ -393,7 +418,7 @@ export function AccountDialog({ user }: { user: ServerUser | null }) {
                   variant="secondary"
                   size="sm"
                   disabled={busy}
-                  className="fibup-press"
+                  className="fibup-press rounded-full px-4"
                 >
                   Save Pubkey
                 </Button>
@@ -408,7 +433,7 @@ export function AccountDialog({ user }: { user: ServerUser | null }) {
               size="sm"
               disabled={busy}
               onClick={handleSignOut}
-              className="justify-start text-muted-foreground"
+              className="justify-start rounded-full text-muted-foreground hover:text-foreground"
             >
               <LogOutIcon data-icon="inline-start" />
               Sign out

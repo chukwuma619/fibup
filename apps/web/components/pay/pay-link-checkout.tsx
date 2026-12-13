@@ -16,6 +16,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { Separator } from "@/components/ui/separator"
 import { Spinner } from "@/components/ui/spinner"
 import { formatMoney, isCurrency } from "@/lib/markets"
 import {
@@ -62,11 +63,11 @@ export function PayLinkCheckout({
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 py-10 sm:px-6">
+    <main className="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 py-12 sm:px-6">
       <Card>
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <Badge variant="secondary">
+            <Badge variant="secondary" className="rounded-full">
               <LockIcon data-icon="inline-start" />
               Family Top-Up Request
             </Badge>
@@ -74,7 +75,7 @@ export function PayLinkCheckout({
               {payRequest.fulfilledAt ? "Delivered" : "Open Request"}
             </Badge>
           </div>
-          <CardTitle className="pt-2 text-xl">
+          <CardTitle className="pt-2 text-2xl font-bold tracking-tight">
             {payRequest.requesterName} asked you to cover{" "}
             {isCurrency(payRequest.currency)
               ? formatMoney(payRequest.amount, payRequest.currency, lang)
@@ -85,27 +86,28 @@ export function PayLinkCheckout({
             <code className="font-mono">{payRequest.recipient}</code>
           </CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-col gap-4">
+        <CardContent className="flex flex-col gap-5">
           {payRequest.note && (
-            <div className="rounded-2xl bg-muted/60 p-3 text-sm italic">
+            <div className="rounded-2xl border bg-muted/40 p-3.5 text-sm italic text-foreground/90">
               &ldquo;{payRequest.note}&rdquo;
             </div>
           )}
 
-          <div className="flex flex-col gap-1.5 rounded-2xl border p-4 text-sm tabular-nums">
+          <div className="flex flex-col gap-2.5 rounded-2xl border bg-muted/30 p-4 text-sm tabular-nums">
             <div className="flex justify-between">
               <span className="text-muted-foreground">Recipient gets</span>
               <span className="font-medium">
                 {isCurrency(payRequest.currency)
-              ? formatMoney(payRequest.amount, payRequest.currency, lang)
-              : payRequest.amount}
+                  ? formatMoney(payRequest.amount, payRequest.currency, lang)
+                  : payRequest.amount}
               </span>
             </div>
+            <Separator />
             <div className="flex justify-between">
               <span className="text-muted-foreground">
                 Estimated Fiber payment (incl. 2% spread)
               </span>
-              <span className="font-semibold">
+              <span className="font-mono font-semibold">
                 {quoteCkb ? `${quoteCkb} CKB` : "Live quote syncing…"}
               </span>
             </div>
@@ -118,8 +120,8 @@ export function PayLinkCheckout({
           </div>
 
           {payRequest.fulfilledAt && latestOrder ? (
-            <Alert>
-              <CheckCircle2Icon />
+            <Alert className="border-primary/25 bg-accent/50">
+              <CheckCircle2Icon className="text-primary" />
               <AlertTitle>Already Delivered!</AlertTitle>
               <AlertDescription className="flex flex-col gap-2">
                 <span>
@@ -145,7 +147,7 @@ export function PayLinkCheckout({
                 size="lg"
                 disabled={busy || quoteCkb === null}
                 onClick={handleStartPayment}
-                className="fibup-press w-full"
+                className="fibup-press h-12 w-full rounded-full text-sm font-semibold"
               >
                 {busy ? (
                   <Spinner data-icon="inline-start" />
@@ -162,6 +164,7 @@ export function PayLinkCheckout({
             size="sm"
             render={<Link href={href("/pay")} />}
             nativeButton={false}
+            className="rounded-full"
           >
             Create your own family request link
           </Button>
