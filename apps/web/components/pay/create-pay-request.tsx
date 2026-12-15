@@ -8,6 +8,7 @@ import {
   PRODUCT_CATALOG,
   operatorLabel,
   variationsForSelection,
+  type VariationOption,
 } from "@workspace/providers/catalog"
 import {
   isNetworkForProduct,
@@ -53,8 +54,23 @@ import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { formatMoney, isCurrency } from "@/lib/markets"
+import { formatMoney, isCurrency, type LanguageCode } from "@/lib/markets"
 import { type SerializedPayRequest } from "@/lib/serialize"
+
+function formatVariationLabel(
+  variation: VariationOption,
+  lang: LanguageCode
+): string {
+  const base = variation.sublabel
+    ? `${variation.label} (${variation.sublabel})`
+    : variation.label
+  if (variation.amountNgn === undefined) return base
+  const formattedAmount = formatMoney(variation.amountNgn, "NGN", lang)
+  if (base === formattedAmount || variation.label.includes("₦")) {
+    return base
+  }
+  return `${base} — ${formattedAmount}`
+}
 
 export function CreatePayRequest({
   prefill,
@@ -184,7 +200,7 @@ export function CreatePayRequest({
 
   const operatorItems = operators.map((o) => ({ label: o.label, value: o.id }))
   const variationItems = variations.map((v) => ({
-    label: v.label,
+    label: formatVariationLabel(v, lang),
     value: v.code,
   }))
 
