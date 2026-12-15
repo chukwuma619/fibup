@@ -11,110 +11,216 @@ import { MockProvider, type TopupRequest } from "@workspace/providers"
 import { readWorkerConfig } from "./config.ts"
 import { refreshLiquidity } from "./jobs/liquidity.ts"
 import { refreshPrice } from "./jobs/prices.ts"
+import {
+  createRefreshScheduleState,
+  type RefreshScheduleState,
+} from "./lib/backoff.ts"
 import { runOnce, type WorkerProviders } from "./runner.ts"
 
-loadRepoEnv()
+export type PassWakeReason = "timer" | "notify" | "stop"
 
-const config = readWorkerConfig(process.env)
-setDb(createDb(config.databaseUrl))
+export type WorkerLoopController = {
+  notify: () => void
+  stop: () => void
+}
 
-const fiber = new FiberClient(config.fiberRpcUrl)
-const demoBuyerFiber = config.demoBuyerFiberRpcUrl
-  ? new FiberClient(config.demoBuyerFiberRpcUrl)
-  : undefined
-const providers: WorkerProviders = {
-  mock: new MockProvider({
-    resolveRequest: async (requestId): Promise<TopupRequest | null> => {
-      const order = await getWorkerOrderByRequestId(requestId)
-      if (order === null || order.requestId === null) return null
-      const request: TopupRequest = {
-        product: order.product,
-        network: order.network,
-        recipient: order.recipient,
-        amount: order.amount,
-        currency: order.currency,
-        requestId: order.requestId,
+export type WorkerLoopInput = {
+  pollMs: number
+  runOrderPass: () => Promise<void>
+  runPriceRefresh: (state: RefreshScheduleState) => Promise<void>
+  runLiquidityRefresh: (state: RefreshScheduleState) => Promise<void>
+  onReady?: (controller: WorkerLoopController) => void
+  cleanup?: () => Promise<void>
+  closeResources?: () => Promise<void>
+}
+
+export async function runWorkerLoop(input: WorkerLoopInput): Promise<void> {
+  const priceState = createRefreshScheduleState()
+  const liquidityState = createRefreshScheduleState()
+
+  let stopped = false
+  let notifyPending = false
+  let wakeWaiter: ((reason: PassWakeReason) => void) | null = null
+  const inFlight: {
+    price: Promise<void> | null
+    liquidity: Promise<void> | null
+  } = {
+    price: null,
+    liquidity: null,
+  }
+
+  function wake(reason: "notify" | "stop"): void {
+    const resolve = wakeWaiter
+    if (resolve !== null) {
+      wakeWaiter = null
+      resolve(reason)
+      return
+    }
+    if (reason === "notify") {
+      notifyPending = true
+    }
+  }
+
+  function waitNextPass(ms: number): Promise<PassWakeReason> {
+    if (stopped) return Promise.resolve("stop")
+    if (notifyPending) {
+      notifyPending = false
+      return Promise.resolve("notify")
+    }
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        if (wakeWaiter === finish) wakeWaiter = null
+        resolve("timer")
+      }, ms)
+      function finish(reason: PassWakeReason): void {
+        clearTimeout(timer)
+        resolve(reason)
       }
-      if (order.variationCode !== null) {
-        request.variationCode = order.variationCode
-      }
-      return request
+      wakeWaiter = finish
+    })
+  }
+
+  function launchBackgroundRefreshes(): void {
+    if (inFlight.price === null) {
+      inFlight.price = input
+        .runPriceRefresh(priceState)
+        .catch((error) => {
+          console.error(
+            error instanceof Error ? error.message : "price poll failed"
+          )
+        })
+        .finally(() => {
+          inFlight.price = null
+        })
+    }
+
+    if (inFlight.liquidity === null) {
+      inFlight.liquidity = input
+        .runLiquidityRefresh(liquidityState)
+        .catch((error) => {
+          console.error(
+            error instanceof Error ? error.message : "liquidity poll failed"
+          )
+        })
+        .finally(() => {
+          inFlight.liquidity = null
+        })
+    }
+  }
+
+  input.onReady?.({
+    notify: () => wake("notify"),
+    stop: () => {
+      stopped = true
+      wake("stop")
     },
-  }),
-}
+  })
 
-let stopped = false
-let wakeWaiter: (() => void) | null = null
-
-function wake(): void {
-  const resolve = wakeWaiter
-  wakeWaiter = null
-  resolve?.()
-}
-
-function stop(): void {
-  stopped = true
-  wake()
-}
-
-process.on("SIGINT", stop)
-process.on("SIGTERM", stop)
-
-let eventListener: { close: () => Promise<void> } | null = null
-try {
-  eventListener = await listenOrderEvents(
-    config.databaseUrl,
-    () => wake(),
-    (error) => {
-      console.error(
-        error instanceof Error ? error.message : "order event listener error"
-      )
-    }
-  )
-} catch (error) {
-  console.error(
-    `Postgres LISTEN unavailable, falling back to polling: ${
-      error instanceof Error ? error.message : "listener failed"
-    }`
-  )
-}
-
-console.info(
-  `Fibup worker polling ${config.fiberRpcUrl} every ${config.pollMs}ms (hold=${config.holdDeadlineMs}ms)`
-)
-
-try {
-  while (!stopped) {
-    try {
-      const price = await refreshPrice({
-        apiKey: config.coinGeckoApiKey,
-        now: new Date(),
-      })
-      if (price.status === "stale") {
+  try {
+    let wakeReason: PassWakeReason = "timer"
+    while (!stopped) {
+      try {
+        await input.runOrderPass()
+      } catch (error) {
         console.error(
-          `cached price is too old; quotes stay closed (${price.error ?? "unknown error"})`
+          error instanceof Error ? error.message : "order pass failed"
         )
-      } else if (price.error !== undefined) {
-        console.warn(`price poll failed; using cached tick: ${price.error}`)
       }
-    } catch (error) {
-      console.error(
-        error instanceof Error ? error.message : "price poll failed"
-      )
-    }
 
-    try {
-      const liquidity = await refreshLiquidity({ fiber, now: new Date() })
-      if (liquidity.status === "error" && liquidity.error !== undefined) {
-        console.warn(`liquidity poll failed: ${liquidity.error}`)
+      if (!stopped && wakeReason === "timer") {
+        launchBackgroundRefreshes()
       }
-    } catch (error) {
-      console.error(
-        error instanceof Error ? error.message : "liquidity poll failed"
-      )
-    }
 
-    try {
+      if (!stopped) {
+        wakeReason = await waitNextPass(input.pollMs)
+      }
+    }
+  } finally {
+    await input.cleanup?.()
+    const pending: Promise<void>[] = []
+    if (inFlight.price !== null) pending.push(inFlight.price)
+    if (inFlight.liquidity !== null) pending.push(inFlight.liquidity)
+    if (pending.length > 0) {
+      await Promise.allSettled(pending)
+    }
+    await input.closeResources?.()
+  }
+}
+
+async function main(): Promise<void> {
+  loadRepoEnv()
+
+  const config = readWorkerConfig(process.env)
+  setDb(createDb(config.databaseUrl))
+
+  const fiber = new FiberClient(config.fiberRpcUrl)
+  const demoBuyerFiber = config.demoBuyerFiberRpcUrl
+    ? new FiberClient(config.demoBuyerFiberRpcUrl)
+    : undefined
+  const providers: WorkerProviders = {
+    mock: new MockProvider({
+      resolveRequest: async (requestId): Promise<TopupRequest | null> => {
+        const order = await getWorkerOrderByRequestId(requestId)
+        if (order === null || order.requestId === null) return null
+        const request: TopupRequest = {
+          product: order.product,
+          network: order.network,
+          recipient: order.recipient,
+          amount: order.amount,
+          currency: order.currency,
+          requestId: order.requestId,
+        }
+        if (order.variationCode !== null) {
+          request.variationCode = order.variationCode
+        }
+        return request
+      },
+    }),
+  }
+
+  let controller: WorkerLoopController | null = null
+  let stopRequested = false
+
+  function handleStop(): void {
+    stopRequested = true
+    controller?.stop()
+  }
+
+  process.on("SIGINT", handleStop)
+  process.on("SIGTERM", handleStop)
+
+  let eventListener: { close: () => Promise<void> } | null = null
+  try {
+    eventListener = await listenOrderEvents(
+      config.databaseUrl,
+      () => controller?.notify(),
+      (error) => {
+        console.error(
+          error instanceof Error ? error.message : "order event listener error"
+        )
+      }
+    )
+  } catch (error) {
+    console.error(
+      `Postgres LISTEN unavailable, falling back to polling: ${
+        error instanceof Error ? error.message : "listener failed"
+      }`
+    )
+  }
+
+  console.info(
+    `Fibup worker polling ${config.fiberRpcUrl} every ${config.pollMs}ms (hold=${config.holdDeadlineMs}ms)`
+  )
+
+  await runWorkerLoop({
+    pollMs: config.pollMs,
+    onReady: (loopController) => {
+      controller = loopController
+      if (stopRequested) {
+        loopController.stop()
+      }
+    },
+    runOrderPass: async () => {
       const result = await runOnce({
         appSecret: config.appSecret,
         fiber,
@@ -129,19 +235,42 @@ try {
       for (const failure of result.failures) {
         console.error(`${failure.orderId}: ${failure.message}`)
       }
-    } catch (error) {
-      console.error(
-        error instanceof Error ? error.message : "order pass failed"
-      )
-    }
+    },
+    runPriceRefresh: async (state) => {
+      const price = await refreshPrice({
+        apiKey: config.coinGeckoApiKey,
+        now: new Date(),
+        state,
+      })
+      if (price.status === "stale") {
+        console.error(
+          `cached price is too old; quotes stay closed (${price.error ?? "unknown error"})`
+        )
+      } else if (price.error !== undefined) {
+        console.warn(`price poll failed; using cached tick: ${price.error}`)
+      }
+    },
+    runLiquidityRefresh: async (state) => {
+      const liquidity = await refreshLiquidity({
+        fiber,
+        now: new Date(),
+        state,
+      })
+      if (liquidity.status === "error" && liquidity.error !== undefined) {
+        console.warn(`liquidity poll failed: ${liquidity.error}`)
+      }
+    },
+    cleanup: async () => {
+      await eventListener?.close()
+    },
+    closeResources: async () => {
+      await closeDb()
+    },
+  })
+}
 
-    if (!stopped) {
-      await waitNextPass(config.pollMs)
-    }
-  }
-} finally {
-  await eventListener?.close()
-  await closeDb()
+if (import.meta.main) {
+  await main()
 }
 
 function loadRepoEnv(): void {
@@ -163,18 +292,4 @@ function loadRepoEnv(): void {
     }
     process.env[key] = value
   }
-}
-
-function waitNextPass(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => {
-      if (wakeWaiter === finish) wakeWaiter = null
-      resolve()
-    }, ms)
-    function finish(): void {
-      clearTimeout(timer)
-      resolve()
-    }
-    wakeWaiter = finish
-  })
 }
