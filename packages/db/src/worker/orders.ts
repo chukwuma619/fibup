@@ -10,6 +10,7 @@ import {
   lte,
   or,
   sql,
+  type SQL,
 } from "drizzle-orm"
 
 import {
@@ -264,9 +265,14 @@ export async function recordFiberStatus(
   return null
 }
 
-export async function expireUnpaidOrder(
+async function closeUnpaidOrder(
   id: string,
-  now: Date = new Date()
+  now: Date,
+  options: {
+    validate: (row: OrderRow) => void
+    fiberStatus?: (row: OrderRow) => OrderRow["fiberStatus"]
+    where: SQL | undefined
+  }
 ): Promise<WorkerOrder | null> {
   const row = await getOrderRow(id)
   if (row === null) return null
@@ -274,35 +280,46 @@ export async function expireUnpaidOrder(
   if (row.status !== "creating_invoice" && row.status !== "awaiting_payment") {
     return null
   }
-  if (row.quoteExpiresAt > now) {
-    throw new OrderConflict("quote has not expired")
+  options.validate(row)
+  const patch: OrderPatch = {
+    status: "expired",
+    invoiceClaimedAt: null,
+    nextCheckAt: null,
+    ...CLEARED_PREIMAGE,
+    updatedAt: now,
   }
-  if (row.fiberStatus === "Received" || row.fiberStatus === "Paid") {
-    throw new OrderConflict(
-      "a held or paid invoice cannot expire; cancel or settle it"
-    )
+  if (options.fiberStatus !== undefined) {
+    patch.fiberStatus = options.fiberStatus(row)
   }
-  const fiberStatus = row.fiberStatus === "Open" ? "Cancelled" : row.fiberStatus
-  const updated = await updateOrder(
-    id,
-    [row.status],
-    {
-      status: "expired",
-      fiberStatus,
-      invoiceClaimedAt: null,
-      nextCheckAt: null,
-      ...CLEARED_PREIMAGE,
-      updatedAt: now,
+  const updated = await updateOrder(id, [row.status], patch, options.where)
+  return notifyUpdated(updated)
+}
+
+export async function expireUnpaidOrder(
+  id: string,
+  now: Date = new Date()
+): Promise<WorkerOrder | null> {
+  return closeUnpaidOrder(id, now, {
+    validate(row) {
+      if (row.quoteExpiresAt > now) {
+        throw new OrderConflict("quote has not expired")
+      }
+      if (row.fiberStatus === "Received" || row.fiberStatus === "Paid") {
+        throw new OrderConflict(
+          "a held or paid invoice cannot expire; cancel or settle it"
+        )
+      }
     },
-    and(
+    fiberStatus: (row) =>
+      row.fiberStatus === "Open" ? "Cancelled" : row.fiberStatus,
+    where: and(
       lte(orders.quoteExpiresAt, now),
       or(
         isNull(orders.fiberStatus),
         inArray(orders.fiberStatus, ["Open", "Expired", "Cancelled"])
       )
-    )
-  )
-  return notifyUpdated(updated)
+    ),
+  })
 }
 
 /** An unpaid order whose invoice is already `Cancelled` or `Expired`. */
@@ -310,29 +327,16 @@ export async function sealUnpaidOrder(
   id: string,
   now: Date = new Date()
 ): Promise<WorkerOrder | null> {
-  const row = await getOrderRow(id)
-  if (row === null) return null
-  if (row.status === "expired") return toWorkerOrder(row)
-  if (row.status !== "creating_invoice" && row.status !== "awaiting_payment") {
-    return null
-  }
-  if (row.fiberStatus !== "Cancelled" && row.fiberStatus !== "Expired") {
-    throw new OrderConflict("only a cancelled or expired invoice can be sealed")
-  }
-  return notifyUpdated(
-    await updateOrder(
-      id,
-      [row.status],
-      {
-        status: "expired",
-        invoiceClaimedAt: null,
-        nextCheckAt: null,
-        ...CLEARED_PREIMAGE,
-        updatedAt: now,
-      },
-      inArray(orders.fiberStatus, ["Cancelled", "Expired"])
-    )
-  )
+  return closeUnpaidOrder(id, now, {
+    validate(row) {
+      if (row.fiberStatus !== "Cancelled" && row.fiberStatus !== "Expired") {
+        throw new OrderConflict(
+          "only a cancelled or expired invoice can be sealed"
+        )
+      }
+    },
+    where: inArray(orders.fiberStatus, ["Cancelled", "Expired"]),
+  })
 }
 
 export async function beginPurchase(
@@ -417,14 +421,24 @@ export async function markPurchasePendingRequery(
   )
 }
 
-export async function scheduleRequery(
+async function scheduleRetryCheck(
   id: string,
-  input: { nextCheckAt: Date; error?: string; now?: Date }
+  input: { nextCheckAt: Date; error?: string; now?: Date },
+  options: {
+    status: OrderStatus
+    providerStatus?: OrderRow["providerStatus"]
+  }
 ): Promise<WorkerOrder | null> {
   const now = input.now ?? new Date()
   const row = await getOrderRow(id)
-  if (row === null || row.status !== "purchasing") return null
-  const updated = await updateOrder(id, ["purchasing"], {
+  if (row === null || row.status !== options.status) return null
+  if (
+    options.providerStatus !== undefined &&
+    row.providerStatus !== options.providerStatus
+  ) {
+    return null
+  }
+  const updated = await updateOrder(id, [options.status], {
     nextCheckAt: input.nextCheckAt,
     attemptCount: row.attemptCount + 1,
     lastError:
@@ -432,6 +446,13 @@ export async function scheduleRequery(
     updatedAt: now,
   })
   return updated === null ? null : toWorkerOrder(updated)
+}
+
+export async function scheduleRequery(
+  id: string,
+  input: { nextCheckAt: Date; error?: string; now?: Date }
+): Promise<WorkerOrder | null> {
+  return scheduleRetryCheck(id, input, { status: "purchasing" })
 }
 
 export async function recordProviderResult(
@@ -597,18 +618,10 @@ export async function scheduleCaptureCheck(
   id: string,
   input: { nextCheckAt: Date; error?: string; now?: Date }
 ): Promise<WorkerOrder | null> {
-  const now = input.now ?? new Date()
-  const row = await getOrderRow(id)
-  if (row === null || row.status !== "reconciling") return null
-  if (row.providerStatus !== "pending") return null
-  const updated = await updateOrder(id, ["reconciling"], {
-    nextCheckAt: input.nextCheckAt,
-    attemptCount: row.attemptCount + 1,
-    lastError:
-      input.error === undefined ? row.lastError : errorText(input.error),
-    updatedAt: now,
+  return scheduleRetryCheck(id, input, {
+    status: "reconciling",
+    providerStatus: "pending",
   })
-  return updated === null ? null : toWorkerOrder(updated)
 }
 
 export async function completeCapturedDelivery(

@@ -8,6 +8,7 @@ import {
   isNotNull,
   isNull,
   sql,
+  type SQL,
 } from "drizzle-orm"
 
 import { lockQuote } from "@workspace/pricing"
@@ -216,13 +217,7 @@ export async function readOrder(
   id: string,
   capabilityToken: string
 ): Promise<PublicOrder | null> {
-  if (!isUuid(id)) return null
-  const row = await getPublicOrderRow(id)
-  if (row === null) return null
-  if (!capabilityTokenMatches(capabilityToken, row.capabilityTokenHash)) {
-    return null
-  }
-  return toPublicOrder(row)
+  return readOrderAuthorized(id, { capabilityToken })
 }
 
 export async function readOrderForUser(
@@ -347,53 +342,42 @@ export async function requestDemoPay(
   return { ok: true, order: toPublicOrder(row) }
 }
 
+async function countOpenHolds(filter: SQL): Promise<number> {
+  const rows = await getDb()
+    .select({ value: count() })
+    .from(orders)
+    .where(and(filter, inArray(orders.status, [...OPEN_HOLD_STATUSES])))
+  return Number(rows[0]?.value ?? 0)
+}
+
 async function assertOpenHoldCapacity(input: {
   userId?: string
   recipient: string
 }): Promise<void> {
   const payerId = input.userId?.trim() ?? ""
   if (payerId.length > 0) {
-    const payer = await getDb()
-      .select({ value: count() })
-      .from(orders)
-      .where(
-        and(
-          eq(orders.userId, payerId),
-          inArray(orders.status, [...OPEN_HOLD_STATUSES])
-        )
-      )
-    if (Number(payer[0]?.value ?? 0) >= MAX_OPEN_HOLDS_PER_PAYER) {
+    if (
+      (await countOpenHolds(eq(orders.userId, payerId))) >=
+      MAX_OPEN_HOLDS_PER_PAYER
+    ) {
       throw new OrderConflict(
         `You already have ${MAX_OPEN_HOLDS_PER_PAYER} open payments. Finish one before starting another.`
       )
     }
   } else {
-    const anonymous = await getDb()
-      .select({ value: count() })
-      .from(orders)
-      .where(
-        and(
-          isNull(orders.userId),
-          inArray(orders.status, [...OPEN_HOLD_STATUSES])
-        )
-      )
-    if (Number(anonymous[0]?.value ?? 0) >= MAX_OPEN_ANONYMOUS_HOLDS) {
+    if (
+      (await countOpenHolds(isNull(orders.userId))) >= MAX_OPEN_ANONYMOUS_HOLDS
+    ) {
       throw new OrderConflict(
         "Too many open payments right now. Wait for one to finish and try again."
       )
     }
   }
 
-  const recipient = await getDb()
-    .select({ value: count() })
-    .from(orders)
-    .where(
-      and(
-        eq(orders.recipient, input.recipient),
-        inArray(orders.status, [...OPEN_HOLD_STATUSES])
-      )
-    )
-  if (Number(recipient[0]?.value ?? 0) >= MAX_OPEN_HOLDS_PER_RECIPIENT) {
+  if (
+    (await countOpenHolds(eq(orders.recipient, input.recipient))) >=
+    MAX_OPEN_HOLDS_PER_RECIPIENT
+  ) {
     throw new OrderConflict(
       "This number or meter already has an open payment. Wait for it to finish before starting another."
     )
