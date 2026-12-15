@@ -1,7 +1,11 @@
 import { readOrder } from "@workspace/db/web"
 
 import { getOrderEventHub } from "@/lib/order-stream"
-import { errorResponse, placeTopupOrder } from "@/lib/orders-api"
+import {
+  errorResponse,
+  parseQuoteOrderInput,
+  placeTopupOrder,
+} from "@/lib/orders-api"
 import { serializeOrder } from "@/lib/serialize"
 
 export const dynamic = "force-dynamic"
@@ -11,19 +15,7 @@ const INVOICE_WAIT_MS = 4_000
 export async function POST(request: Request): Promise<Response> {
   try {
     const body = (await request.json()) as Record<string, unknown>
-    const created = await placeTopupOrder({
-      product: String(body.product ?? ""),
-      network: String(body.network ?? ""),
-      recipient: String(body.recipient ?? ""),
-      variationCode:
-        typeof body.variationCode === "string" ? body.variationCode : undefined,
-      amount: Number(body.amount),
-      currency: String(body.currency ?? ""),
-      deliverInMinutes:
-        body.deliverInMinutes !== undefined && body.deliverInMinutes !== null
-          ? Number(body.deliverInMinutes)
-          : undefined,
-    })
+    const created = await placeTopupOrder(parseQuoteOrderInput(body))
 
     let current = created.order
     const deadline = Date.now() + INVOICE_WAIT_MS

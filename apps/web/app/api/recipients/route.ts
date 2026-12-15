@@ -1,11 +1,7 @@
 import { createSavedRecipient, listSavedRecipients } from "@workspace/db/web"
-import {
-  isFiatCurrency,
-  type Network,
-  type Product,
-} from "@workspace/providers"
+import { type Network, type Product } from "@workspace/providers"
 
-import { errorResponse } from "@/lib/orders-api"
+import { errorResponse, requireCurrency } from "@/lib/orders-api"
 import { serializeSavedRecipient } from "@/lib/serialize"
 import { getServerSession } from "@/lib/session"
 
@@ -29,13 +25,7 @@ export async function POST(request: Request): Promise<Response> {
   }
   try {
     const body = (await request.json()) as Record<string, unknown>
-    const currency = String(body.currency ?? "")
-    if (!isFiatCurrency(currency)) {
-      return Response.json(
-        { error: "currency must be NGN, GHS, KES, GBP, EUR, or USD" },
-        { status: 400 }
-      )
-    }
+    const currency = requireCurrency(String(body.currency ?? ""))
     const created = await createSavedRecipient({
       userId: session.user.id,
       label: String(body.label ?? ""),

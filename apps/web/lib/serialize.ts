@@ -101,10 +101,14 @@ export type SerializedPayRequest = {
   createdAt: string
 }
 
-export function formatShannonsToCkb(shannons: bigint | string): string {
+export function formatShannonsToCkb(
+  shannons: bigint | string,
+  options?: { round?: boolean }
+): string {
   const value = typeof shannons === "bigint" ? shannons : BigInt(shannons)
-  const whole = value / SHANNONS_PER_CKB
-  const frac = (value % SHANNONS_PER_CKB).toString().padStart(8, "0")
+  const adjusted = options?.round ? value + 5_000n : value
+  const whole = adjusted / SHANNONS_PER_CKB
+  const frac = (adjusted % SHANNONS_PER_CKB).toString().padStart(8, "0")
   const trimmed = frac.slice(0, 4).replace(/0+$/, "")
   return trimmed.length > 0
     ? `${whole.toLocaleString("en-US")}.${trimmed}`

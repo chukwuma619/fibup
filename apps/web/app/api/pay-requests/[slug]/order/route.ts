@@ -1,6 +1,10 @@
 import { attachOrderToPayRequest, getPayRequestBySlug } from "@workspace/db/web"
 
-import { errorResponse, placeTopupOrder } from "@/lib/orders-api"
+import {
+  createdOrderResponse,
+  errorResponse,
+  placeTopupOrder,
+} from "@/lib/orders-api"
 import { getServerSession } from "@/lib/session"
 
 export const dynamic = "force-dynamic"
@@ -33,14 +37,7 @@ export async function POST(
       userId: session?.user.id,
     })
     await attachOrderToPayRequest(found.request.id, created.order.id)
-    return Response.json(
-      {
-        order: created.serialized,
-        capabilityToken: created.capabilityToken,
-        orderUrl: `/orders/${created.order.id}?token=${encodeURIComponent(created.capabilityToken)}`,
-      },
-      { status: 201 }
-    )
+    return createdOrderResponse(created)
   } catch (error) {
     return errorResponse(error)
   }

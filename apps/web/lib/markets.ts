@@ -61,15 +61,7 @@ export function isLanguage(
   )
 }
 
-export function isCurrency(
-  value: string | undefined | null
-): value is CurrencyCode {
-  return (
-    value !== undefined &&
-    value !== null &&
-    (CURRENCY_CODES as readonly string[]).includes(value)
-  )
-}
+export { isFiatCurrency as isCurrency } from "@workspace/providers/types"
 
 export function currencyForCountry(country: CountryCode): CurrencyCode {
   switch (country) {
