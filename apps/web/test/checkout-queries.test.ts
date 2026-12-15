@@ -18,13 +18,9 @@ import { insertPriceTick, upsertNodeLiquidity } from "@workspace/db/worker"
 
 let sessionResult: { user: { id: string } } | null = null
 
-mock.module("@/lib/session", () => ({
-  getServerSession: async () => sessionResult,
-}))
-
-const { placeTopupOrder, previewQuote } = await import("@/lib/orders-api")
-const { POST: postPayRequestOrder } =
-  await import("@/app/api/pay-requests/[slug]/order/route")
+let placeTopupOrder: typeof import("@/lib/orders-api").placeTopupOrder
+let previewQuote: typeof import("@/lib/orders-api").previewQuote
+let postPayRequestOrder: typeof import("@/app/api/pay-requests/[slug]/order/route").POST
 
 function instrumentQueries(db: TestDatabase) {
   const client = db.client
@@ -71,6 +67,22 @@ function instrumentQueries(db: TestDatabase) {
 let db: TestDatabase
 
 beforeAll(async () => {
+  mock.module("next/headers", () => ({
+    headers: async () => new Headers(),
+    cookies: async () => ({
+      get: () => undefined,
+    }),
+  }))
+  mock.module("@/lib/auth", () => ({
+    auth: {
+      api: {
+        getSession: async () => sessionResult,
+      },
+    },
+  }))
+  ;({ placeTopupOrder, previewQuote } = await import("@/lib/orders-api"))
+  ;({ POST: postPayRequestOrder } =
+    await import("@/app/api/pay-requests/[slug]/order/route"))
   db = await openTestDatabase()
 })
 

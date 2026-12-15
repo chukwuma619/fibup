@@ -80,7 +80,7 @@ try {
 }
 
 console.info(
-  `Fibup worker polling ${config.fiberRpcUrl} every ${config.pollMs}ms (hold=${config.holdDeadlineMs}ms)`
+  `Fibup worker polling ${config.fiberRpcUrl} every ${config.pollMs}ms (hold=${config.holdDeadlineMs}ms, concurrency=${config.concurrency})`
 )
 
 try {
@@ -124,6 +124,7 @@ try {
         currency: config.currency,
         hashAlgorithm: config.hashAlgorithm,
         holdWindowMs: config.holdDeadlineMs,
+        concurrency: config.concurrency,
         now: new Date(),
       })
       for (const failure of result.failures) {
