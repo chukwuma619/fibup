@@ -26,7 +26,7 @@ import {
   type SerializedPayRequest,
   type SerializedSavedRecipient,
 } from "@/lib/serialize"
-import { resolveSlugFromLegacyQuery } from "@/lib/store-catalog"
+import { resolveSlugFromLegacyQuery } from "@/lib/catalog-index"
 import { cn } from "@/lib/utils"
 
 function statusBadgeVariant(
