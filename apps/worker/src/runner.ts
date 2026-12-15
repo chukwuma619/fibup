@@ -10,6 +10,7 @@ import { finishRefunds, settlePending } from "./jobs/settle.ts"
 import { DEFAULT_HOLD_DEADLINE_MS } from "./lib/hold-window.ts"
 import {
   emptyResult,
+  normalizeConcurrency,
   type JobContext,
   type RunOnceInput,
   type RunOnceResult,
@@ -29,11 +30,13 @@ export async function runOnce(input: RunOnceInput): Promise<RunOnceResult> {
     currency: input.currency ?? "Fibt",
     hashAlgorithm: input.hashAlgorithm ?? "ckb_hash",
     holdWindowMs: input.holdWindowMs ?? DEFAULT_HOLD_DEADLINE_MS,
+    concurrency: normalizeConcurrency(input.concurrency),
     seenOrderIds: new Set<string>(),
     now: input.now ?? new Date(),
     result: emptyResult(),
   }
 
+  await createInvoices(ctx)
   await expireUnpaidOrders(ctx)
   await watchAwaitingPayment(ctx)
   await requeryPurchasing(ctx)
@@ -41,7 +44,6 @@ export async function runOnce(input: RunOnceInput): Promise<RunOnceResult> {
   await settlePending(ctx)
   await finishRefunds(ctx)
   await reconcileCaptured(ctx)
-  await createInvoices(ctx)
   await processDemoBuyer(ctx)
   return ctx.result
 }

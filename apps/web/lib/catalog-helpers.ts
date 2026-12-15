@@ -12,7 +12,7 @@ import {
   convertMoney,
   currencyForCountry,
   faceFee,
-  intlLocale,
+  formatMoney,
   toNgn,
   type CountryCode,
   type CurrencyCode,
@@ -164,11 +164,14 @@ export function priceRangeLabel(
   const format = (amount: number) => {
     const converted = convertMoney(amount, native, target)
     const small = Math.abs(converted) > 0 && Math.abs(converted) < 1
-    return new Intl.NumberFormat(intlLocale(lang), {
-      style: "currency",
-      currency: target,
-      maximumFractionDigits: small ? 2 : 0,
-    }).format(small ? converted : Math.round(converted))
+    return formatMoney(
+      small ? converted : Math.round(converted),
+      target,
+      lang,
+      {
+        maximumFractionDigits: small ? 2 : 0,
+      }
+    )
   }
 
   if (product.subCategory === "gift-card" && product.denominations?.length) {

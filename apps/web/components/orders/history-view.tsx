@@ -19,7 +19,7 @@ import { useLocale } from "@/components/locale-provider"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { toast } from "@/components/ui/toast"
-import { formatMoney, intlLocale, isCurrency } from "@/lib/markets"
+import { formatDateTime, formatMoney, isCurrency } from "@/lib/markets"
 import {
   formatNgn,
   type SerializedOrder,
@@ -245,10 +245,7 @@ export function HistoryView({
                       suppressHydrationWarning
                       className="tabular-nums"
                     >
-                      {new Intl.DateTimeFormat(intlLocale(lang), {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                      }).format(new Date(order.createdAt))}
+                      {formatDateTime(order.createdAt, lang)}
                     </time>
                   </div>
                 </div>
