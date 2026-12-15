@@ -643,7 +643,7 @@ export async function completeCapturedDelivery(
   return notifyUpdated(updated)
 }
 
-export const CAPTURE_MAKEGOOD =
+const CAPTURE_MAKEGOOD =
   "Provider failed after the Fiber payment was captured. Fibup owes a make-good from its float."
 
 export async function markCaptureFailed(
@@ -865,25 +865,6 @@ export async function listUnpaidQuoteExpired(
           isNull(orders.fiberStatus),
           inArray(orders.fiberStatus, ["Open", "Expired", "Cancelled"])
         )
-      )
-    )
-    .orderBy(asc(orders.createdAt))
-    .limit(limit)
-  return rows.map(toWorkerOrder)
-}
-
-export async function listLatePayments(
-  now: Date,
-  limit = 100
-): Promise<WorkerOrder[]> {
-  const rows = await getDb()
-    .select()
-    .from(orders)
-    .where(
-      and(
-        eq(orders.status, "awaiting_payment"),
-        eq(orders.fiberStatus, "Received"),
-        lte(orders.quoteExpiresAt, now)
       )
     )
     .orderBy(asc(orders.createdAt))
