@@ -1,3 +1,4 @@
+import { DEFAULT_USD_TO_NGN } from "@workspace/providers/catalog"
 import { FIAT_CURRENCIES, type FiatCurrency } from "@workspace/providers/types"
 
 /**
@@ -26,7 +27,7 @@ export type LocaleSource = "manual" | "browser" | "accept-language"
 /** Local currency units per 1 USD. NGN is only the fallback when a live tick is missing. */
 export const UNITS_PER_USD: Record<CurrencyCode, number> = {
   USD: 1,
-  NGN: 1580,
+  NGN: DEFAULT_USD_TO_NGN,
   GHS: 15.4,
   KES: 129,
   GBP: 0.79,
