@@ -1,0 +1,1 @@
+CREATE INDEX "orders_awaiting_payment_due_idx" ON "orders" USING btree ("created_at") WHERE "orders"."status" = 'awaiting_payment';

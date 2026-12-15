@@ -8,6 +8,7 @@ import {
   isNull,
   lt,
   lte,
+  ne,
   or,
   sql,
 } from "drizzle-orm"
@@ -795,6 +796,29 @@ export async function listByStatus(
     .select()
     .from(orders)
     .where(eq(orders.status, status))
+    .orderBy(asc(orders.createdAt))
+    .limit(limit)
+  return rows.map(toWorkerOrder)
+}
+
+export async function listAwaitingPaymentDue(
+  now: Date,
+  limit = 100
+): Promise<WorkerOrder[]> {
+  const rows = await getDb()
+    .select()
+    .from(orders)
+    .where(
+      and(
+        eq(orders.status, "awaiting_payment"),
+        or(
+          isNull(orders.fiberStatus),
+          ne(orders.fiberStatus, "Received"),
+          isNull(orders.deliverAt),
+          lte(orders.deliverAt, now)
+        )
+      )
+    )
     .orderBy(asc(orders.createdAt))
     .limit(limit)
   return rows.map(toWorkerOrder)

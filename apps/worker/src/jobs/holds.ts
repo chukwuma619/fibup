@@ -1,6 +1,6 @@
 import {
   expireUnpaidOrder,
-  listByStatus,
+  listAwaitingPaymentDue,
   listUnpaidQuoteExpired,
   recordFiberStatus,
   sealUnpaidOrder,
@@ -22,7 +22,7 @@ export async function expireUnpaidOrders(ctx: JobContext): Promise<void> {
 }
 
 export async function watchAwaitingPayment(ctx: JobContext): Promise<void> {
-  const orders = (await listByStatus("awaiting_payment")).filter(
+  const orders = (await listAwaitingPaymentDue(ctx.now)).filter(
     (order) => !ctx.seenOrderIds.has(order.id)
   )
   await runEach(orders, ctx.result, (order) => watch(ctx, order))

@@ -6,6 +6,7 @@ import {
   PROVIDER_NAMES,
 } from "@workspace/providers"
 import type { TopupStatus } from "@workspace/providers"
+import { sql } from "drizzle-orm"
 import {
   bigint,
   doublePrecision,
@@ -222,6 +223,9 @@ export const orders = pgTable(
     index("orders_pay_request_id_idx").on(table.payRequestId),
     index("orders_demo_pay_status_idx").on(table.demoPayStatus),
     index("orders_status_created_at_idx").on(table.status, table.createdAt),
+    index("orders_awaiting_payment_due_idx")
+      .on(table.createdAt)
+      .where(sql`${table.status} = 'awaiting_payment'`),
     index("orders_status_next_check_at_idx").on(
       table.status,
       table.nextCheckAt
