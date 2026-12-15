@@ -20,6 +20,7 @@ export type {
 export { getNodeLiquidity } from "./liquidity.ts"
 export {
   MAX_SCHEDULE_LEAD_MS,
+  countOrdersForUser,
   createOrder,
   listOrdersForUser,
   readOrder,

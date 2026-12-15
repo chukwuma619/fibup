@@ -23,14 +23,24 @@ export async function settlePending(ctx: JobContext): Promise<void> {
   const orders = (await listSettlingActive()).filter(
     (order) => !ctx.seenOrderIds.has(order.id)
   )
-  await runEach(orders, ctx.result, (order) => settleOrder(ctx, order))
+  await runEach(
+    orders,
+    ctx.result,
+    (order) => settleOrder(ctx, order),
+    ctx.concurrency
+  )
 }
 
 export async function finishRefunds(ctx: JobContext): Promise<void> {
   const orders = (await listByStatus("refunding")).filter(
     (order) => !ctx.seenOrderIds.has(order.id)
   )
-  await runEach(orders, ctx.result, (order) => finishRefund(ctx, order))
+  await runEach(
+    orders,
+    ctx.result,
+    (order) => finishRefund(ctx, order),
+    ctx.concurrency
+  )
 }
 
 export async function settleOrder(
