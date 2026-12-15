@@ -1,0 +1,2 @@
+CREATE INDEX "orders_open_hold_recipient_idx" ON "orders" USING btree ("recipient") WHERE "orders"."status" in ('creating_invoice', 'awaiting_payment', 'purchasing', 'settling', 'refunding', 'reconciling');--> statement-breakpoint
+CREATE INDEX "orders_open_hold_user_id_idx" ON "orders" USING btree ("user_id") WHERE "orders"."status" in ('creating_invoice', 'awaiting_payment', 'purchasing', 'settling', 'refunding', 'reconciling');

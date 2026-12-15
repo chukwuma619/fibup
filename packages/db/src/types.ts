@@ -45,6 +45,7 @@ export type NewOrder = {
   fee: number
   amountNgn: number
   priceTickId: string
+  priceTick?: PriceTick
   provider: ProviderName
   userId?: string
   payRequestId?: string

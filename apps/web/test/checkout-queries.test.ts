@@ -1,0 +1,214 @@
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  mock,
+  test,
+} from "bun:test"
+
+import { openTestDatabase, type TestDatabase } from "@workspace/db/testing"
+import {
+  attachOrderToPayRequest,
+  createOrder,
+  createPayRequest,
+} from "@workspace/db/web"
+import { insertPriceTick, upsertNodeLiquidity } from "@workspace/db/worker"
+
+let sessionResult: { user: { id: string } } | null = null
+
+mock.module("@/lib/session", () => ({
+  getServerSession: async () => sessionResult,
+}))
+
+const { placeTopupOrder, previewQuote } = await import("@/lib/orders-api")
+const { POST: postPayRequestOrder } =
+  await import("@/app/api/pay-requests/[slug]/order/route")
+
+function instrumentQueries(db: TestDatabase) {
+  const client = db.client
+  const originalQuery = client.query.bind(client)
+  const queries: string[] = []
+  let inFlight = 0
+  let peakConcurrency = 0
+
+  client.query = (async (
+    queryText: string,
+    ...rest: unknown[]
+  ): Promise<unknown> => {
+    queries.push(queryText)
+    inFlight += 1
+    if (inFlight > peakConcurrency) {
+      peakConcurrency = inFlight
+    }
+    try {
+      return await (originalQuery as (...args: unknown[]) => Promise<unknown>)(
+        queryText,
+        ...rest
+      )
+    } finally {
+      inFlight -= 1
+    }
+  }) as typeof client.query
+
+  return {
+    queries,
+    get peakConcurrency() {
+      return peakConcurrency
+    },
+    reset() {
+      queries.length = 0
+      inFlight = 0
+      peakConcurrency = 0
+    },
+    restore() {
+      client.query = originalQuery
+    },
+  }
+}
+
+let db: TestDatabase
+
+beforeAll(async () => {
+  db = await openTestDatabase()
+})
+
+beforeEach(async () => {
+  await db.reset()
+  sessionResult = null
+})
+
+afterAll(async () => {
+  await db.close()
+})
+
+async function seedMarket(now = new Date()) {
+  const tick = await insertPriceTick({
+    coingeckoUsd: 0.004,
+    coingeckoNgn: 6.4,
+    binanceCkbUsdt: 0.004,
+    fetchedAt: now,
+  })
+  await upsertNodeLiquidity({
+    asset: "CKB",
+    maxInboundShannons: 500_000_000_000n,
+    totalInboundShannons: 500_000_000_000n,
+    totalOutboundShannons: 100_000_000_000n,
+    readyChannels: 2,
+    checkedAt: now,
+  })
+  return tick
+}
+
+describe("web checkout query ceilings", () => {
+  test("previewQuote runs freshPriceTick and getNodeLiquidity concurrently without leaking rawTick", async () => {
+    await seedMarket()
+    const trace = instrumentQueries(db)
+    try {
+      const preview = await previewQuote({
+        product: "airtime",
+        network: "mtn",
+        recipient: "08011111111",
+        amount: 1000,
+        currency: "NGN",
+      })
+      expect(trace.queries.length).toBe(2)
+      expect(trace.peakConcurrency).toBe(2)
+      expect("rawTick" in preview).toBe(false)
+      expect(preview.hasCapacity).toBe(true)
+    } finally {
+      trace.restore()
+    }
+  })
+
+  test("placeTopupOrder executes at most 5 SQL queries across 4 round trips", async () => {
+    await seedMarket()
+    const trace = instrumentQueries(db)
+    try {
+      const placed = await placeTopupOrder({
+        product: "airtime",
+        network: "mtn",
+        recipient: "08011111112",
+        amount: 1000,
+        currency: "NGN",
+      })
+      expect(placed.order.recipient).toBe("08011111112")
+      expect(placed.capabilityToken.length).toBeGreaterThan(10)
+      expect(trace.queries.length).toBeLessThanOrEqual(5)
+      expect(trace.queries.length).toBe(5)
+      expect(trace.peakConcurrency).toBe(2)
+    } finally {
+      trace.restore()
+    }
+  })
+
+  test("POST /api/pay-requests/[slug]/order executes at most 7 SQL queries and skips latestOrder", async () => {
+    const now = new Date()
+    const tick = await seedMarket(now)
+
+    const payRequest = await createPayRequest({
+      requesterName: "Chidi",
+      product: "airtime",
+      network: "mtn",
+      recipient: "08011111113",
+      currency: "NGN",
+      amount: 1000,
+      now,
+    })
+
+    // Seed a prior terminal order attached as latestOrderId to ensure the
+    // checkout route does not spend a query fetching it.
+    const prior = await createOrder({
+      product: "airtime",
+      network: "mtn",
+      recipient: "08011111114",
+      currency: "NGN",
+      amount: 1000,
+      fee: 0,
+      amountNgn: 1000,
+      priceTickId: tick.id,
+      priceTick: tick,
+      payRequestId: payRequest.id,
+      provider: "mock",
+      quotedAt: now,
+      now,
+    })
+    await db.client.query(
+      `UPDATE orders SET status = 'expired' WHERE id = $1`,
+      [prior.order.id]
+    )
+    await attachOrderToPayRequest(payRequest.id, prior.order.id, now)
+
+    const trace = instrumentQueries(db)
+    try {
+      const response = await postPayRequestOrder(
+        new Request(
+          `http://localhost:3000/api/pay-requests/${payRequest.slug}/order`,
+          { method: "POST" }
+        ),
+        { params: Promise.resolve({ slug: payRequest.slug }) }
+      )
+      expect(response.status).toBe(201)
+      const body = (await response.json()) as {
+        order: { id: string; payRequestId: string | null }
+        capabilityToken: string
+        orderUrl: string
+      }
+      expect(body.order.payRequestId).toBe(payRequest.id)
+      expect(body.capabilityToken.length).toBeGreaterThan(10)
+      expect(body.orderUrl).toContain(`/orders/${body.order.id}?token=`)
+
+      expect(trace.queries.length).toBeLessThanOrEqual(7)
+      expect(trace.queries.length).toBe(7)
+      expect(trace.peakConcurrency).toBe(2)
+      expect(
+        trace.queries.some((q) =>
+          /from "orders".*where "orders"\."id"/i.test(q)
+        )
+      ).toBe(false)
+    } finally {
+      trace.restore()
+    }
+  })
+})

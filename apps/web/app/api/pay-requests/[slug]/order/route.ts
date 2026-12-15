@@ -11,7 +11,10 @@ export async function POST(
 ): Promise<Response> {
   try {
     const { slug } = await context.params
-    const found = await getPayRequestBySlug(slug)
+    const [found, session] = await Promise.all([
+      getPayRequestBySlug(slug, { includeLatestOrder: false }),
+      getServerSession(),
+    ])
     if (found === null) {
       return Response.json({ error: "Pay request not found" }, { status: 404 })
     }
@@ -21,7 +24,6 @@ export async function POST(
         { status: 409 }
       )
     }
-    const session = await getServerSession()
     const created = await placeTopupOrder({
       product: found.request.product,
       network: found.request.network,

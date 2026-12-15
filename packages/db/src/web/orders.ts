@@ -4,9 +4,9 @@ import {
   desc,
   eq,
   gte,
-  inArray,
   isNotNull,
   isNull,
+  or,
   sql,
 } from "drizzle-orm"
 
@@ -20,14 +20,13 @@ import {
 import { getDb } from "../client.ts"
 import { OrderConflict } from "../errors.ts"
 import { notifyOrderEvent } from "../events.ts"
-import { getPublicOrderRow } from "../internal.ts"
+import { getPublicOrderRow, type PublicOrderRow } from "../internal.ts"
 import { publicOrderColumns } from "../order-columns.ts"
 import {
   capabilityTokenMatches,
   hashCapabilityToken,
   isUuid,
   newCapabilityToken,
-  requiredRow,
   toPriceTick,
   toPublicOrder,
 } from "../mappers.ts"
@@ -39,15 +38,26 @@ import {
   OPEN_HOLD_STATUSES,
 } from "../limits.ts"
 import { orders, priceTicks, type FiberAsset } from "../schema/index.ts"
-import type { NewOrder, PublicOrder } from "../types.ts"
+import type { NewOrder, PriceTick, PublicOrder } from "../types.ts"
 
 export const MAX_SCHEDULE_LEAD_MS = 50 * 60 * 1_000
+
+const openHoldStatusSql = sql.raw(
+  OPEN_HOLD_STATUSES.map((status) => `'${status}'`).join(", ")
+)
 
 function columnIdent(column: { name: string }) {
   return sql.identifier(column.name)
 }
 
-function insertedOrderId(result: unknown): string | undefined {
+const returningPublicOrderColumns = sql.join(
+  Object.entries(publicOrderColumns).map(
+    ([key, column]) => sql`${columnIdent(column)} as ${sql.identifier(key)}`
+  ),
+  sql`, `
+)
+
+function firstReturnedRow<T>(result: unknown): T | undefined {
   const rows = Array.isArray(result)
     ? result
     : typeof result === "object" &&
@@ -57,9 +67,7 @@ function insertedOrderId(result: unknown): string | undefined {
       ? result.rows
       : []
   const row = rows[0]
-  if (typeof row !== "object" || row === null || !("id" in row))
-    return undefined
-  return typeof row.id === "string" ? row.id : undefined
+  return typeof row === "object" && row !== null ? (row as T) : undefined
 }
 const DEMO_PAY_WINDOW_MS = 10 * 60 * 1_000
 const DEMO_PAY_MAX_PER_WINDOW = 15
@@ -111,16 +119,24 @@ export async function createOrder(
     }
   }
 
-  const ticks = await getDb()
-    .select()
-    .from(priceTicks)
-    .where(eq(priceTicks.id, input.priceTickId))
-    .limit(1)
-  const tick = ticks[0]
-  if (tick === undefined) {
-    throw new OrderConflict("price tick does not exist")
+  let stored: PriceTick
+  if (
+    input.priceTick !== undefined &&
+    input.priceTick.id === input.priceTickId
+  ) {
+    stored = input.priceTick
+  } else {
+    const ticks = await getDb()
+      .select()
+      .from(priceTicks)
+      .where(eq(priceTicks.id, input.priceTickId))
+      .limit(1)
+    const tick = ticks[0]
+    if (tick === undefined) {
+      throw new OrderConflict("price tick does not exist")
+    }
+    stored = toPriceTick(tick)
   }
-  const stored = toPriceTick(tick)
   const quote = lockQuote({
     amountNgn: input.amountNgn,
     tick: {
@@ -144,7 +160,7 @@ export async function createOrder(
   // Name only the columns fibup_web may insert. Drizzle's insert lists every
   // column as DEFAULT, and Postgres then rejects the statement because the
   // website role cannot write Fiber secret columns.
-  const inserted = await getDb().execute<{ id: string }>(sql`
+  const inserted = await getDb().execute<PublicOrderRow>(sql`
     insert into ${orders} (
       ${columnIdent(orders.capabilityTokenHash)},
       ${columnIdent(orders.userId)},
@@ -194,16 +210,12 @@ export async function createOrder(
       ${now},
       ${now}
     )
-    returning ${columnIdent(orders.id)}
+    returning ${returningPublicOrderColumns}
   `)
-  const insertedId = insertedOrderId(inserted)
-  if (insertedId === undefined) {
+  const row = firstReturnedRow<PublicOrderRow>(inserted)
+  if (row === undefined) {
     throw new OrderConflict("order insert returned no row")
   }
-  const row = requiredRow(
-    (await getPublicOrderRow(insertedId)) ?? undefined,
-    "order insert returned no row"
-  )
   await notifyOrderEvent({
     orderId: row.id,
     status: row.status,
@@ -352,48 +364,41 @@ async function assertOpenHoldCapacity(input: {
   recipient: string
 }): Promise<void> {
   const payerId = input.userId?.trim() ?? ""
-  if (payerId.length > 0) {
-    const payer = await getDb()
-      .select({ value: count() })
-      .from(orders)
-      .where(
-        and(
-          eq(orders.userId, payerId),
-          inArray(orders.status, [...OPEN_HOLD_STATUSES])
-        )
+  const isSignedIn = payerId.length > 0
+  const payerCondition = isSignedIn
+    ? eq(orders.userId, payerId)
+    : isNull(orders.userId)
+  const recipientCondition = eq(orders.recipient, input.recipient)
+
+  const rows = await getDb()
+    .select({
+      payerCount: sql<number>`count(*) filter (where ${payerCondition})::int`,
+      recipientCount: sql<number>`count(*) filter (where ${recipientCondition})::int`,
+    })
+    .from(orders)
+    .where(
+      and(
+        sql`${orders.status} in (${openHoldStatusSql})`,
+        or(payerCondition, recipientCondition)
       )
-    if (Number(payer[0]?.value ?? 0) >= MAX_OPEN_HOLDS_PER_PAYER) {
+    )
+
+  const payerCount = Number(rows[0]?.payerCount ?? 0)
+  const recipientCount = Number(rows[0]?.recipientCount ?? 0)
+
+  if (isSignedIn) {
+    if (payerCount >= MAX_OPEN_HOLDS_PER_PAYER) {
       throw new OrderConflict(
         `You already have ${MAX_OPEN_HOLDS_PER_PAYER} open payments. Finish one before starting another.`
       )
     }
-  } else {
-    const anonymous = await getDb()
-      .select({ value: count() })
-      .from(orders)
-      .where(
-        and(
-          isNull(orders.userId),
-          inArray(orders.status, [...OPEN_HOLD_STATUSES])
-        )
-      )
-    if (Number(anonymous[0]?.value ?? 0) >= MAX_OPEN_ANONYMOUS_HOLDS) {
-      throw new OrderConflict(
-        "Too many open payments right now. Wait for one to finish and try again."
-      )
-    }
+  } else if (payerCount >= MAX_OPEN_ANONYMOUS_HOLDS) {
+    throw new OrderConflict(
+      "Too many open payments right now. Wait for one to finish and try again."
+    )
   }
 
-  const recipient = await getDb()
-    .select({ value: count() })
-    .from(orders)
-    .where(
-      and(
-        eq(orders.recipient, input.recipient),
-        inArray(orders.status, [...OPEN_HOLD_STATUSES])
-      )
-    )
-  if (Number(recipient[0]?.value ?? 0) >= MAX_OPEN_HOLDS_PER_RECIPIENT) {
+  if (recipientCount >= MAX_OPEN_HOLDS_PER_RECIPIENT) {
     throw new OrderConflict(
       "This number or meter already has an open payment. Wait for it to finish before starting another."
     )

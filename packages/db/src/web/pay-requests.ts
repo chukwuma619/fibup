@@ -67,8 +67,13 @@ export async function createPayRequest(
   )
 }
 
+export type GetPayRequestOptions = {
+  includeLatestOrder?: boolean
+}
+
 export async function getPayRequestBySlug(
-  slug: string
+  slug: string,
+  options?: GetPayRequestOptions
 ): Promise<PayRequestWithOrder | null> {
   const clean = slug.trim()
   if (clean.length === 0 || clean.length > 64) return null
@@ -80,7 +85,8 @@ export async function getPayRequestBySlug(
   const row = rows[0]
   if (row === undefined) return null
   let latestOrder: PublicOrder | null = null
-  if (row.latestOrderId !== null) {
+  const includeLatestOrder = options?.includeLatestOrder ?? true
+  if (includeLatestOrder && row.latestOrderId !== null) {
     const orderRows = await getDb()
       .select(publicOrderColumns)
       .from(orders)
