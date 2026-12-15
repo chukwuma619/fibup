@@ -293,16 +293,97 @@ export function splitLocalePath(pathname: string): {
   return { rest: pathname.length > 0 ? pathname : "/" }
 }
 
+const MAX_FORMATTER_CACHE_SIZE = 128
+
+const numberFormatCache = new Map<string, Intl.NumberFormat>()
+const dateTimeFormatCache = new Map<string, Intl.DateTimeFormat>()
+
+export type FormatMoneyOptions = {
+  minimumFractionDigits?: number
+  maximumFractionDigits?: number
+}
+
+export type FormatDateTimeOptions = {
+  dateStyle?: Intl.DateTimeFormatOptions["dateStyle"]
+  timeStyle?: Intl.DateTimeFormatOptions["timeStyle"]
+}
+
+function getCachedNumberFormat(
+  locale: string,
+  currency: CurrencyCode,
+  options?: FormatMoneyOptions
+): Intl.NumberFormat {
+  const minimumFractionDigits = options?.minimumFractionDigits
+  const maximumFractionDigits =
+    options?.maximumFractionDigits ??
+    (minimumFractionDigits !== undefined
+      ? Math.max(0, minimumFractionDigits)
+      : 0)
+  const key = `${locale}|${currency}|${minimumFractionDigits ?? ""}|${maximumFractionDigits}`
+  const cached = numberFormatCache.get(key)
+  if (cached) return cached
+
+  const formatOptions: Intl.NumberFormatOptions = {
+    style: "currency",
+    currency,
+    maximumFractionDigits,
+  }
+  if (minimumFractionDigits !== undefined) {
+    formatOptions.minimumFractionDigits = minimumFractionDigits
+  }
+  const formatter = new Intl.NumberFormat(locale, formatOptions)
+  if (numberFormatCache.size >= MAX_FORMATTER_CACHE_SIZE) {
+    const oldestKey = numberFormatCache.keys().next().value
+    if (oldestKey !== undefined) {
+      numberFormatCache.delete(oldestKey)
+    }
+  }
+  numberFormatCache.set(key, formatter)
+  return formatter
+}
+
+function getCachedDateTimeFormat(
+  locale: string,
+  options?: FormatDateTimeOptions
+): Intl.DateTimeFormat {
+  const dateStyle = options?.dateStyle ?? "medium"
+  const timeStyle = options?.timeStyle ?? "short"
+  const key = `${locale}|${dateStyle}|${timeStyle}`
+  const cached = dateTimeFormatCache.get(key)
+  if (cached) return cached
+
+  const formatter = new Intl.DateTimeFormat(locale, {
+    dateStyle,
+    timeStyle,
+  })
+  if (dateTimeFormatCache.size >= MAX_FORMATTER_CACHE_SIZE) {
+    const oldestKey = dateTimeFormatCache.keys().next().value
+    if (oldestKey !== undefined) {
+      dateTimeFormatCache.delete(oldestKey)
+    }
+  }
+  dateTimeFormatCache.set(key, formatter)
+  return formatter
+}
+
 export function formatMoney(
   amount: number,
   currency: CurrencyCode,
-  lang: LanguageCode
+  lang: LanguageCode,
+  options?: FormatMoneyOptions
 ): string {
-  return new Intl.NumberFormat(intlLocale(lang), {
-    style: "currency",
-    currency,
-    maximumFractionDigits: 0,
-  }).format(amount)
+  return getCachedNumberFormat(intlLocale(lang), currency, options).format(
+    amount
+  )
+}
+
+export function formatDateTime(
+  date: Date | string | number,
+  lang: LanguageCode,
+  options?: FormatDateTimeOptions
+): string {
+  const value = date instanceof Date ? date : new Date(date)
+  return getCachedDateTimeFormat(intlLocale(lang), options).format(value)
 }
 
 export function convertMoney(
