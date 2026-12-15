@@ -15,7 +15,7 @@ import {
   type RunOnceResult,
 } from "./types.ts"
 
-export type { WorkerFailure, WorkerProviders, RunOnceResult } from "./types.ts"
+export type { WorkerProviders, RunOnceResult } from "./types.ts"
 
 const DEFAULT_DEMO_BUYER_CAP = 5_000_000_000n
 

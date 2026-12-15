@@ -8,7 +8,7 @@ import type { Provider, ProviderName } from "@workspace/providers"
 
 export type WorkerProviders = Partial<Record<ProviderName, Provider>>
 
-export type WorkerFailure = {
+type WorkerFailure = {
   orderId: string
   message: string
 }

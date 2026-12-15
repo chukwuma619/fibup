@@ -1,5 +1,5 @@
 export const REQUERY_BASE_MS = 5_000
-export const REQUERY_MAX_MS = 30_000
+const REQUERY_MAX_MS = 30_000
 export const INVOICE_RETRY_MS = 5_000
 
 export function nextRequeryAt(attemptCount: number, now: Date): Date {

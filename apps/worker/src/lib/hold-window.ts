@@ -9,10 +9,10 @@ import {
  */
 const CHANNEL_CHECK_MS = 60_000
 
-export const TLC_SAFETY_MS = MIN_FINAL_EXPIRY_DELTA_MS + CHANNEL_CHECK_MS
+const TLC_SAFETY_MS = MIN_FINAL_EXPIRY_DELTA_MS + CHANNEL_CHECK_MS
 
 /** Buffer for clock skew, routing latency, polling lag, and settle RPC round-trip. */
-export const TLC_SAFETY_BUFFER_MS = 20 * 60 * 1000
+const TLC_SAFETY_BUFFER_MS = 20 * 60 * 1000
 
 /** Maximum hold deadline that still leaves a 20-minute buffer before Fiber's safety window. */
 export const MAX_SAFE_HOLD_MS =

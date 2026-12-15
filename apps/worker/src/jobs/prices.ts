@@ -10,7 +10,7 @@ import {
   type PriceFetch,
 } from "@workspace/pricing"
 
-export type PriceRefreshStatus = "cached" | "stored" | "stale"
+type PriceRefreshStatus = "cached" | "stored" | "stale"
 
 export type PriceRefreshResult = {
   status: PriceRefreshStatus

@@ -27,8 +27,7 @@ import {
 export type StoreCategory =
   "all" | "phone-refill" | "esim" | "gift-cards" | "bills"
 
-export type ProductSubCategory =
-  "telco" | "esim" | "gift-card" | "electricity" | "tv"
+type ProductSubCategory = "telco" | "esim" | "gift-card" | "electricity" | "tv"
 
 export type ProductPlan = {
   code: string
@@ -38,7 +37,7 @@ export type ProductPlan = {
   tag?: string
 }
 
-export type GiftDenomination = {
+type GiftDenomination = {
   code: string
   label: string
   amountNgn: number
@@ -82,7 +81,7 @@ export const STORE_CATEGORIES: readonly {
   { id: "bills", label: "Bills & Utilities" },
 ]
 
-export const USD_TO_NGN = 1580
+const USD_TO_NGN = 1580
 export const DEFAULT_NGN_PER_CKB = 16.5
 
 const USD_GIFT_DENOMINATIONS: readonly GiftDenomination[] = [
@@ -879,7 +878,7 @@ export const POPULAR_BY_COUNTRY: Record<CountryCode, readonly string[]> = {
   fr: ["orange-france", "sfr-france", "bouygues-france", "canal-plus"],
 }
 
-export function productMarket(product: StoreProduct): CountryCode | "all" {
+function productMarket(product: StoreProduct): CountryCode | "all" {
   if (product.market) return product.market
   if (product.country === "Nigeria") return "ng"
   return "all"
@@ -1105,7 +1104,7 @@ export function phoneIsValid(country: CountryCode, raw: string): boolean {
   return digits.length >= 10 && digits.length <= 16
 }
 
-export function detectNigerianCarrier(rawPhone: string): StoreProduct | null {
+function detectNigerianCarrier(rawPhone: string): StoreProduct | null {
   const local = normalizeNigerianPhoneDigits(rawPhone)
   if (local.length < 4) return null
   const prefix = local.slice(0, 4)
@@ -1118,7 +1117,7 @@ export function detectNigerianCarrier(rawPhone: string): StoreProduct | null {
   return null
 }
 
-export function formatNigerianPhone(raw: string): string {
+function formatNigerianPhone(raw: string): string {
   const local = normalizeNigerianPhoneDigits(raw)
   if (local.length === 11) {
     return `${local.slice(0, 4)} ${local.slice(4, 7)} ${local.slice(7)}`
@@ -1126,7 +1125,7 @@ export function formatNigerianPhone(raw: string): string {
   return raw.trim()
 }
 
-export function validateNigerianPhone(raw: string): boolean {
+function validateNigerianPhone(raw: string): boolean {
   const digits = raw.replace(/\D/g, "")
   if (SANDBOX_LONG_PHONES.has(digits)) {
     return true
