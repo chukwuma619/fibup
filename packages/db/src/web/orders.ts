@@ -225,16 +225,6 @@ export async function readOrder(
   return toPublicOrder(row)
 }
 
-export async function readOrderForUser(
-  id: string,
-  userId: string
-): Promise<PublicOrder | null> {
-  if (!isUuid(id) || userId.trim().length === 0) return null
-  const row = await getPublicOrderRow(id)
-  if (row === null || row.userId !== userId) return null
-  return toPublicOrder(row)
-}
-
 export async function readOrderAuthorized(
   id: string,
   auth: { capabilityToken?: string | null; userId?: string | null }
@@ -252,6 +242,15 @@ export async function readOrderAuthorized(
     return toPublicOrder(row)
   }
   return null
+}
+
+export async function countOrdersForUser(userId: string): Promise<number> {
+  if (userId.trim().length === 0) return 0
+  const rows = await getDb()
+    .select({ value: count() })
+    .from(orders)
+    .where(eq(orders.userId, userId))
+  return Number(rows[0]?.value ?? 0)
 }
 
 export async function listOrdersForUser(

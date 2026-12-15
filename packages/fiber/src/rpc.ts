@@ -7,7 +7,8 @@ import {
 } from "./channels.ts"
 import { FiberRpcError } from "./errors.ts"
 import type { FiberHashAlgorithm } from "./hash.ts"
-import { isHash256, parseFiberHex, toFiberHex } from "./hex.ts"
+import { isHash256, toFiberHex } from "./hex.ts"
+import { readHexAmount, requireRecord } from "./parse.ts"
 import {
   readDryRunPayment,
   readKeysendResult,
@@ -290,7 +291,11 @@ function readCreatedInvoice(value: unknown, method: string): CreatedInvoice {
   return {
     invoiceAddress: address,
     paymentHash: rawHash,
-    amountShannons: readAmount(invoice.amount, method),
+    amountShannons: readHexAmount(
+      invoice.amount,
+      method,
+      "invoice amount must be a Fiber hex integer"
+    ),
     currency,
   }
 }
@@ -303,35 +308,4 @@ function readInvoiceSnapshot(value: unknown, method: string): InvoiceSnapshot {
     throw new FiberRpcError(`unexpected invoice status: ${status}`, -1, method)
   }
   return { ...created, status }
-}
-
-function readAmount(value: unknown, method: string): bigint {
-  if (typeof value !== "string") {
-    throw new FiberRpcError(
-      "invoice amount must be a Fiber hex integer",
-      -1,
-      method
-    )
-  }
-  try {
-    return parseFiberHex(value)
-  } catch (error) {
-    throw new FiberRpcError(
-      error instanceof Error
-        ? error.message
-        : "invoice amount must be a Fiber hex integer",
-      -1,
-      method
-    )
-  }
-}
-
-function requireRecord(
-  value: unknown,
-  method: string
-): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new FiberRpcError("Fiber RPC response was not an object", -1, method)
-  }
-  return value as Record<string, unknown>
 }

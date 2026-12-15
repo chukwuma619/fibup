@@ -3,7 +3,7 @@ import { Geist_Mono, Inter } from "next/font/google"
 import Link from "next/link"
 import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
-import { listOrdersForUser } from "@workspace/db/web"
+import { countOrdersForUser } from "@workspace/db/web"
 
 import "../../globals.css"
 import { AppProviders } from "@/components/app-providers"
@@ -59,8 +59,7 @@ export default async function RootLayout({
   const country = countryParam
   const lang = langParam
   const dict = getDictionary(lang)
-  const session = await getServerSession()
-  const jar = await cookies()
+  const [session, jar] = await Promise.all([getServerSession(), cookies()])
   const currencyCookie = jar.get(CURRENCY_COOKIE)?.value
   const currency = isCurrency(currencyCookie)
     ? currencyCookie
@@ -70,7 +69,7 @@ export default async function RootLayout({
   let orderCount = 0
   if (session !== null) {
     try {
-      orderCount = (await listOrdersForUser(session.user.id)).length
+      orderCount = await countOrdersForUser(session.user.id)
     } catch {
       orderCount = 0
     }

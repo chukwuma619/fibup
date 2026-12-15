@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import {
   FiberClient,
+  FiberRpcError,
   MIN_FINAL_EXPIRY_DELTA_MS,
   buildHoldInvoiceParams,
   paymentHash,
@@ -16,6 +17,22 @@ function jsonResponse(body: unknown): Response {
     status: 200,
     headers: { "content-type": "application/json" },
   })
+}
+
+async function expectRpcError(
+  promise: Promise<unknown>,
+  expected: { message: string; code: number; method: string }
+): Promise<void> {
+  try {
+    await promise
+    throw new Error("expected FiberRpcError to be thrown")
+  } catch (error) {
+    expect(error).toBeInstanceOf(FiberRpcError)
+    const rpcError = error as FiberRpcError
+    expect(rpcError.message).toBe(expected.message)
+    expect(rpcError.code).toBe(expected.code)
+    expect(rpcError.method).toBe(expected.method)
+  }
 }
 
 describe("fiber", () => {
@@ -140,5 +157,172 @@ describe("fiber", () => {
       totalOutbound: 1n,
       readyChannels: 1,
     })
+  })
+
+  test("rejects non-object responses with FiberRpcError across invoice, channel, and payment calls", async () => {
+    const invoiceClient = new FiberClient("http://127.0.0.1:8227", async () =>
+      jsonResponse({
+        jsonrpc: "2.0",
+        id: 1,
+        result: ["not", "an", "object"],
+      })
+    )
+    await expectRpcError(invoiceClient.parseInvoice("fibt1test"), {
+      message: "Fiber RPC response was not an object",
+      code: -1,
+      method: "parse_invoice",
+    })
+
+    const channelClient = new FiberClient("http://127.0.0.1:8227", async () =>
+      jsonResponse({
+        jsonrpc: "2.0",
+        id: 1,
+        result: null,
+      })
+    )
+    await expectRpcError(channelClient.listChannels(), {
+      message: "Fiber RPC response was not an object",
+      code: -1,
+      method: "list_channels",
+    })
+
+    const paymentClient = new FiberClient("http://127.0.0.1:8227", async () =>
+      jsonResponse({
+        jsonrpc: "2.0",
+        id: 1,
+        result: "not-an-object",
+      })
+    )
+    await expectRpcError(paymentClient.dryRunPayment("fibt1test"), {
+      message: "Fiber RPC response was not an object",
+      code: -1,
+      method: "send_payment",
+    })
+  })
+
+  test("rejects malformed hex amounts with FiberRpcError for invoice and channel calls", async () => {
+    const hash = paymentHash(PREIMAGE, "ckb_hash")
+
+    const nonStringInvoiceAmountClient = new FiberClient(
+      "http://127.0.0.1:8227",
+      async () =>
+        jsonResponse({
+          jsonrpc: "2.0",
+          id: 1,
+          result: {
+            invoice_address: "fibt1test",
+            status: "Open",
+            invoice: {
+              currency: "Fibt",
+              amount: 100,
+              data: { payment_hash: hash },
+            },
+          },
+        })
+    )
+    await expectRpcError(nonStringInvoiceAmountClient.getInvoice(hash), {
+      message: "invoice amount must be a Fiber hex integer",
+      code: -1,
+      method: "get_invoice",
+    })
+
+    const badHexInvoiceAmountClient = new FiberClient(
+      "http://127.0.0.1:8227",
+      async () =>
+        jsonResponse({
+          jsonrpc: "2.0",
+          id: 1,
+          result: {
+            invoice_address: "fibt1test",
+            status: "Open",
+            invoice: {
+              currency: "Fibt",
+              amount: "0xzz",
+              data: { payment_hash: hash },
+            },
+          },
+        })
+    )
+    await expectRpcError(badHexInvoiceAmountClient.getInvoice(hash), {
+      message: "Fiber hex integer contains a non-hex digit",
+      code: -1,
+      method: "get_invoice",
+    })
+
+    const nonStringChannelBalanceClient = new FiberClient(
+      "http://127.0.0.1:8227",
+      async () =>
+        jsonResponse({
+          jsonrpc: "2.0",
+          id: 1,
+          result: {
+            channels: [
+              {
+                channel_id: `0x${"aa".repeat(32)}`,
+                pubkey: "02aa",
+                state: { state_name: "CHANNEL_READY" },
+                enabled: true,
+                local_balance: 123,
+                remote_balance: "0x1",
+              },
+            ],
+          },
+        })
+    )
+    await expectRpcError(nonStringChannelBalanceClient.listChannels(), {
+      message: "channel local_balance must be a Fiber hex integer",
+      code: -1,
+      method: "list_channels",
+    })
+
+    const badHexChannelBalanceClient = new FiberClient(
+      "http://127.0.0.1:8227",
+      async () =>
+        jsonResponse({
+          jsonrpc: "2.0",
+          id: 1,
+          result: {
+            channels: [
+              {
+                channel_id: `0x${"aa".repeat(32)}`,
+                pubkey: "02aa",
+                state: { state_name: "CHANNEL_READY" },
+                enabled: true,
+                local_balance: "0x1",
+                remote_balance: "not-hex",
+              },
+            ],
+          },
+        })
+    )
+    await expectRpcError(badHexChannelBalanceClient.listChannels(), {
+      message: "Fiber hex integer must be 0x-prefixed",
+      code: -1,
+      method: "list_channels",
+    })
+
+    const badHexPaymentFeeClient = new FiberClient(
+      "http://127.0.0.1:8227",
+      async () =>
+        jsonResponse({
+          jsonrpc: "2.0",
+          id: 1,
+          result: {
+            payment_hash: hash,
+            status: "Created",
+            fee: "not-hex",
+          },
+        })
+    )
+    try {
+      await badHexPaymentFeeClient.dryRunPayment("fibt1test")
+      throw new Error("expected error to be thrown")
+    } catch (error) {
+      expect(error).toBeInstanceOf(Error)
+      expect(error).not.toBeInstanceOf(FiberRpcError)
+      expect((error as Error).message).toBe(
+        "Fiber hex integer must be 0x-prefixed"
+      )
+    }
   })
 })

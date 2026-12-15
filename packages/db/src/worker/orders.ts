@@ -67,15 +67,17 @@ export async function getWorkerOrderByRequestId(
   return row === undefined ? null : toWorkerOrder(row)
 }
 
-export async function claimCreatingInvoice(
-  now: Date = new Date()
-): Promise<WorkerOrder | null> {
+export async function claimCreatingInvoices(
+  now: Date = new Date(),
+  limit = 20
+): Promise<WorkerOrder[]> {
+  if (limit <= 0) return []
   const staleBefore = new Date(now.getTime() - CLAIM_STALE_MS)
   const rows = await getDb()
     .update(orders)
     .set({ invoiceClaimedAt: now, updatedAt: now })
     .where(
-      sql`${orders.id} = (
+      sql`${orders.id} IN (
         SELECT ${orders.id} FROM ${orders}
         WHERE ${orders.status} = 'creating_invoice'
           AND ${orders.quoteExpiresAt} > ${now}
@@ -88,13 +90,19 @@ export async function claimCreatingInvoice(
             OR ${orders.invoiceClaimedAt} < ${staleBefore}
           )
         ORDER BY ${orders.createdAt}
-        LIMIT 1
+        LIMIT ${limit}
         FOR UPDATE SKIP LOCKED
       )`
     )
     .returning()
-  const row = rows[0]
-  return row === undefined ? null : toWorkerOrder(row)
+  return rows.map(toWorkerOrder)
+}
+
+export async function claimCreatingInvoice(
+  now: Date = new Date()
+): Promise<WorkerOrder | null> {
+  const [first] = await claimCreatingInvoices(now, 1)
+  return first ?? null
 }
 
 export async function releaseInvoiceClaim(
@@ -643,7 +651,7 @@ export async function completeCapturedDelivery(
   return notifyUpdated(updated)
 }
 
-export const CAPTURE_MAKEGOOD =
+const CAPTURE_MAKEGOOD =
   "Provider failed after the Fiber payment was captured. Fibup owes a make-good from its float."
 
 export async function markCaptureFailed(
@@ -865,25 +873,6 @@ export async function listUnpaidQuoteExpired(
           isNull(orders.fiberStatus),
           inArray(orders.fiberStatus, ["Open", "Expired", "Cancelled"])
         )
-      )
-    )
-    .orderBy(asc(orders.createdAt))
-    .limit(limit)
-  return rows.map(toWorkerOrder)
-}
-
-export async function listLatePayments(
-  now: Date,
-  limit = 100
-): Promise<WorkerOrder[]> {
-  const rows = await getDb()
-    .select()
-    .from(orders)
-    .where(
-      and(
-        eq(orders.status, "awaiting_payment"),
-        eq(orders.fiberStatus, "Received"),
-        lte(orders.quoteExpiresAt, now)
       )
     )
     .orderBy(asc(orders.createdAt))
