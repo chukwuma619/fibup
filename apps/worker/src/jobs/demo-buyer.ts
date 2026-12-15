@@ -5,15 +5,15 @@ import {
   recordDemoPayFailure,
 } from "@workspace/db/worker"
 
-import type { JobContext } from "../types.ts"
+import { runWithConcurrency, type JobContext } from "../types.ts"
 
 export async function processDemoBuyer(ctx: JobContext): Promise<void> {
   const buyer = ctx.demoBuyerFiber
   if (buyer === undefined) return
 
   const awaitingDryRun = await listAwaitingDryRun()
-  for (const order of awaitingDryRun) {
-    if (order.invoiceAddress === null) continue
+  await runWithConcurrency(awaitingDryRun, ctx.concurrency, async (order) => {
+    if (order.invoiceAddress === null) return
     try {
       const preview = await buyer.dryRunPayment(order.invoiceAddress)
       await recordDemoDryRun(order.id, {
@@ -24,18 +24,18 @@ export async function processDemoBuyer(ctx: JobContext): Promise<void> {
     } catch {
       // Routing preview is best-effort; invoice can still be paid directly.
     }
-  }
+  })
 
   const claimed = await claimDemoPayOrders(ctx.now)
-  for (const order of claimed) {
-    if (order.invoiceAddress === null) continue
+  await runWithConcurrency(claimed, ctx.concurrency, async (order) => {
+    if (order.invoiceAddress === null) return
     if (order.amountShannons > ctx.demoBuyerMaxShannons) {
       await recordDemoPayFailure(
         order.id,
         `order exceeds demo buyer cap of ${ctx.demoBuyerMaxShannons} shannons`,
         ctx.now
       )
-      continue
+      return
     }
     try {
       const result = await buyer.sendInvoicePayment(order.invoiceAddress)
@@ -53,5 +53,5 @@ export async function processDemoBuyer(ctx: JobContext): Promise<void> {
         ctx.now
       )
     }
-  }
+  })
 }

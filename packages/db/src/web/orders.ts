@@ -268,6 +268,15 @@ export async function readPublicOrderById(
   return toPublicOrder(row)
 }
 
+export async function countOrdersForUser(userId: string): Promise<number> {
+  if (userId.trim().length === 0) return 0
+  const rows = await getDb()
+    .select({ value: count() })
+    .from(orders)
+    .where(eq(orders.userId, userId))
+  return Number(rows[0]?.value ?? 0)
+}
+
 export async function listOrdersForUser(
   userId: string,
   limit = 30

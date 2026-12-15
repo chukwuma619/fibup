@@ -21,6 +21,7 @@ export {
   beginRefund,
   beginCapture,
   claimCreatingInvoice,
+  claimCreatingInvoices,
   claimDemoPayOrders,
   decryptOrderPreimage,
   expireUnpaidOrder,

@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { Spinner } from "@/components/ui/spinner"
-import { formatMoney, intlLocale, isCurrency } from "@/lib/markets"
+import { formatDateTime, formatMoney, isCurrency } from "@/lib/markets"
 import {
   type SerializedOrder,
   type SerializedPayRequest,
@@ -130,10 +130,7 @@ export function PayLinkCheckout({
                     dateTime={payRequest.fulfilledAt}
                     suppressHydrationWarning
                   >
-                    {new Intl.DateTimeFormat(intlLocale(lang), {
-                      dateStyle: "medium",
-                      timeStyle: "short",
-                    }).format(new Date(payRequest.fulfilledAt))}
+                    {formatDateTime(payRequest.fulfilledAt, lang)}
                   </time>
                   .
                 </span>
