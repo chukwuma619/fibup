@@ -59,7 +59,10 @@ mock.module("@/lib/auth", () => ({
   },
 }))
 
+const actualDbWeb = await import("@workspace/db/web")
+
 mock.module("@workspace/db/web", () => ({
+  ...actualDbWeb,
   countOrdersForUser: async (userId: string) => {
     countOrdersCallCount += 1
     if (countOrdersShouldThrow) {
