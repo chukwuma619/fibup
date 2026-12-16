@@ -3,6 +3,7 @@ import {
   listAwaitingPaymentDue,
   listUnpaidQuoteExpired,
   recordFiberStatus,
+  recordOrderError,
   sealUnpaidOrder,
   type WorkerOrder,
 } from "@workspace/db/worker"
@@ -85,7 +86,13 @@ async function expireUnpaid(
     if (closed.status === "paid") {
       throw new Error("invoice is paid and cannot expire")
     }
-    if (closed.status !== "cancelled") return
+    if (closed.status !== "cancelled") {
+      if (closed.error !== undefined) {
+        await recordOrderError(order.id, { error: closed.error, now: ctx.now })
+        ctx.result.failures.push({ orderId: order.id, message: closed.error })
+      }
+      return
+    }
     const expired = await expireUnpaidOrder(order.id, ctx.now)
     if (expired?.status === "expired") ctx.result.expired += 1
     return
@@ -106,8 +113,6 @@ async function watch(ctx: JobContext, order: WorkerOrder): Promise<void> {
   if (order.paymentHash === null || order.invoiceAddress === null) return
   ctx.seenOrderIds.add(order.id)
   const snapshot = await ctx.fiber.getInvoice(order.paymentHash)
-  const newlyReceived =
-    order.fiberStatus !== "Received" && snapshot.status === "Received"
   let current = order
   if (snapshot.status !== order.fiberStatus) {
     const recorded = await recordFiberStatus(order.id, {
@@ -147,13 +152,14 @@ async function watch(ctx: JobContext, order: WorkerOrder): Promise<void> {
   }
 
   // Scheduled order: reject if paid after quote expired, or if deliverAt would breach the safe hold window.
-  if (newlyReceived && quoteClosed(current, ctx.now)) {
+  const receivedAt = current.receivedAt ?? ctx.now
+  if (receivedAt.getTime() >= current.quoteExpiresAt.getTime()) {
     await refundHeld(ctx, current)
     return
   }
   if (
     current.deliverAt.getTime() >
-      ctx.now.getTime() + MAX_SAFE_HOLD_MS - 60_000 ||
+      receivedAt.getTime() + MAX_SAFE_HOLD_MS - 60_000 ||
     holdClosed(current, ctx.now)
   ) {
     await refundHeld(ctx, current)

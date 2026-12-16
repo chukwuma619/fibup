@@ -12,10 +12,12 @@ import type { TestDatabase } from "@workspace/db/testing"
 import { getDb } from "@workspace/db/web"
 import {
   OrderConflict,
+  beginPurchase,
   decryptOrderPreimage,
   decryptPreimage,
   getWorkerOrder,
   insertPriceTick,
+  recordFiberStatus,
   storePreimage,
 } from "@workspace/db/worker"
 import { paymentHash, randomPreimage, toFiberHex } from "@workspace/fiber"
@@ -25,6 +27,7 @@ import {
   ProviderError,
   SANDBOX_PENDING_PHONE,
   SANDBOX_TIMEOUT_PHONE,
+  newRequestId,
   type Provider,
   type TopupRequest,
   type TopupResult,
@@ -557,7 +560,7 @@ describe("worker money-safety", () => {
       },
       async requery(requestId) {
         requeries += 1
-        if (requeries < 3) {
+        if (requeries < 2) {
           return { status: "pending", requestId, ref: requestId }
         }
         return { status: "failed", requestId, ref: "failed-after-capture" }
@@ -1000,6 +1003,106 @@ describe("worker money-safety", () => {
     const recovered = await refreshPrice({ fetchImpl, now: t5s, state })
     expect(recovered.status).toBe("stored")
     expect(calls).toBe(2)
+  })
+
+  test("refunds crash-recovered invalid purchase instead of settling, wipes preimage on Cancelled, and blocks demo-buyer on mainnet", async () => {
+    const node = new FiberNode()
+    const crashed = await placeOrder("08011111111", QUOTED_AT, "mock")
+    await runOnce({
+      appSecret: APP_SECRET,
+      fiber: node.client(),
+      providers: { mock: new RecordingProvider() },
+      now: QUOTED_AT,
+    })
+    const open = await getWorkerOrder(crashed.id)
+    node.setStatus(open!.paymentHash!, "Received")
+    await recordFiberStatus(crashed.id, {
+      status: "Received",
+      holdDeadlineAt: new Date(QUOTED_AT.getTime() + 300_000),
+      now: QUOTED_AT,
+    })
+    await beginPurchase(crashed.id, newRequestId(QUOTED_AT), QUOTED_AT)
+
+    const invalidRetry: Provider = {
+      name: "mock",
+      async purchase() {
+        throw new ProviderError("bad recipient on retry", "invalid")
+      },
+      async requery() {
+        throw new ProviderError("request id is unknown", "invalid")
+      },
+    }
+    const refunded = await runOnce({
+      appSecret: APP_SECRET,
+      fiber: node.client(),
+      providers: { mock: invalidRetry },
+      now: QUOTED_AT,
+    })
+    expect(refunded.refunded).toBe(1)
+    expect(refunded.settled).toBe(0)
+    expect((await getWorkerOrder(crashed.id))?.status).toBe("refunded")
+    expect(node.calls.some((c) => c.method === "settle_invoice")).toBe(false)
+
+    // Preimage ciphertext is wiped if settleOrder sees Cancelled.
+    const cancelledOrder = await placeOrder("08011111112", QUOTED_AT, "mock")
+    await runOnce({
+      appSecret: APP_SECRET,
+      fiber: node.client(),
+      providers: { mock: new RecordingProvider() },
+      now: QUOTED_AT,
+    })
+    const openCancel = await getWorkerOrder(cancelledOrder.id)
+    node.setStatus(openCancel!.paymentHash!, "Received")
+    node.holdSettle = true
+    await runOnce({
+      appSecret: APP_SECRET,
+      fiber: node.client(),
+      providers: { mock: new RecordingProvider() },
+      now: QUOTED_AT,
+    })
+    node.setStatus(openCancel!.paymentHash!, "Cancelled")
+    await runOnce({
+      appSecret: APP_SECRET,
+      fiber: node.client(),
+      providers: { mock: new RecordingProvider() },
+      now: QUOTED_AT,
+    })
+    const cancelledAfterSettle = await getWorkerOrder(cancelledOrder.id)
+    expect(cancelledAfterSettle?.preimageCiphertext).toBeNull()
+
+    // Demo buyer refuses to spend when currency is mainnet Fibb.
+    const mainnetOrder = await placeOrder("08011111113", QUOTED_AT, "mock")
+    await runOnce({
+      appSecret: APP_SECRET,
+      fiber: node.client(),
+      providers: { mock: new RecordingProvider() },
+      currency: "Fibb",
+      now: QUOTED_AT,
+    })
+    let demoBuyerCalls = 0
+    const buyerNode = {
+      ...node.client(),
+      dryRunPayment: async () => {
+        demoBuyerCalls += 1
+        throw new Error("should not run on Fibb")
+      },
+      sendInvoicePayment: async () => {
+        demoBuyerCalls += 1
+        throw new Error("should not run on Fibb")
+      },
+    }
+    await runOnce({
+      appSecret: APP_SECRET,
+      fiber: node.client(),
+      demoBuyerFiber: buyerNode as unknown as ReturnType<FiberNode["client"]>,
+      providers: { mock: new RecordingProvider() },
+      currency: "Fibb",
+      now: QUOTED_AT,
+    })
+    expect(demoBuyerCalls).toBe(0)
+    expect((await getWorkerOrder(mainnetOrder.id))?.status).toBe(
+      "awaiting_payment"
+    )
   })
 })
 

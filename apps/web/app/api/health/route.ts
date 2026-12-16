@@ -25,11 +25,12 @@ export async function GET(): Promise<Response> {
       now: now.toISOString(),
     })
   } catch (error) {
+    console.error("[health] check failed:", error)
     return Response.json(
       {
         ok: false,
         db: "error",
-        error: error instanceof Error ? error.message : "Health check failed",
+        error: "Service unavailable",
       },
       { status: 503 }
     )

@@ -18,6 +18,7 @@ export default [
     "**/coverage/**",
     ".local/**",
     "apps/web/next-env.d.ts",
+    "video/**",
   ]),
   js.configs.recommended,
   ...tseslint.configs.recommended,

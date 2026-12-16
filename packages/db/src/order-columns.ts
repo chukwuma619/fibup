@@ -105,9 +105,10 @@ export function assertWebOrderGrants(): void {
   const readable = new Set(
     Object.values(publicOrderColumns).map((column) => column.name)
   )
+  const updatable = new Set(webOrderUpdateColumns.map((column) => column.name))
   const writable = new Set([
     ...webOrderInsertColumns.map((column) => column.name),
-    ...webOrderUpdateColumns.map((column) => column.name),
+    ...updatable,
   ])
   for (const secret of SECRET_ORDER_COLUMNS) {
     if (readable.has(secret) || writable.has(secret)) {
@@ -127,6 +128,19 @@ export function assertWebOrderGrants(): void {
   ]) {
     if (writable.has(denied)) {
       throw new Error(`web order writes include ${denied}`)
+    }
+  }
+  for (const insertOnly of [
+    "capability_token_hash",
+    "amount_shannons",
+    "quote_expires_at",
+    "amount_ngn",
+    "fee_ngn",
+    "ngn_per_ckb",
+    "price_tick_id",
+  ]) {
+    if (updatable.has(insertOnly)) {
+      throw new Error(`web order updates include insert-only ${insertOnly}`)
     }
   }
 }

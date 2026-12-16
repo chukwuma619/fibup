@@ -34,11 +34,25 @@ export function readChannelList(value: unknown): FiberChannel[] {
   return record.channels.map(readChannel)
 }
 
+export type UdtTypeScriptFilter = {
+  code_hash: string
+  hash_type?: string
+  args?: string
+}
+
 export function summarizeInboundLiquidity(
   channels: readonly FiberChannel[],
-  options: { udtCodeHash?: string | null } = {}
+  options: {
+    udtCodeHash?: string | null
+    udtTypeScript?: UdtTypeScriptFilter | null
+  } = {}
 ): InboundLiquiditySummary {
-  const udtCodeHash = options.udtCodeHash ?? null
+  const udtFilter: UdtTypeScriptFilter | null =
+    options.udtTypeScript !== undefined
+      ? options.udtTypeScript
+      : options.udtCodeHash
+        ? { code_hash: options.udtCodeHash }
+        : null
   let maxInbound = 0n
   let totalInbound = 0n
   let totalOutbound = 0n
@@ -46,7 +60,7 @@ export function summarizeInboundLiquidity(
 
   for (const channel of channels) {
     if (!isChannelReady(channel.stateName) || !channel.enabled) continue
-    if (!matchesAsset(channel.udtTypeScript, udtCodeHash)) continue
+    if (!matchesAsset(channel.udtTypeScript, udtFilter)) continue
     readyChannels += 1
     totalInbound += channel.remoteBalance
     totalOutbound += channel.localBalance
@@ -65,16 +79,34 @@ export function summarizeInboundLiquidity(
 
 function matchesAsset(
   udtTypeScript: Record<string, unknown> | null,
-  udtCodeHash: string | null
+  udtFilter: UdtTypeScriptFilter | null
 ): boolean {
-  if (udtCodeHash === null) {
+  if (udtFilter === null) {
     return udtTypeScript === null
   }
   if (udtTypeScript === null) return false
-  return (
-    typeof udtTypeScript.code_hash === "string" &&
-    udtTypeScript.code_hash.toLowerCase() === udtCodeHash.toLowerCase()
-  )
+  if (
+    typeof udtTypeScript.code_hash !== "string" ||
+    udtTypeScript.code_hash.toLowerCase() !== udtFilter.code_hash.toLowerCase()
+  ) {
+    return false
+  }
+  if (
+    udtFilter.hash_type !== undefined &&
+    (typeof udtTypeScript.hash_type !== "string" ||
+      udtTypeScript.hash_type.toLowerCase() !==
+        udtFilter.hash_type.toLowerCase())
+  ) {
+    return false
+  }
+  if (
+    udtFilter.args !== undefined &&
+    (typeof udtTypeScript.args !== "string" ||
+      udtTypeScript.args.toLowerCase() !== udtFilter.args.toLowerCase())
+  ) {
+    return false
+  }
+  return true
 }
 
 function readChannel(value: unknown): FiberChannel {
@@ -92,7 +124,7 @@ function readChannel(value: unknown): FiberChannel {
     state.state_name,
     "channel state is missing state_name"
   )
-  const enabled = typeof record.enabled === "boolean" ? record.enabled : true
+  const enabled = record.enabled === true
   const localBalance = readHexAmount(
     record.local_balance,
     "list_channels",

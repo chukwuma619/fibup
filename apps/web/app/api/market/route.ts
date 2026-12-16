@@ -29,9 +29,10 @@ export async function GET(): Promise<Response> {
       serverTime: now.toISOString(),
     })
   } catch (error) {
+    console.error("[market] load failed:", error)
     return Response.json(
       {
-        error: error instanceof Error ? error.message : "Failed to load market",
+        error: "Failed to load market data",
       },
       { status: 503 }
     )

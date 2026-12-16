@@ -6,7 +6,7 @@ export const COINGECKO_PRICE_URL =
   "https://api.coingecko.com/api/v3/simple/price?ids=nervos-network&vs_currencies=usd,ngn"
 
 export const BINANCE_CKBUSDT_URL =
-  "https://api.binance.com/api/v3/ticker/price?symbol=CKBUSDT"
+  "https://data-api.binance.vision/api/v3/ticker/price?symbol=CKBUSDT"
 
 const DEFAULT_PRICE_TIMEOUT_MS = 8_000
 
@@ -23,6 +23,9 @@ export async function fetchVerifiedTick(
   const apiKey = input.apiKey?.trim() ?? ""
   const fetchImpl = input.fetchImpl ?? fetch
   const now = input.now ?? new Date()
+  if (!(now instanceof Date) || Number.isNaN(now.getTime())) {
+    throw new PriceError("now must be a valid date", "invalid")
+  }
   const timeoutMs = input.timeoutMs ?? DEFAULT_PRICE_TIMEOUT_MS
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) {
     throw new PriceError("timeoutMs must be a positive integer", "invalid")
@@ -34,7 +37,7 @@ export async function fetchVerifiedTick(
           signal: AbortSignal.timeout(timeoutMs),
         }
       : { signal: AbortSignal.timeout(timeoutMs) }
-  const [geckoResponse, binanceResponse] = await Promise.all([
+  const [geckoSettled, binanceSettled] = await Promise.allSettled([
     fetchSource(fetchImpl, COINGECKO_PRICE_URL, geckoInit, "CoinGecko"),
     fetchSource(
       fetchImpl,
@@ -43,9 +46,19 @@ export async function fetchVerifiedTick(
       "Binance"
     ),
   ])
+  const geckoResponse =
+    geckoSettled.status === "fulfilled" ? geckoSettled.value : null
+  const binanceResponse =
+    binanceSettled.status === "fulfilled" ? binanceSettled.value : null
   try {
-    const gecko = readCoinGecko(await readJson(geckoResponse, "CoinGecko"))
-    const binance = readBinance(await readJson(binanceResponse, "Binance"))
+    if (geckoSettled.status === "rejected") {
+      throw geckoSettled.reason
+    }
+    if (binanceSettled.status === "rejected") {
+      throw binanceSettled.reason
+    }
+    const gecko = readCoinGecko(await readJson(geckoResponse!, "CoinGecko"))
+    const binance = readBinance(await readJson(binanceResponse!, "Binance"))
     return verifyTick({
       coingeckoUsd: gecko.usd,
       coingeckoNgn: gecko.ngn,
@@ -53,8 +66,8 @@ export async function fetchVerifiedTick(
       fetchedAt: now,
     })
   } finally {
-    void geckoResponse.body?.cancel().catch(() => undefined)
-    void binanceResponse.body?.cancel().catch(() => undefined)
+    void geckoResponse?.body?.cancel().catch(() => undefined)
+    void binanceResponse?.body?.cancel().catch(() => undefined)
   }
 }
 
@@ -81,7 +94,13 @@ async function readJson(response: Response, source: string): Promise<unknown> {
   }
   try {
     return await response.json()
-  } catch {
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      (error.name === "TimeoutError" || error.name === "AbortError")
+    ) {
+      throw new PriceError(`${source} request timed out`, "upstream")
+    }
     throw new PriceError(`${source} returned invalid JSON`, "upstream")
   }
 }
@@ -120,13 +139,20 @@ function positiveNumber(value: unknown, label: string): number {
 }
 
 function positiveDecimal(value: unknown, label: string): number {
-  if (typeof value !== "string" || value.trim().length === 0) {
+  if (typeof value !== "string") {
     throw new PriceError(
       `${label} must be a positive decimal string`,
       "invalid"
     )
   }
-  const parsed = Number(value)
+  const trimmed = value.trim()
+  if (!/^\d+(?:\.\d+)?$/.test(trimmed)) {
+    throw new PriceError(
+      `${label} must be a positive decimal string`,
+      "invalid"
+    )
+  }
+  const parsed = Number(trimmed)
   if (!Number.isFinite(parsed) || parsed <= 0) {
     throw new PriceError(
       `${label} must be a positive decimal string`,

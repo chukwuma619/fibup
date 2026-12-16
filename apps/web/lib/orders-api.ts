@@ -1,3 +1,4 @@
+import { MAX_ORDER_AMOUNT_NGN } from "@workspace/db/limits"
 import {
   OrderConflict,
   createOrder,
@@ -14,14 +15,154 @@ import {
   type Product,
   type ProviderName,
 } from "@workspace/providers"
-
-import { faceFee, isCurrency, toNgn, type CurrencyCode } from "@/lib/markets"
+import {
+  PRODUCT_CATALOG,
+  variationsForSelection,
+} from "@workspace/providers/catalog"
 
 import {
+  UNITS_PER_USD,
+  exactFaceFee,
+  faceFee,
+  isCurrency,
+  toNgn,
+  type CurrencyCode,
+} from "@/lib/markets"
+import { STORE_PRODUCTS, productCurrency } from "@/lib/store-catalog"
+
+import {
+  formatShannonsToCkb,
   serializeNodeLiquidity,
   serializeOrder,
   serializePriceTick,
 } from "./serialize"
+
+export const NO_STORE_HEADERS = { "Cache-Control": "no-store" } as const
+const MAX_LIQUIDITY_AGE_MS = 5 * 60_000
+
+export async function readJsonObject(
+  request: Request
+): Promise<Record<string, unknown>> {
+  const body: unknown = await request.json()
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    throw new ProviderError("Request body must be a JSON object", "invalid")
+  }
+  return body as Record<string, unknown>
+}
+
+export function validateOrderCatalogPricing(input: {
+  product: Product
+  network: Network
+  variationCode?: string
+  amount: number
+  currency: CurrencyCode
+}): void {
+  const { product, network, variationCode, amount, currency } = input
+
+  if (product === "airtime" || product === "electricity") {
+    const subCategory = product === "airtime" ? "telco" : "electricity"
+    const storeMatch = STORE_PRODUCTS.find(
+      (item) =>
+        item.subCategory === subCategory &&
+        item.backendNetwork === network &&
+        productCurrency(item) === currency
+    )
+    if (
+      storeMatch &&
+      storeMatch.minAmountNgn !== undefined &&
+      storeMatch.maxAmountNgn !== undefined
+    ) {
+      if (
+        amount < storeMatch.minAmountNgn ||
+        amount > storeMatch.maxAmountNgn
+      ) {
+        throw new ProviderError(
+          `amount must be between ${storeMatch.minAmountNgn} and ${storeMatch.maxAmountNgn} ${currency}`,
+          "invalid"
+        )
+      }
+      return
+    }
+    const catalogEntry = PRODUCT_CATALOG.find((entry) => entry.id === product)
+    if (catalogEntry) {
+      const approxNgn = Math.round(
+        (amount / UNITS_PER_USD[currency]) * UNITS_PER_USD.NGN
+      )
+      const cap = Math.min(catalogEntry.maxAmountNgn, MAX_ORDER_AMOUNT_NGN)
+      if (approxNgn < catalogEntry.minAmountNgn || approxNgn > cap) {
+        throw new ProviderError(
+          `amount must be equivalent to between ₦${catalogEntry.minAmountNgn} and ₦${cap}`,
+          "invalid"
+        )
+      }
+    }
+    return
+  }
+
+  // Fixed-price products: data, esim, gift-card, tv
+  if (!variationCode || variationCode.trim().length === 0) {
+    throw new ProviderError(
+      `variationCode is required for ${product}`,
+      "invalid"
+    )
+  }
+
+  const subCategory = product === "data" ? "telco" : product
+  const storeMatches = STORE_PRODUCTS.filter(
+    (item) =>
+      item.subCategory === subCategory && item.backendNetwork === network
+  )
+
+  const candidates: Array<{ currency: CurrencyCode; amount: number }> = []
+  for (const store of storeMatches) {
+    const storeCurrency = productCurrency(store)
+    const plans =
+      product === "data"
+        ? store.dataPlans
+        : product === "gift-card"
+          ? store.denominations
+          : store.plans
+    const matched = plans?.find((plan) => plan.code === variationCode)
+    if (matched) {
+      candidates.push({ currency: storeCurrency, amount: matched.amountNgn })
+    }
+  }
+
+  if (candidates.length === 0) {
+    const fallback = variationsForSelection(product, network).find(
+      (v) => v.code === variationCode
+    )
+    if (fallback) {
+      const expectedCurrency: CurrencyCode =
+        fallback.usdFace !== undefined ? "USD" : "NGN"
+      const expectedAmount = fallback.usdFace ?? fallback.amountNgn
+      if (expectedAmount !== undefined) {
+        candidates.push({ currency: expectedCurrency, amount: expectedAmount })
+      }
+    }
+  }
+
+  if (candidates.length === 0) {
+    throw new ProviderError(
+      `Unknown variationCode "${variationCode}" for ${product}/${network}`,
+      "invalid"
+    )
+  }
+
+  const exact = candidates.some(
+    (candidate) =>
+      candidate.currency === currency && candidate.amount === amount
+  )
+  if (!exact) {
+    const expectedList = candidates
+      .map((candidate) => `${candidate.amount} ${candidate.currency}`)
+      .join(" or ")
+    throw new ProviderError(
+      `amount/currency mismatch for variationCode "${variationCode}": expected ${expectedList}`,
+      "invalid"
+    )
+  }
+}
 
 function requireCurrency(value: string): CurrencyCode {
   if (!isCurrency(value)) {
@@ -42,32 +183,50 @@ export function isDemoBuyerEnabled(): boolean {
 }
 
 export function extractAccessToken(request: Request): string | null {
-  const url = new URL(request.url)
-  const queryToken = url.searchParams.get("token")?.trim()
-  if (queryToken) return queryToken
   const header = request.headers.get("authorization")
   if (header && /^Bearer\s+/i.test(header)) {
     const bearer = header.replace(/^Bearer\s+/i, "").trim()
     if (bearer.length > 0) return bearer
   }
+  const url = new URL(request.url)
+  const queryToken = url.searchParams.get("token")?.trim()
+  if (queryToken) return queryToken
   return null
 }
 
 export function errorResponse(error: unknown): Response {
   if (error instanceof ProviderError) {
-    return Response.json({ error: error.message }, { status: 400 })
+    return Response.json(
+      { error: error.message },
+      { status: 400, headers: NO_STORE_HEADERS }
+    )
+  }
+  if (error instanceof SyntaxError) {
+    return Response.json(
+      { error: "Invalid JSON request body" },
+      { status: 400, headers: NO_STORE_HEADERS }
+    )
   }
   if (error instanceof PriceError) {
     return Response.json(
       { error: error.message },
-      { status: error.code === "stale" ? 503 : 400 }
+      {
+        status: error.code === "stale" ? 503 : 400,
+        headers: NO_STORE_HEADERS,
+      }
     )
   }
   if (error instanceof OrderConflict) {
-    return Response.json({ error: error.message }, { status: 409 })
+    return Response.json(
+      { error: error.message },
+      { status: 409, headers: NO_STORE_HEADERS }
+    )
   }
-  const message = error instanceof Error ? error.message : "Request failed"
-  return Response.json({ error: message }, { status: 400 })
+  console.error("[api] unexpected error:", error)
+  return Response.json(
+    { error: "Internal server error" },
+    { status: 500, headers: NO_STORE_HEADERS }
+  )
 }
 
 export type QuoteOrderInput = {
@@ -94,6 +253,13 @@ export async function previewQuote(input: QuoteOrderInput) {
     recipient: input.recipient,
     variationCode: input.variationCode,
   })
+  validateOrderCatalogPricing({
+    product: target.product,
+    network: target.network,
+    variationCode: target.variationCode,
+    amount: input.amount,
+    currency,
+  })
   const now = new Date()
   const tick = (await freshPriceTick(now)) ?? (await latestPriceTick())
   if (tick === null) {
@@ -106,6 +272,12 @@ export async function previewQuote(input: QuoteOrderInput) {
     ngnPerCkb: tick.coingeckoNgn,
     usdPerCkb: tick.coingeckoUsd,
   })
+  if (amountNgn > MAX_ORDER_AMOUNT_NGN) {
+    throw new ProviderError(
+      `Order amount exceeds maximum allowed (₦${MAX_ORDER_AMOUNT_NGN.toLocaleString("en-NG")} equivalent)`,
+      "invalid"
+    )
+  }
   const quote = lockQuote({
     amountNgn,
     tick: {
@@ -116,7 +288,11 @@ export async function previewQuote(input: QuoteOrderInput) {
     },
     quotedAt: now,
   })
-  const liquidity = await getNodeLiquidity("CKB")
+  const rawLiquidity = await getNodeLiquidity("CKB")
+  const liquidityFresh =
+    rawLiquidity !== null &&
+    now.getTime() - rawLiquidity.checkedAt.getTime() <= MAX_LIQUIDITY_AGE_MS
+  const liquidity = liquidityFresh ? rawLiquidity : null
   const hasCapacity =
     liquidity === null
       ? null
@@ -127,21 +303,21 @@ export async function previewQuote(input: QuoteOrderInput) {
     target,
     tick: serializePriceTick(tick),
     quote: {
+      currency,
+      amount: input.amount,
+      fee: currency === "NGN" ? quote.feeNgn : exactFaceFee(input.amount),
       amountNgn: quote.amountNgn,
       feeNgn: quote.feeNgn,
       totalNgn: quote.amountNgn + quote.feeNgn,
       spread: quote.spread,
       ngnPerCkb: quote.ngnPerCkb,
       amountShannons: quote.amountShannons.toString(),
-      amountCkb: (Number(quote.amountShannons) / 100_000_000).toLocaleString(
-        "en-US",
-        { maximumFractionDigits: 4 }
-      ),
+      amountCkb: formatShannonsToCkb(quote.amountShannons),
       quotedAt: quote.quotedAt.toISOString(),
       quoteExpiresAt: quote.quoteExpiresAt.toISOString(),
       rateLabel: quote.rateLabel,
     },
-    liquidity: liquidity ? serializeNodeLiquidity(liquidity) : null,
+    liquidity: rawLiquidity ? serializeNodeLiquidity(rawLiquidity) : null,
     hasCapacity,
   }
 }
@@ -164,14 +340,19 @@ export async function placeTopupOrder(
   }
   const now = new Date()
   let deliverAt: Date | undefined
-  if (
-    input.deliverInMinutes !== undefined &&
-    Number.isFinite(input.deliverInMinutes) &&
-    input.deliverInMinutes > 0
-  ) {
-    deliverAt = new Date(
-      now.getTime() + Math.round(input.deliverInMinutes) * 60_000
-    )
+  if (input.deliverInMinutes !== undefined) {
+    if (
+      typeof input.deliverInMinutes !== "number" ||
+      !Number.isFinite(input.deliverInMinutes) ||
+      !Number.isInteger(input.deliverInMinutes) ||
+      input.deliverInMinutes <= 0
+    ) {
+      throw new ProviderError(
+        "deliverInMinutes must be a positive whole number",
+        "invalid"
+      )
+    }
+    deliverAt = new Date(now.getTime() + input.deliverInMinutes * 60_000)
   }
   const currency = requireCurrency(input.currency)
   const { order, capabilityToken } = await createOrder({

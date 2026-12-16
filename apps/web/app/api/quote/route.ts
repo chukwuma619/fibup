@@ -1,10 +1,15 @@
-import { errorResponse, previewQuote } from "@/lib/orders-api"
+import {
+  NO_STORE_HEADERS,
+  errorResponse,
+  previewQuote,
+  readJsonObject,
+} from "@/lib/orders-api"
 
 export const dynamic = "force-dynamic"
 
 export async function POST(request: Request): Promise<Response> {
   try {
-    const body = (await request.json()) as Record<string, unknown>
+    const body = await readJsonObject(request)
     const result = await previewQuote({
       product: String(body.product ?? ""),
       network: String(body.network ?? ""),
@@ -14,7 +19,7 @@ export async function POST(request: Request): Promise<Response> {
       amount: Number(body.amount),
       currency: String(body.currency ?? ""),
     })
-    return Response.json(result)
+    return Response.json(result, { headers: NO_STORE_HEADERS })
   } catch (error) {
     return errorResponse(error)
   }
