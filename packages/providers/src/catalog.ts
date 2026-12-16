@@ -74,7 +74,7 @@ export const PRODUCT_CATALOG: readonly ProductCatalogEntry[] = [
     recipientLabel: "Meter number",
     recipientPlaceholder: "1111111111111",
     minAmountNgn: 500,
-    maxAmountNgn: 500_000,
+    maxAmountNgn: 200_000,
   },
   {
     id: "tv",
@@ -575,8 +575,8 @@ export const ESIM_VARIATIONS: Record<string, readonly VariationOption[]> = {
     {
       code: "eu-3gb-15d",
       label: "3 GB · 15 Days",
-      sublabel: "$6.50",
-      amountNgn: 10270,
+      sublabel: "$7.00",
+      amountNgn: 11060,
     },
     {
       code: "eu-5gb-30d",
@@ -650,7 +650,7 @@ export function variationsForSelection(
     case "esim":
       return ESIM_VARIATIONS[network] ?? []
     case "gift-card":
-      return GIFT_CARD_VARIATIONS[network] ?? USD_GIFT_VARIATIONS
+      return GIFT_CARD_VARIATIONS[network] ?? []
     default: {
       const exhaustive: never = product
       throw new Error(`unsupported product: ${String(exhaustive)}`)

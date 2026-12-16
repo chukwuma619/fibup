@@ -66,19 +66,19 @@ export async function refreshPrice(
     }
     return { status: "stored" }
   } catch (error) {
-    if (
-      !(error instanceof PriceError) &&
-      !(error instanceof TypeError) &&
-      !(error instanceof DOMException)
-    ) {
-      throw error
-    }
     if (state !== undefined) {
       state.consecutiveFailures += 1
       state.nextRefreshAtMs = nextRefreshBackoffAt(
         state.consecutiveFailures,
         now
       ).getTime()
+    }
+    if (
+      !(error instanceof PriceError) &&
+      !(error instanceof TypeError) &&
+      !(error instanceof DOMException)
+    ) {
+      throw error
     }
     const message = error instanceof Error ? error.message : "price poll failed"
     const fresh = await freshPriceTick(now)

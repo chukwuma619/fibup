@@ -1,31 +1,52 @@
 import { createSavedRecipient, listSavedRecipients } from "@workspace/db/web"
 import { type Network, type Product } from "@workspace/providers"
 
-import { errorResponse, requireCurrency } from "@/lib/orders-api"
+import {
+  NO_STORE_HEADERS,
+  errorResponse,
+  readJsonObject,
+  requireCurrency,
+} from "@/lib/orders-api"
 import { serializeSavedRecipient } from "@/lib/serialize"
 import { getServerSession } from "@/lib/session"
 
 export const dynamic = "force-dynamic"
 
 export async function GET(): Promise<Response> {
-  const session = await getServerSession()
-  if (session === null) {
-    return Response.json({ recipients: [] })
+  try {
+    const session = await getServerSession()
+    if (session === null) {
+      return Response.json({ recipients: [] }, { headers: NO_STORE_HEADERS })
+    }
+    const items = await listSavedRecipients(session.user.id)
+    return Response.json(
+      { recipients: items.map(serializeSavedRecipient) },
+      { headers: NO_STORE_HEADERS }
+    )
+  } catch (error) {
+    return errorResponse(error)
   }
-  const items = await listSavedRecipients(session.user.id)
-  return Response.json({
-    recipients: items.map(serializeSavedRecipient),
-  })
 }
 
 export async function POST(request: Request): Promise<Response> {
-  const session = await getServerSession()
-  if (session === null) {
-    return Response.json({ error: "Session required" }, { status: 401 })
-  }
   try {
-    const body = (await request.json()) as Record<string, unknown>
+    const session = await getServerSession()
+    if (session === null) {
+      return Response.json(
+        { error: "Session required" },
+        { status: 401, headers: NO_STORE_HEADERS }
+      )
+    }
+    const body = await readJsonObject(request)
     const currency = requireCurrency(String(body.currency ?? ""))
+    const rawAmount = body.defaultAmount
+    const defaultAmount =
+      rawAmount === undefined ||
+      rawAmount === null ||
+      (typeof rawAmount === "string" && rawAmount.trim().length === 0)
+        ? undefined
+        : Number(rawAmount)
+
     const created = await createSavedRecipient({
       userId: session.user.id,
       label: String(body.label ?? ""),
@@ -35,14 +56,11 @@ export async function POST(request: Request): Promise<Response> {
       variationCode:
         typeof body.variationCode === "string" ? body.variationCode : undefined,
       currency,
-      defaultAmount:
-        body.defaultAmount !== undefined && body.defaultAmount !== null
-          ? Number(body.defaultAmount)
-          : undefined,
+      defaultAmount,
     })
     return Response.json(
       { recipient: serializeSavedRecipient(created) },
-      { status: 201 }
+      { status: 201, headers: NO_STORE_HEADERS }
     )
   } catch (error) {
     return errorResponse(error)

@@ -18,6 +18,9 @@ const BPS_DENOMINATOR = 10_000
 const DIVERGENCE_DENOMINATOR = 100n
 const DIVERGENCE_NUMERATOR = BigInt(Math.round(MAX_DIVERGENCE * 100))
 
+const MIN_NGN_PER_USD = 100
+const MAX_NGN_PER_USD = 10_000
+
 export function verifyTick(sources: PriceSources): VerifiedTick {
   const fetchedAt = validDate(sources.fetchedAt, "fetchedAt")
   const usd = scaleRate(sources.coingeckoUsd, "coingeckoUsd")
@@ -29,8 +32,19 @@ export function verifyTick(sources: PriceSources): VerifiedTick {
       "divergence"
     )
   }
+  const impliedUsdNgn = sources.coingeckoNgn / sources.coingeckoUsd
+  if (
+    !Number.isFinite(impliedUsdNgn) ||
+    impliedUsdNgn < MIN_NGN_PER_USD ||
+    impliedUsdNgn > MAX_NGN_PER_USD
+  ) {
+    throw new PriceError(
+      "CoinGecko NGN/USD implied rate is outside sanity bounds",
+      "divergence"
+    )
+  }
 
-  const implied = (binance * ngn) / usd
+  const implied = (binance * ngn + usd / 2n) / usd
   return {
     coingeckoUsd: sources.coingeckoUsd,
     coingeckoNgn: sources.coingeckoNgn,
@@ -136,6 +150,12 @@ function spreadBasisPoints(spread: number): number {
   if (!Number.isSafeInteger(bps) || bps < 0 || bps >= BPS_DENOMINATOR) {
     throw new PriceError(
       "spread must be from 0 up to but not including 1",
+      "invalid"
+    )
+  }
+  if (spread > 0 && bps === 0) {
+    throw new PriceError(
+      "positive spread must be at least 0.0001 (1 bps)",
       "invalid"
     )
   }

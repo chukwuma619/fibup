@@ -53,8 +53,12 @@ export async function enforceDeadlines(ctx: JobContext): Promise<void> {
   )
 }
 
+const MAX_RECONCILE_ATTEMPTS = 20
+
 export async function reconcileCaptured(ctx: JobContext): Promise<void> {
-  const orders = await listDueReconciliation(ctx.now)
+  const orders = (await listDueReconciliation(ctx.now)).filter(
+    (order) => !ctx.seenOrderIds.has(order.id)
+  )
   await runEach(
     orders,
     ctx.result,
@@ -88,7 +92,9 @@ export async function buyOrder(
     await failPurchase(ctx, started, started.requestId)
     return
   }
-  ctx.result.purchased += 1
+  if (outcome.result.status !== "failed") {
+    ctx.result.purchased += 1
+  }
   await applyProvider(ctx, started, outcome.result)
 }
 
@@ -116,7 +122,7 @@ async function requery(ctx: JobContext, order: WorkerOrder): Promise<void> {
       })
     } else {
       await scheduleRequery(order.id, {
-        nextCheckAt: nextRequeryAt(order.attemptCount + 1, ctx.now),
+        nextCheckAt: nextRequeryAt(order.attemptCount, ctx.now),
         error: outcome.error,
         now: ctx.now,
       })
@@ -125,9 +131,13 @@ async function requery(ctx: JobContext, order: WorkerOrder): Promise<void> {
   }
 
   if (outcome.kind === "invalid") {
+    if (isInitialPurchaseRetry) {
+      await failPurchase(ctx, order, order.requestId)
+      return
+    }
     ctx.result.failures.push({ orderId: order.id, message: outcome.error })
     await scheduleRequery(order.id, {
-      nextCheckAt: nextRequeryAt(order.attemptCount + 1, ctx.now),
+      nextCheckAt: nextRequeryAt(order.attemptCount, ctx.now),
       error: outcome.error,
       now: ctx.now,
     })
@@ -156,7 +166,16 @@ async function deadline(ctx: JobContext, order: WorkerOrder): Promise<void> {
       token: order.providerToken ?? undefined,
     })
   ) {
-    await settleOrder(ctx, order)
+    if (order.status === "purchasing") {
+      await applyProvider(ctx, order, {
+        status: "delivered",
+        requestId: order.requestId ?? "",
+        ref: order.providerRef ?? order.requestId ?? "provider",
+        token: order.providerToken ?? undefined,
+      })
+    } else {
+      await settleOrder(ctx, order)
+    }
     return
   }
   if (order.requestId === null) {
@@ -180,6 +199,13 @@ async function deadline(ctx: JobContext, order: WorkerOrder): Promise<void> {
     await refundFailed(ctx, order, finalOutcome.result.ref)
     return
   }
+  if (
+    finalOutcome.kind === "invalid" &&
+    order.providerStatus === "purchasing"
+  ) {
+    await failPurchase(ctx, order, order.requestId)
+    return
+  }
   const ref =
     finalOutcome.kind === "result" ? finalOutcome.result.ref : order.requestId
   await captureUnresolved(ctx, order, ref)
@@ -200,6 +226,13 @@ async function reconcile(ctx: JobContext, order: WorkerOrder): Promise<void> {
   }
   if (outcome.kind === "result" && outcome.result.status === "failed") {
     await markCaptureFailed(order.id, { ref: outcome.result.ref, now: ctx.now })
+    return
+  }
+  if (order.attemptCount >= MAX_RECONCILE_ATTEMPTS) {
+    await markCaptureFailed(order.id, {
+      ref: order.providerRef ?? order.requestId,
+      now: ctx.now,
+    })
     return
   }
   await scheduleCaptureCheck(order.id, {

@@ -80,7 +80,10 @@ export async function runWorkerLoop(input: WorkerLoopInput): Promise<void> {
     })
   }
 
+  let lastRefreshLaunchMs = 0
+
   function launchBackgroundRefreshes(): void {
+    lastRefreshLaunchMs = Date.now()
     if (inFlight.price === null) {
       inFlight.price = input
         .runPriceRefresh(priceState)
@@ -127,7 +130,11 @@ export async function runWorkerLoop(input: WorkerLoopInput): Promise<void> {
         )
       }
 
-      if (!stopped && wakeReason === "timer") {
+      if (
+        !stopped &&
+        (wakeReason === "timer" ||
+          Date.now() - lastRefreshLaunchMs >= input.pollMs)
+      ) {
         launchBackgroundRefreshes()
       }
 
@@ -189,24 +196,73 @@ async function main(): Promise<void> {
   process.on("SIGINT", handleStop)
   process.on("SIGTERM", handleStop)
 
+  let listenerClosed = false
   let eventListener: { close: () => Promise<void> } | null = null
-  try {
-    eventListener = await listenOrderEvents(
-      config.databaseUrl,
-      () => controller?.notify(),
-      (error) => {
-        console.error(
-          error instanceof Error ? error.message : "order event listener error"
-        )
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null
+  let reconnectAttempt = 0
+
+  async function connectOrderListener(): Promise<void> {
+    if (listenerClosed) return
+    try {
+      const handle = await listenOrderEvents(
+        config.databaseUrl,
+        (event) => {
+          if (event.kind === "created" || event.status === "awaiting_payment") {
+            controller?.notify()
+          }
+        },
+        {
+          onConnect: () => {
+            reconnectAttempt = 0
+          },
+          onError: (error) => {
+            console.error(
+              error instanceof Error
+                ? error.message
+                : "order event listener error"
+            )
+          },
+          onDisconnect: (error) => {
+            eventListener = null
+            if (listenerClosed) return
+            console.error(
+              `Order event listener disconnected; reconnecting: ${
+                error instanceof Error ? error.message : "connection closed"
+              }`
+            )
+            scheduleListenerReconnect()
+          },
+        }
+      )
+      if (listenerClosed) {
+        await handle.close()
+        return
       }
-    )
-  } catch (error) {
-    console.error(
-      `Postgres LISTEN unavailable, falling back to polling: ${
-        error instanceof Error ? error.message : "listener failed"
-      }`
-    )
+      eventListener = handle
+      reconnectAttempt = 0
+    } catch (error) {
+      console.error(
+        `Postgres LISTEN unavailable, falling back to polling: ${
+          error instanceof Error ? error.message : "listener failed"
+        }`
+      )
+      if (!listenerClosed) {
+        scheduleListenerReconnect()
+      }
+    }
   }
+
+  function scheduleListenerReconnect(): void {
+    if (listenerClosed || reconnectTimer !== null) return
+    const delayMs = Math.min(15_000, 500 * 2 ** Math.min(reconnectAttempt, 6))
+    reconnectAttempt += 1
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null
+      void connectOrderListener()
+    }, delayMs)
+  }
+
+  await connectOrderListener()
 
   console.info(
     `Fibup worker polling ${config.fiberRpcUrl} every ${config.pollMs}ms (hold=${config.holdDeadlineMs}ms, concurrency=${config.concurrency})`
@@ -262,6 +318,11 @@ async function main(): Promise<void> {
       }
     },
     cleanup: async () => {
+      listenerClosed = true
+      if (reconnectTimer !== null) {
+        clearTimeout(reconnectTimer)
+        reconnectTimer = null
+      }
       await eventListener?.close()
     },
     closeResources: async () => {

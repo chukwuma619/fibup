@@ -60,7 +60,9 @@ import { type SerializedPayRequest } from "@/lib/serialize"
 import {
   brandLabelForOrder,
   normalizeNigerianPhoneDigits,
+  phonePlaceholder,
   productCurrency,
+  productDisplayName,
   productsForCountry,
   type StoreProduct,
 } from "@/lib/store-catalog"
@@ -161,7 +163,12 @@ function formatVariationLabel(
     : variation.label
   if (variation.amount === undefined) return base
   const formattedAmount = formatMoney(variation.amount, currency, lang)
-  if (base === formattedAmount || base.includes(formattedAmount)) {
+  const dollarAmount = `$${variation.amount}`
+  if (
+    base === formattedAmount ||
+    base.includes(formattedAmount) ||
+    (currency === "USD" && base.includes(dollarAmount))
+  ) {
     return base
   }
   return `${base} — ${formattedAmount}`
@@ -180,8 +187,19 @@ export function CreatePayRequest({
   }
 }) {
   const { country, dict, href, lang } = useLocale()
-  const initialProduct: Product =
+  const supportedProducts = useMemo(
+    () =>
+      PRODUCT_CATALOG.filter(
+        (p) => storeProductsForService(country, p.id).length > 0
+      ),
+    [country]
+  )
+  const requestedProduct: Product =
     prefill.product && isProduct(prefill.product) ? prefill.product : "airtime"
+  const initialProduct: Product =
+    storeProductsForService(country, requestedProduct).length > 0
+      ? requestedProduct
+      : (supportedProducts[0]?.id ?? "airtime")
   const initialPool = storeProductsForService(country, initialProduct)
   const prefillCurrency = isCurrency(prefill.currency)
     ? prefill.currency
@@ -260,9 +278,15 @@ export function CreatePayRequest({
     setRecipient("")
   }
 
+  const isFixedPrice =
+    product === "data" ||
+    product === "tv" ||
+    product === "esim" ||
+    product === "gift-card"
+  const minAmount = faceCurrency === "NGN" ? 50 : 1
   const amount = Number(amountInput)
   const amountValid =
-    Number.isSafeInteger(amount) && amount > 0 && amount <= amountCap
+    Number.isSafeInteger(amount) && amount >= minAmount && amount <= amountCap
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -374,7 +398,7 @@ export function CreatePayRequest({
                 isCurrency(created.currency) ? created.currency : faceCurrency,
                 lang
               )}{" "}
-              of {createdBrand} {created.product} for{" "}
+              of {createdBrand} {productDisplayName(created.product)} for{" "}
               <code className="font-mono">{created.recipient}</code>.
             </CardDescription>
           </CardHeader>
@@ -559,7 +583,7 @@ export function CreatePayRequest({
                             ? "Enter smartcard / IUC"
                             : product === "esim" || product === "gift-card"
                               ? "buyer@example.com"
-                              : "0803 123 4567"
+                              : phonePlaceholder(country)
                       }
                       value={recipient}
                       onChange={(e) => setRecipient(e.target.value)}
@@ -573,19 +597,21 @@ export function CreatePayRequest({
                     <Input
                       id="req-amount"
                       type="number"
-                      min={faceCurrency === "NGN" ? 50 : 1}
+                      step={1}
+                      min={minAmount}
                       max={amountCap}
+                      readOnly={isFixedPrice}
                       required
                       value={amountInput}
                       onChange={(e) => setAmountInput(e.target.value)}
                       aria-invalid={amountInput.length > 0 && !amountValid}
-                      className="h-11 rounded-xl font-mono tabular-nums"
+                      className="h-11 rounded-xl font-mono tabular-nums read-only:bg-muted/50"
                     />
                     {amountInput.length > 0 && !amountValid ? (
                       <p className="text-xs text-destructive">
                         {faceCurrency === "NGN"
-                          ? `Enter a whole naira amount up to ${amountCap.toLocaleString("en-NG")}.`
-                          : `Enter a whole ${faceCurrency} amount up to ${amountCap.toLocaleString("en-US")}.`}
+                          ? `Enter a whole naira amount between ${minAmount} and ${amountCap.toLocaleString("en-NG")}.`
+                          : `Enter a whole ${faceCurrency} amount between ${minAmount} and ${amountCap.toLocaleString("en-US")}.`}
                       </p>
                     ) : null}
                   </Field>

@@ -84,6 +84,7 @@ describe("orders-api helpers", () => {
     })
 
     expect(response.status).toBe(201)
+    expect(response.headers.get("cache-control")).toBe("no-store")
     expect(await response.json()).toEqual({
       order: serialized,
       capabilityToken: "tok+a/b=c",

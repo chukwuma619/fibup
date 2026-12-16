@@ -787,6 +787,93 @@ export function resolveSlugFromLegacyQuery(
   }
 }
 
+export function productDisplayName(product: Product): string {
+  switch (product) {
+    case "airtime":
+      return "Airtime"
+    case "data":
+      return "Data"
+    case "esim":
+      return "eSIM"
+    case "gift-card":
+      return "Gift Card"
+    case "electricity":
+      return "Electricity"
+    case "tv":
+      return "Cable TV"
+    default: {
+      const unreachable: never = product
+      return String(unreachable)
+    }
+  }
+}
+
+const CURRENCY_PREFERRED_COUNTRY: Partial<Record<string, CountryCode>> = {
+  NGN: "ng",
+  GHS: "gh",
+  KES: "ke",
+  GBP: "gb",
+  EUR: "fr",
+}
+
+export function resolveMarketRouteForOrder(
+  input: { product?: string; network?: string; currency?: string },
+  fallbackCountry: CountryCode
+): { country: CountryCode; slug: string } | null {
+  const { product, network, currency } = input
+  if (!product && !network) return null
+  const preferredCountry =
+    (currency ? CURRENCY_PREFERRED_COUNTRY[currency] : undefined) ??
+    fallbackCountry
+
+  const matchesProduct = (item: StoreProduct) => {
+    if (!product) return true
+    if (product === "airtime" || product === "data") {
+      return item.subCategory === "telco"
+    }
+    return item.subCategory === product
+  }
+
+  const routeForItem = (
+    item: StoreProduct
+  ): { country: CountryCode; slug: string } => {
+    const market = productMarket(item)
+    return {
+      country: market === "all" ? fallbackCountry : market,
+      slug: item.slug,
+    }
+  }
+
+  if (network) {
+    const candidates = STORE_PRODUCTS.filter(
+      (item) => item.backendNetwork === network && matchesProduct(item)
+    )
+    const exactMatch =
+      (currency
+        ? (candidates.find(
+            (item) =>
+              productCurrency(item) === currency &&
+              productAvailableIn(item, preferredCountry)
+          ) ?? candidates.find((item) => productCurrency(item) === currency))
+        : undefined) ??
+      candidates.find((item) => productAvailableIn(item, preferredCountry)) ??
+      candidates[0]
+    if (exactMatch) {
+      return routeForItem(exactMatch)
+    }
+  }
+
+  const fallbackSlug = resolveSlugFromLegacyQuery(
+    product,
+    network,
+    preferredCountry
+  )
+  if (!fallbackSlug) return null
+  const matched = getProductBySlug(fallbackSlug)
+  if (matched) return routeForItem(matched)
+  return { country: preferredCountry, slug: fallbackSlug }
+}
+
 export function brandLabelForOrder(
   product: Product,
   network: Network,

@@ -126,7 +126,7 @@ export function AccountDialog({ user }: { user: ServerUser | null }) {
     setBusy(true)
     try {
       const res = await authClient.signIn.passkey()
-      if (res.error) {
+      if (res?.error) {
         setError(res.error.message ?? "Passkey sign-in failed")
       } else {
         finish("Signed in with Passkey")
@@ -146,7 +146,7 @@ export function AccountDialog({ user }: { user: ServerUser | null }) {
       const res = await authClient.passkey.addPasskey({
         name: "Fibup Device Passkey",
       })
-      if (res.error) {
+      if (res?.error) {
         setError(res.error.message ?? "Could not register passkey")
       } else {
         setNotice("Passkey added for passwordless sign-in.")
@@ -188,11 +188,18 @@ export function AccountDialog({ user }: { user: ServerUser | null }) {
   }
 
   async function handleSignOut() {
+    setError(null)
     setBusy(true)
     try {
-      await authClient.signOut()
+      const res = await authClient.signOut()
+      if (res?.error) {
+        setError(res.error.message ?? "Could not sign out")
+        return
+      }
       setOpen(false)
       router.refresh()
+    } catch {
+      setError("Could not sign out")
     } finally {
       setBusy(false)
     }

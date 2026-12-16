@@ -1,10 +1,13 @@
 import { readOrder } from "@workspace/db/web"
 
+import { exactFaceFee } from "@/lib/markets"
 import { getOrderEventHub } from "@/lib/order-stream"
 import {
+  NO_STORE_HEADERS,
   errorResponse,
   parseQuoteOrderInput,
   placeTopupOrder,
+  readJsonObject,
 } from "@/lib/orders-api"
 import { serializeOrder } from "@/lib/serialize"
 
@@ -14,17 +17,24 @@ const INVOICE_WAIT_MS = 4_000
 
 export async function POST(request: Request): Promise<Response> {
   try {
-    const body = (await request.json()) as Record<string, unknown>
+    const body = await readJsonObject(request)
     const created = await placeTopupOrder(parseQuoteOrderInput(body))
 
     let current = created.order
     const deadline = Date.now() + INVOICE_WAIT_MS
     const hub = getOrderEventHub()
-    while (current.invoiceAddress === null && Date.now() < deadline) {
+    while (
+      current.invoiceAddress === null &&
+      !request.signal.aborted &&
+      current.status !== "expired" &&
+      current.status !== "refunded" &&
+      Date.now() < deadline
+    ) {
       await hub.waitForEvent(
         current.id,
         Math.min(500, Math.max(50, deadline - Date.now()))
       )
+      if (request.signal.aborted) break
       const latest = await readOrder(current.id, created.capabilityToken)
       if (latest !== null) current = latest
     }
@@ -32,12 +42,15 @@ export async function POST(request: Request): Promise<Response> {
     const serialized = serializeOrder(current)
     const tokenParam = encodeURIComponent(created.capabilityToken)
     const headers = new Headers({
-      "Cache-Control": "no-store",
+      ...NO_STORE_HEADERS,
       "X-Order-Id": serialized.id,
     })
     if (serialized.invoiceAddress !== null) {
-      const fiberNetwork =
-        process.env.FIBER_CURRENCY === "Fibb" ? "mainnet" : "testnet"
+      const fiberNetwork = serialized.invoiceAddress
+        .toLowerCase()
+        .startsWith("fibb")
+        ? "mainnet"
+        : "testnet"
       headers.set(
         "WWW-Authenticate",
         `Fiber invoice="${serialized.invoiceAddress}", amount="${serialized.amountShannons}", asset="CKB", network="${fiberNetwork}", order="${serialized.id}"`
@@ -56,6 +69,12 @@ export async function POST(request: Request): Promise<Response> {
         hashAlgorithm: serialized.hashAlgorithm,
         amountShannons: serialized.amountShannons,
         amountCkb: serialized.amountCkb,
+        currency: serialized.currency,
+        amount: serialized.amount,
+        fee:
+          serialized.currency === "NGN"
+            ? serialized.feeNgn
+            : exactFaceFee(serialized.amount, serialized.spread),
         amountNgn: serialized.amountNgn,
         feeNgn: serialized.feeNgn,
         quoteExpiresAt: serialized.quoteExpiresAt,

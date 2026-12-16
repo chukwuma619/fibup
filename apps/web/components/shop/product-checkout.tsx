@@ -5,14 +5,18 @@ import Image from "next/image"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
+  SANDBOX_NO_RESPONSE_PHONE,
   SANDBOX_PENDING_PHONE,
   SANDBOX_POSTPAID_METER,
   SANDBOX_PREPAID_METER,
   SANDBOX_SMARTCARD,
   SANDBOX_SUCCESS_PHONE,
+  SANDBOX_TIMEOUT_PHONE,
+  SANDBOX_UNEXPECTED_PHONE,
   type Product,
 } from "@workspace/providers/types"
 import {
+  AlertTriangleIcon,
   BookmarkPlusIcon,
   CheckCircle2Icon,
   CheckIcon,
@@ -85,6 +89,15 @@ function digitsForOrder(country: CountryCode, raw: string): string {
   if (country === "ng") return normalizeNigerianPhoneDigits(raw)
   return localPhoneDigits(country, raw)
 }
+
+const SANDBOX_TEST_NUMBERS = new Set<string>([
+  SANDBOX_SUCCESS_PHONE,
+  "08099999999",
+  SANDBOX_PENDING_PHONE,
+  SANDBOX_TIMEOUT_PHONE,
+  SANDBOX_NO_RESPONSE_PHONE,
+  SANDBOX_UNEXPECTED_PHONE,
+])
 
 export function ProductCheckout({
   product,
@@ -180,7 +193,16 @@ export function ProductCheckout({
   const [submitError, setSubmitError] = useState<string | null>(null)
 
   const categoryLabel =
-    STORE_CATEGORIES.find((c) => c.id === product.category)?.label ?? "Store"
+    product.category === "phone-refill"
+      ? dict.footerRefill
+      : product.category === "esim"
+        ? dict.footerEsim
+        : product.category === "gift-cards"
+          ? dict.footerGifts
+          : product.category === "bills"
+            ? dict.footerBills
+            : (STORE_CATEGORIES.find((c) => c.id === product.category)?.label ??
+              "Store")
 
   const siblingProducts = useMemo(
     () =>
@@ -195,6 +217,14 @@ export function ProductCheckout({
 
   const detectedCarrier = useMemo(() => {
     if (product.subCategory !== "telco") return null
+    const trimmed = recipient.trim()
+    const normalized = digitsForOrder(country, trimmed)
+    if (
+      SANDBOX_TEST_NUMBERS.has(trimmed) ||
+      SANDBOX_TEST_NUMBERS.has(normalized)
+    ) {
+      return null
+    }
     return detectCarrier(country, recipient)
   }, [country, product.subCategory, recipient])
 
@@ -690,6 +720,7 @@ export function ProductCheckout({
                         <button
                           key={plan.code}
                           type="button"
+                          aria-pressed={selected}
                           onClick={() => setSelectedPlanCode(plan.code)}
                           className={cn(
                             "fibup-press flex flex-col items-start gap-0.5 rounded-2xl border p-3.5 text-left transition-colors",
@@ -723,6 +754,7 @@ export function ProductCheckout({
                   <Input
                     id="shop-amount"
                     type="number"
+                    step={1}
                     min={product.minAmountNgn ?? 100}
                     max={product.maxAmountNgn ?? 500000}
                     value={amountInput}
@@ -730,6 +762,13 @@ export function ProductCheckout({
                     aria-invalid={!amountValid && amountInput.length > 0}
                     className="h-12 rounded-2xl font-mono text-base tabular-nums"
                   />
+                  {!amountValid && amountInput.length > 0 && (
+                    <p className="text-xs text-destructive">
+                      Enter a whole amount between{" "}
+                      {money(product.minAmountNgn ?? 100)} and{" "}
+                      {money(product.maxAmountNgn ?? 500000)}.
+                    </p>
+                  )}
                   <div className="flex flex-wrap gap-2 pt-1">
                     {(
                       product.quickAmountsNgn ?? [500, 1000, 2000, 5000, 10000]
@@ -739,6 +778,7 @@ export function ProductCheckout({
                         <button
                           key={amt}
                           type="button"
+                          aria-pressed={selected}
                           onClick={() => setAmountInput(String(amt))}
                           className={cn(
                             "fibup-press rounded-full border px-3.5 py-1.5 text-xs font-medium tabular-nums transition-colors",
@@ -769,6 +809,7 @@ export function ProductCheckout({
                           <button
                             key={plan.code}
                             type="button"
+                            aria-pressed={selected}
                             onClick={() => setSelectedPlanCode(plan.code)}
                             className={cn(
                               "fibup-press flex items-center justify-between gap-2 rounded-2xl border p-3.5 text-left transition-colors",
@@ -808,10 +849,16 @@ export function ProductCheckout({
                     <div className="grid gap-2.5 sm:grid-cols-2">
                       {product.plans.map((plan) => {
                         const selected = (activePlan?.code ?? "") === plan.code
+                        const formattedPrice = money(plan.amountNgn)
+                        const showSublabel =
+                          Boolean(plan.sublabel) &&
+                          plan.sublabel?.trim() !== formattedPrice &&
+                          plan.sublabel?.trim() !== `$${plan.amountNgn}`
                         return (
                           <button
                             key={plan.code}
                             type="button"
+                            aria-pressed={selected}
                             onClick={() => setSelectedPlanCode(plan.code)}
                             className={cn(
                               "fibup-press flex items-center justify-between gap-2 rounded-2xl border p-3.5 text-left transition-colors",
@@ -824,14 +871,14 @@ export function ProductCheckout({
                               <span className="text-sm font-medium text-foreground">
                                 {plan.label}
                               </span>
-                              {plan.sublabel && (
+                              {showSublabel && (
                                 <span className="text-xs text-muted-foreground">
                                   {plan.sublabel}
                                 </span>
                               )}
                             </div>
                             <span className="font-mono text-xs font-semibold text-foreground tabular-nums">
-                              {money(plan.amountNgn)}
+                              {formattedPrice}
                             </span>
                           </button>
                         )
@@ -852,6 +899,7 @@ export function ProductCheckout({
                         <button
                           key={denom.code}
                           type="button"
+                          aria-pressed={selected}
                           onClick={() => setSelectedPlanCode(denom.code)}
                           className={cn(
                             "fibup-press flex flex-col items-start gap-0.5 rounded-2xl border p-3 text-left transition-colors",
@@ -863,9 +911,18 @@ export function ProductCheckout({
                           <span className="text-sm font-semibold text-foreground tabular-nums">
                             {denom.label}
                           </span>
-                          {denom.usdFace !== undefined && (
+                          {displayCurrency !== nativeCurrency && (
                             <span className="text-[11px] text-muted-foreground tabular-nums">
-                              {money(denom.amountNgn)}
+                              {formatMoney(
+                                convertMoney(
+                                  denom.amountNgn,
+                                  nativeCurrency,
+                                  displayCurrency
+                                ),
+                                displayCurrency,
+                                lang,
+                                { maximumFractionDigits: 2 }
+                              )}
                             </span>
                           )}
                         </button>
@@ -887,6 +944,29 @@ export function ProductCheckout({
                       type="button"
                       onClick={() => {
                         setRecipient(item.recipient)
+                        if (product.subCategory === "telco") {
+                          setTelcoMode(
+                            item.product === "data" ? "data" : "airtime"
+                          )
+                        }
+                        if (item.variationCode) {
+                          const hasVar =
+                            product.dataPlans?.some(
+                              (p) => p.code === item.variationCode
+                            ) ||
+                            product.plans?.some(
+                              (p) => p.code === item.variationCode
+                            ) ||
+                            product.denominations?.some(
+                              (d) => d.code === item.variationCode
+                            )
+                          if (hasVar) {
+                            setSelectedPlanCode(item.variationCode)
+                          }
+                        }
+                        if (item.defaultAmount !== null) {
+                          setAmountInput(String(item.defaultAmount))
+                        }
                         setVerifyState(null)
                       }}
                       className="fibup-press rounded-full border border-border/70 bg-muted/60 px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted"
@@ -911,7 +991,11 @@ export function ProductCheckout({
                           ? "Delivery email"
                           : product.subCategory === "electricity"
                             ? "Meter number"
-                            : "Smartcard / IUC number"}
+                            : product.slug === "sky-uk"
+                              ? "Viewing card number"
+                              : product.slug === "canal-plus"
+                                ? "Subscriber / card number"
+                                : "Smartcard / IUC number"}
                   </FieldLabel>
 
                   {(product.subCategory === "telco" ||
@@ -968,7 +1052,11 @@ export function ProductCheckout({
                           ? "you@example.com"
                           : product.subCategory === "electricity"
                             ? "Enter 11–13 digit meter number"
-                            : "Enter 10-digit smartcard / IUC"
+                            : product.slug === "sky-uk"
+                              ? "Enter Sky viewing card number"
+                              : product.slug === "canal-plus"
+                                ? "Enter Canal+ subscriber number"
+                                : "Enter 10-digit smartcard / IUC"
                     }
                     aria-invalid={
                       !recipientValid && recipient.trim().length > 0
@@ -1103,6 +1191,16 @@ export function ProductCheckout({
                     )}
                   </div>
                 )}
+                {!recipientValid && recipient.trim().length > 0 && (
+                  <p className="text-xs text-destructive">
+                    {product.subCategory === "telco"
+                      ? "Enter a valid mobile number for this carrier."
+                      : product.subCategory === "esim" ||
+                          product.subCategory === "gift-card"
+                        ? "Enter a valid email address for delivery."
+                        : "Enter a valid 10–16 digit account or meter number."}
+                  </p>
+                )}
               </Field>
 
               {carrierMismatch && (
@@ -1161,7 +1259,11 @@ export function ProductCheckout({
                   variant={verifyState.valid ? "default" : "destructive"}
                   className="fibup-enter"
                 >
-                  <CheckCircle2Icon />
+                  {verifyState.valid ? (
+                    <CheckCircle2Icon />
+                  ) : (
+                    <AlertTriangleIcon />
+                  )}
                   <AlertTitle>
                     {verifyState.valid
                       ? verifyState.customerName
@@ -1195,6 +1297,7 @@ export function ProductCheckout({
                       <button
                         key={option.value}
                         type="button"
+                        aria-pressed={selected}
                         onClick={() => setDeliverInMinutes(option.value)}
                         className={cn(
                           "fibup-press rounded-full border px-3.5 py-1.5 text-xs font-medium tabular-nums transition-colors",
@@ -1219,11 +1322,33 @@ export function ProductCheckout({
 
             {/* Mobile Live Total (desktop uses sticky summary card on left) */}
             {quote && (
-              <div className="flex items-center justify-between rounded-2xl border border-border/70 bg-card px-4 py-3 text-xs text-muted-foreground tabular-nums lg:hidden">
-                <span>{fill(dict.ckbRate, { rate: formattedCkbRate })}</span>
-                <span className="font-mono font-semibold text-foreground">
-                  {quote.amountCkb} CKB ({moneyPrecise(quote.total)})
-                </span>
+              <div className="flex flex-col gap-1 rounded-2xl border border-border/70 bg-card px-4 py-3 text-xs text-muted-foreground tabular-nums lg:hidden">
+                <div className="flex items-center justify-between gap-2">
+                  <span>{fill(dict.ckbRate, { rate: formattedCkbRate })}</span>
+                  <span className="font-mono font-semibold text-foreground">
+                    {quote.amountCkb} CKB
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span>
+                    {money(quote.amount)} + {moneyPrecise(quote.fee)} fee
+                  </span>
+                  <span>
+                    {moneyPrecise(quote.total)}
+                    {displayCurrency !== nativeCurrency
+                      ? ` · ${formatMoney(
+                          convertMoney(
+                            quote.total,
+                            nativeCurrency,
+                            displayCurrency
+                          ),
+                          displayCurrency,
+                          lang,
+                          { maximumFractionDigits: 2 }
+                        )}`
+                      : ""}
+                  </span>
+                </div>
               </div>
             )}
 
@@ -1270,15 +1395,15 @@ export function ProductCheckout({
           <div className="grid grid-cols-3 gap-4 text-center text-xs text-muted-foreground">
             <div className="flex flex-col items-center gap-1.5">
               <UserCheckIcon className="size-4 text-primary" />
-              <span>No Account Required</span>
+              <span>{dict.trustNoAccount}</span>
             </div>
             <div className="flex flex-col items-center gap-1.5">
               <ZapIcon className="size-4 text-primary" />
-              <span>Instant Delivery</span>
+              <span>{dict.trustInstant}</span>
             </div>
             <div className="flex flex-col items-center gap-1.5">
               <ShieldCheckIcon className="size-4 text-primary" />
-              <span>Auto-Refund Hold</span>
+              <span>{dict.trustFiber}</span>
             </div>
           </div>
         </div>

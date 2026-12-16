@@ -1,14 +1,12 @@
 import { and, eq, inArray } from "drizzle-orm"
 import type { SQL } from "drizzle-orm"
+import type { PgUpdateSetSource } from "drizzle-orm/pg-core"
 
-import { getDb } from "./client.ts"
+import { getDb, type Database } from "./client.ts"
 import { publicOrderColumns } from "./order-columns.ts"
-import {
-  orders,
-  type OrderPatch,
-  type OrderRow,
-  type OrderStatus,
-} from "./schema/index.ts"
+import { orders, type OrderRow, type OrderStatus } from "./schema/index.ts"
+
+export type DbLike = Pick<Database, "select" | "update">
 
 export type PublicOrderRow = Omit<
   OrderRow,
@@ -38,10 +36,11 @@ export async function getPublicOrderRow(
 export async function updateOrder(
   id: string,
   from: readonly OrderStatus[],
-  patch: OrderPatch,
-  extra?: SQL
+  patch: PgUpdateSetSource<typeof orders>,
+  extra?: SQL,
+  db: DbLike = getDb()
 ): Promise<OrderRow | null> {
-  const rows = await getDb()
+  const rows = await db
     .update(orders)
     .set(patch)
     .where(and(eq(orders.id, id), inArray(orders.status, [...from]), extra))

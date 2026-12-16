@@ -1,10 +1,10 @@
 /** Single top-up cap. Large enough for a household bill, small enough that one order cannot drain the provider float. */
 export const MAX_ORDER_AMOUNT_NGN = 200_000
 
-/** Open payments for a signed-in or guest session, including captured orders still waiting on the provider. */
+/** Active pre-capture open payments per signed-in or guest session (`reconciling` orders do not block new holds). */
 export const MAX_OPEN_HOLDS_PER_PAYER = 3
 
-/** One open payment per phone, meter, or smartcard. */
+/** One active open payment per recipient per payer session. */
 export const MAX_OPEN_HOLDS_PER_RECIPIENT = 1
 
 /** Keyless HTTP 402 and session-less checkout share this bucket. */
