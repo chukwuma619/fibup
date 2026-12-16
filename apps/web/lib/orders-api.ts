@@ -72,15 +72,12 @@ export function validateOrderCatalogPricing(input: {
     )
     if (
       storeMatch &&
-      storeMatch.minAmountNgn !== undefined &&
-      storeMatch.maxAmountNgn !== undefined
+      storeMatch.minAmount !== undefined &&
+      storeMatch.maxAmount !== undefined
     ) {
-      if (
-        amount < storeMatch.minAmountNgn ||
-        amount > storeMatch.maxAmountNgn
-      ) {
+      if (amount < storeMatch.minAmount || amount > storeMatch.maxAmount) {
         throw new ProviderError(
-          `amount must be between ${storeMatch.minAmountNgn} and ${storeMatch.maxAmountNgn} ${currency}`,
+          `amount must be between ${storeMatch.minAmount} and ${storeMatch.maxAmount} ${currency}`,
           "invalid"
         )
       }
@@ -132,7 +129,7 @@ export function validateOrderCatalogPricing(input: {
           : store.plans
     const matched = plans?.find((plan) => plan.code === variationCode)
     if (matched) {
-      candidates.push({ currency: storeCurrency, amount: matched.amountNgn })
+      candidates.push({ currency: storeCurrency, amount: matched.amount })
     }
   }
 
