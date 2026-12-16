@@ -5,10 +5,16 @@ import {
 } from "@workspace/db/worker"
 import {
   fetchVerifiedTick,
+  PRICE_CACHE_MS,
   PriceError,
   shouldRefetchPrice,
   type PriceFetch,
 } from "@workspace/pricing"
+
+import {
+  nextRefreshBackoffAt,
+  type RefreshScheduleState,
+} from "../lib/backoff.ts"
 
 export type PriceRefreshStatus = "cached" | "stored" | "stale"
 
@@ -26,10 +32,21 @@ export async function refreshPrice(input: {
   apiKey: string
   fetchImpl?: PriceFetch
   now?: Date
+  state?: RefreshScheduleState
 }): Promise<PriceRefreshResult> {
   const now = input.now ?? new Date()
+  const nowMs = now.getTime()
+  const { state } = input
+  if (state !== undefined && nowMs < state.nextRefreshAtMs) {
+    return { status: "cached" }
+  }
+
   const latest = await latestPriceTick()
   if (latest !== null && !shouldRefetchPrice(latest.fetchedAt, now)) {
+    if (state !== undefined) {
+      state.consecutiveFailures = 0
+      state.nextRefreshAtMs = latest.fetchedAt.getTime() + PRICE_CACHE_MS
+    }
     return { status: "cached" }
   }
 
@@ -40,6 +57,10 @@ export async function refreshPrice(input: {
       now,
     })
     await insertPriceTick(tick)
+    if (state !== undefined) {
+      state.consecutiveFailures = 0
+      state.nextRefreshAtMs = tick.fetchedAt.getTime() + PRICE_CACHE_MS
+    }
     return { status: "stored" }
   } catch (error) {
     if (
@@ -48,6 +69,13 @@ export async function refreshPrice(input: {
       !(error instanceof DOMException)
     ) {
       throw error
+    }
+    if (state !== undefined) {
+      state.consecutiveFailures += 1
+      state.nextRefreshAtMs = nextRefreshBackoffAt(
+        state.consecutiveFailures,
+        now
+      ).getTime()
     }
     const message = error instanceof Error ? error.message : "price poll failed"
     const fresh = await freshPriceTick(now)

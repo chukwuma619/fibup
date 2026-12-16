@@ -25,7 +25,6 @@ export {
   listOrdersForUser,
   readOrder,
   readOrderAuthorized,
-  readOrderForUser,
   readPublicOrderById,
   requestDemoPay,
   type RequestDemoPayResult,
