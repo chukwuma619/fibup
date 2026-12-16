@@ -4,6 +4,15 @@ Pay-on-delivery airtime, data bundles, eSIMs, gift cards, electricity, and cable
 
 You pay from your own Fiber wallet — [Fiber Studio](https://getfiberstudio.com) and Studio LSP are the recommended pair. Fibup never holds buyer keys.
 
+## Live deployment
+
+Fibup is deployed live at **[https://fibup.backr.site](https://fibup.backr.site)** (real Fiber **testnet** `Fibt` hold invoices over TLS with deterministic `MockProvider` fulfillment):
+
+- **Storefront:** [https://fibup.backr.site](https://fibup.backr.site)
+- **HTTP 402 Agent Inspector:** [https://fibup.backr.site/agents](https://fibup.backr.site/agents)
+- **Family Pay-for-Me Links:** [https://fibup.backr.site/pay](https://fibup.backr.site/pay)
+- **Health & Market APIs:** [`/api/health`](https://fibup.backr.site/api/health), [`/api/market`](https://fibup.backr.site/api/market)
+
 ## How it works
 
 Most crypto top-up checkouts settle immediately and then issue store credit or manual refunds if a biller fails. Fibup uses Fiber **hold invoices** so payment finality follows delivery finality:
@@ -225,6 +234,12 @@ bun run hold-spike settle    # or `cancel` on a second run to test auto-refund
 ```
 
 The spike preimage is stored in `scripts/.hold-spike-state.json` (gitignored). See [`packages/fiber/README.md`](./packages/fiber/README.md).
+
+Run the interactive HTTP 402 agent CLI demo against the live VPS deployment (or omit `FIBUP_WEB_URL` to target `http://localhost:3000`):
+
+```bash
+FIBUP_WEB_URL=https://fibup.backr.site bun run agent-402
+```
 
 ## Environment variables
 

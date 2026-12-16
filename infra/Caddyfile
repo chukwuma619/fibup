@@ -1,4 +1,6 @@
 {$FIBUP_DOMAIN::80} {
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+
 	@sse path /api/orders/*/stream
 	handle @sse {
 		reverse_proxy web:3000 {
