@@ -1,9 +1,7 @@
 export { PriceError, type PriceErrorCode } from "./errors.ts"
 export {
   fromMinorUnits,
-  lockCurrencyQuote,
   lockMinorQuote,
-  lockQuote,
   rateForCurrency,
   ratesFromTick,
   shouldRefetchPrice,
@@ -27,8 +25,6 @@ export {
   QUOTE_TTL_MS,
   RATE_LABEL,
   SHANNONS_PER_CKB,
-  type CommercialQuote,
-  type CurrencyQuote,
   type LiveRates,
   type MinorCurrencyQuote,
   type PriceSources,

@@ -13,7 +13,6 @@ import {
 } from "@workspace/db/web"
 import {
   PriceError,
-  RATE_LABEL,
   fromMinorUnits,
   lockMinorQuote,
   toMinorUnits,
@@ -311,7 +310,7 @@ export async function previewQuote(input: QuoteOrderInput) {
       amountCkb: formatShannonsToCkb(quote.amountShannons),
       quotedAt: quote.quotedAt.toISOString(),
       quoteExpiresAt: quote.quoteExpiresAt.toISOString(),
-      rateLabel: RATE_LABEL,
+      rateLabel: quote.rateLabel,
     },
     liquidity: rawLiquidity ? serializeNodeLiquidity(rawLiquidity) : null,
     hasCapacity,
