@@ -149,7 +149,7 @@ export function Storefront({
           </div>
 
           <h1 className="mt-6 text-4xl leading-[1.06] font-bold tracking-[-0.035em] text-balance sm:text-6xl">
-            <span className="text-primary">{dict.heroLead}</span>{" "}
+            <span className="text-primary">{dict.heroLead} </span>
             {dict.heroTitle}
             <br />
             {dict.heroPaid}
@@ -169,11 +169,13 @@ export function Storefront({
               className="size-4 shrink-0 text-muted-foreground"
             />
             <input
+              id="store-search"
+              name="q"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={dict.searchPlaceholder}
               aria-label={dict.searchPlaceholder}
-              className="min-w-0 flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
+              className="min-w-0 flex-1 bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus:outline-none sm:text-sm"
             />
             {trimmedSearch.length > 0 && (
               <button
@@ -263,7 +265,7 @@ export function Storefront({
                   {fill(dict.resultsFor, { query: trimmedSearch })}
                 </h2>
                 <div className="flex items-center gap-3">
-                  <span className="text-xs text-muted-foreground tabular-nums">
+                  <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
                     {searchResults.length === 1
                       ? dict.productCountOne
                       : fill(dict.productCount, {
@@ -315,7 +317,7 @@ export function Storefront({
                   <h2 className="text-2xl font-bold tracking-tight">
                     {dict.catalogHeading}
                   </h2>
-                  <span className="text-xs text-muted-foreground tabular-nums">
+                  <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
                     {categoryProducts.length === 1
                       ? dict.productCountOne
                       : fill(dict.productCount, {

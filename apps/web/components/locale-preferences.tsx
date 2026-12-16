@@ -130,8 +130,8 @@ function LocalePreferencesInner() {
         type="button"
         onClick={openDialog}
         className="fibup-press inline-flex h-8 items-center gap-1.5 rounded-full border border-border/70 bg-muted/40 px-2.5 text-xs font-medium text-foreground/85 transition-colors hover:bg-muted hover:text-foreground"
-        aria-label={dict.prefsTitle}
       >
+        <span className="sr-only">{dict.prefsTitle}: </span>
         <span aria-hidden="true">{countryFlag(country)}</span>
         <span className="tabular-nums">
           {lang.toUpperCase()} · {currency}

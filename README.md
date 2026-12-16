@@ -4,11 +4,20 @@ Pay-on-delivery airtime, data bundles, eSIMs, gift cards, electricity, and cable
 
 You pay from your own Fiber wallet — [Fiber Studio](https://getfiberstudio.com) and Studio LSP are the recommended pair. Fibup never holds buyer keys.
 
+## Live deployment
+
+Fibup is deployed live at **[https://fibup.backr.site](https://fibup.backr.site)** (real Fiber **testnet** `Fibt` hold invoices over TLS with deterministic `MockProvider` fulfillment):
+
+- **Storefront:** [https://fibup.backr.site](https://fibup.backr.site)
+- **HTTP 402 Agent Inspector:** [https://fibup.backr.site/agents](https://fibup.backr.site/agents)
+- **Family Pay-for-Me Links:** [https://fibup.backr.site/pay](https://fibup.backr.site/pay)
+- **Health & Market APIs:** [`/api/health`](https://fibup.backr.site/api/health), [`/api/market`](https://fibup.backr.site/api/market)
+
 ## How it works
 
 Most crypto top-up checkouts settle immediately and then issue store credit or manual refunds if a biller fails. Fibup uses Fiber **hold invoices** so payment finality follows delivery finality:
 
-1. **Quote.** Pick a country, product, recipient, and amount across the storefront (`NG`/`NGN`, `GH`/`GHS`, `KE`/`KES`, `GB`/`GBP`, `FR`/`EUR`, plus global `USD` eSIMs and gift cards). `apps/worker` polls CoinGecko `nervos-network` (`usd,ngn,ghs,kes,gbp,eur`, free public API or optional Demo API key) cross-checked against Binance `CKBUSDT` (`<=5%` divergence gate, 60s refresh, 7-day tick cache) and writes verified 6-currency ticks to Postgres. `apps/web` applies a 2% spread on the quoted amount and locks the commercial quote directly in the selected face currency (`lockCurrencyQuote`) for 10 minutes. Testnet CKB (`Fibt`) has no market price; quotes use the mainnet spot rate and are labelled as such.
+1. **Quote.** Pick a country, product, recipient, and amount across the storefront (`NG`/`NGN`, `GH`/`GHS`, `KE`/`KES`, `GB`/`GBP`, `FR`/`EUR`, plus global `USD` eSIMs and gift cards). `apps/worker` polls CoinGecko `nervos-network` (`usd,ngn,ghs,kes,gbp,eur`, free public API or optional Demo API key) cross-checked against Binance `CKBUSDT` (`<=5%` divergence gate, 60s refresh, 7-day tick cache) and writes verified 6-currency ticks to Postgres (`price_ticks.rates` JSONB). `apps/web` applies a 2% spread on the quoted amount and locks the commercial quote directly in minor units of the selected face currency (`lockMinorQuote`) for 10 minutes. Testnet CKB (`Fibt`) has no market price; quotes use the mainnet spot rate and are labelled as such.
 2. **Hold invoice.** `apps/worker` generates a random 32-byte preimage, encrypts it at rest with AES-256-GCM (`order.id` AAD), and creates a Fiber invoice with only the `payment_hash` (no `payment_preimage`). The node accepts and holds the incoming HTLC (`Received`) without being able to settle until the worker supplies the preimage.
 3. **Pay.** Copy or scan the invoice from your Fiber wallet (or trigger the optional hosted testnet demo buyer node). While held, the payment appears **Inflight** in the wallet.
 4. **Delivery.** Once `get_invoice` reports `Received` (and `deliver_at` is reached for scheduled top-ups), `apps/worker` checks that `quote_expires_at` has not passed, stamps a single `Africa/Lagos` `request_id`, and calls `MockProvider.purchase`.
@@ -105,12 +114,12 @@ Bun workspaces + Turborepo monorepo with shared ESLint (`eslint.config.js`) and 
 | `infra`                     | Docker Compose stack (`docker-compose.yml`, `Caddyfile`) and Fiber testnet config (`fnn/config.testnet.yml`)                                                                    |
 | `packages/db`               | Postgres schema (Better Auth, orders, price ticks, node liquidity, saved recipients, pay requests), `@workspace/db/web` vs `@workspace/db/worker`, AES-256-GCM preimage helpers |
 | `packages/fiber`            | Typed Fiber JSON-RPC client, hold-invoice helpers, and browser-safe `ckb_hash` / `sha256` / hex utilities                                                                       |
-| `packages/pricing`          | CKB→NGN quote engine (CoinGecko + Binance cross-check, 2% spread, 10-minute TTL)                                                                                                |
+| `packages/pricing`          | Multi-currency CKB quote engine (6-currency CoinGecko + Binance cross-check, minor-unit math, 2% spread, 10-minute TTL)                                                         |
 | `packages/providers`        | `MockProvider` deterministic fulfillment & verification, plus the shared product catalog                                                                                        |
 | `scripts/hold-spike.ts`     | CLI to create, wait, settle, or cancel a hold invoice against a local/testnet `fnn` (`bun run hold-spike`)                                                                      |
 | `scripts/agent-402-demo.ts` | End-to-end HTTP 402 AI agent demo client over Fiber (`bun run agent-402`)                                                                                                       |
 
-`apps/web` and `apps/worker` communicate exclusively through Postgres (`LISTEN/NOTIFY` on `fibup_orders` plus fallback polling). `apps/web` has no network route to `fnn` and never reads preimage columns.
+`apps/web` and `apps/worker` communicate exclusively through Postgres (`LISTEN/NOTIFY` on `fibup_orders` plus fallback polling). `apps/web` has no network route to `fnn` and cannot access the worker-only `order_secrets` table.
 
 ## Tech stack
 
@@ -196,6 +205,7 @@ bun test packages/fiber/test
 bun test packages/pricing
 bun test packages/providers
 bun test apps/worker
+bun --filter web test
 ```
 
 ### Docker Compose & local nodes
@@ -224,6 +234,12 @@ bun run hold-spike settle    # or `cancel` on a second run to test auto-refund
 ```
 
 The spike preimage is stored in `scripts/.hold-spike-state.json` (gitignored). See [`packages/fiber/README.md`](./packages/fiber/README.md).
+
+Run the interactive HTTP 402 agent CLI demo against the live VPS deployment (or omit `FIBUP_WEB_URL` to target `http://localhost:3000`):
+
+```bash
+FIBUP_WEB_URL=https://fibup.backr.site bun run agent-402
+```
 
 ## Environment variables
 

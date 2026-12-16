@@ -8,9 +8,7 @@ import {
   QUOTE_TTL_MS,
   fetchVerifiedTick,
   fromMinorUnits,
-  lockCurrencyQuote,
   lockMinorQuote,
-  lockQuote,
   toMinorUnits,
   verifyTick,
 } from "../src/index.ts"
@@ -33,12 +31,11 @@ function sources(binanceCkbUsdt: number) {
 describe("pricing", () => {
   test("verifyTick accepts <= 5% Binance divergence and rejects > 5% or implausible fiat/USD bounds", () => {
     const tick = verifyTick(sources(0.0105))
-    expect(tick.ngnPerCkb).toBe(15)
+    expect(tick.coingeckoNgn).toBe(15)
     expect(tick.coingeckoGhs).toBe(0.12)
     expect(tick.coingeckoKes).toBe(1.29)
     expect(tick.coingeckoGbp).toBe(0.0079)
     expect(tick.coingeckoEur).toBe(0.0092)
-    expect(tick.impliedBinanceNgn).toBe(15.75)
     expect(tick.rateLabel).toBe("mainnet")
 
     expect(() => verifyTick(sources(0.011))).toThrow(PriceError)
@@ -84,26 +81,30 @@ describe("pricing", () => {
     ).toThrow(PriceError)
   })
 
-  test("lockQuote adds 2% spread, rounds shannons up, and rejects ticks older than the cache window", () => {
+  test("lockMinorQuote adds 2% spread, rounds shannons up, and rejects ticks older than the cache window", () => {
     const quotedAt = new Date(FETCHED_AT.getTime() + 30_000)
-    const quote = lockQuote({
-      amountNgn: 100,
-      tick: {
-        coingeckoUsd: 0.01,
-        coingeckoNgn: 20,
-        binanceCkbUsdt: 0.01,
-        fetchedAt: FETCHED_AT,
-      },
+    const tick = {
+      coingeckoUsd: 0.01,
+      coingeckoNgn: 20,
+      binanceCkbUsdt: 0.01,
+      fetchedAt: FETCHED_AT,
+    }
+    const quote = lockMinorQuote({
+      amountMinor: toMinorUnits(100),
+      currency: "NGN",
+      tick,
       quotedAt,
     })
-    expect(quote.feeNgn).toBe(2)
+    expect(quote.feeMinor).toBe(200)
     expect(quote.amountShannons).toBe(510_000_000n)
+    expect(quote.rateLabel).toBe("mainnet")
     expect(quote.quoteExpiresAt.getTime() - quotedAt.getTime()).toBe(
       QUOTE_TTL_MS
     )
 
-    const fractional = lockQuote({
-      amountNgn: 1,
+    const fractional = lockMinorQuote({
+      amountMinor: toMinorUnits(1),
+      currency: "NGN",
       tick: {
         coingeckoUsd: 0.002,
         coingeckoNgn: 3,
@@ -113,20 +114,26 @@ describe("pricing", () => {
       quotedAt: FETCHED_AT,
       spread: 0.02,
     })
-    expect(fractional.feeNgn).toBe(1)
-    expect(fractional.amountShannons).toBe(66_666_667n)
+    expect(fractional.feeMinor).toBe(2)
+    expect(fractional.amountShannons).toBe(34_000_000n)
 
     const cachedAt = new Date(FETCHED_AT.getTime() + 6 * 60 * 1000)
-    const cached = lockQuote({
-      amountNgn: 100,
+    const cached = lockMinorQuote({
+      amountMinor: toMinorUnits(100),
+      currency: "NGN",
       tick: sources(0.01),
       quotedAt: cachedAt,
     })
-    expect(cached.feeNgn).toBe(2)
+    expect(cached.feeMinor).toBe(200)
 
     const staleAt = new Date(FETCHED_AT.getTime() + MAX_TICK_AGE_MS + 1)
     try {
-      lockQuote({ amountNgn: 100, tick: sources(0.01), quotedAt: staleAt })
+      lockMinorQuote({
+        amountMinor: toMinorUnits(100),
+        currency: "NGN",
+        tick: sources(0.01),
+        quotedAt: staleAt,
+      })
       expect.unreachable()
     } catch (error) {
       expect(error).toBeInstanceOf(PriceError)
@@ -134,12 +141,12 @@ describe("pricing", () => {
     }
   })
 
-  test("lockCurrencyQuote quotes GHS, KES, GBP, EUR, and USD directly from live CoinGecko rates", () => {
+  test("lockMinorQuote quotes GHS, KES, GBP, EUR, and USD directly from live CoinGecko rates", () => {
     const tick = sources(0.01)
     const quotedAt = new Date(FETCHED_AT.getTime() + 5_000)
 
-    const ghs = lockCurrencyQuote({
-      amount: 12,
+    const ghs = lockMinorQuote({
+      amountMinor: toMinorUnits(12),
       currency: "GHS",
       tick,
       quotedAt,
@@ -147,10 +154,10 @@ describe("pricing", () => {
     // 12 * 1.02 / 0.12 = 102 CKB = 10_200_000_000 shannons
     expect(ghs.fiatPerCkb).toBe(0.12)
     expect(ghs.amountShannons).toBe(10_200_000_000n)
-    expect(ghs.amountNgn).toBe(1500)
+    expect(ghs.amountUsdCents).toBe(100)
 
-    const kes = lockCurrencyQuote({
-      amount: 129,
+    const kes = lockMinorQuote({
+      amountMinor: toMinorUnits(129),
       currency: "KES",
       tick,
       quotedAt,
@@ -159,8 +166,8 @@ describe("pricing", () => {
     expect(kes.fiatPerCkb).toBe(1.29)
     expect(kes.amountShannons).toBe(10_200_000_000n)
 
-    const gbp = lockCurrencyQuote({
-      amount: 79,
+    const gbp = lockMinorQuote({
+      amountMinor: toMinorUnits(79),
       currency: "GBP",
       tick,
       quotedAt,
@@ -169,8 +176,8 @@ describe("pricing", () => {
     expect(gbp.fiatPerCkb).toBe(0.0079)
     expect(gbp.amountShannons).toBe(1_020_000_000_000n)
 
-    const eur = lockCurrencyQuote({
-      amount: 92,
+    const eur = lockMinorQuote({
+      amountMinor: toMinorUnits(92),
       currency: "EUR",
       tick,
       quotedAt,
@@ -179,8 +186,8 @@ describe("pricing", () => {
     expect(eur.fiatPerCkb).toBe(0.0092)
     expect(eur.amountShannons).toBe(1_020_000_000_000n)
 
-    const usd = lockCurrencyQuote({
-      amount: 10,
+    const usd = lockMinorQuote({
+      amountMinor: toMinorUnits(10),
       currency: "USD",
       tick,
       quotedAt,
@@ -221,43 +228,21 @@ describe("pricing", () => {
     expect(esim.feeMinor).toBe(15)
     expect(esim.amountUsdCents).toBe(750)
     expect(esim.amountShannons).toBe(76_500_000_000n) // 7.65 / 0.01 = 765 CKB
-
-    const ngnMinor = lockMinorQuote({
-      amountMinor: toMinorUnits(100),
-      currency: "NGN",
-      tick: {
-        coingeckoUsd: 0.01,
-        coingeckoNgn: 20,
-        binanceCkbUsdt: 0.01,
-        fetchedAt: FETCHED_AT,
-      },
-      quotedAt,
-    })
-    const ngnLegacy = lockQuote({
-      amountNgn: 100,
-      tick: {
-        coingeckoUsd: 0.01,
-        coingeckoNgn: 20,
-        binanceCkbUsdt: 0.01,
-        fetchedAt: FETCHED_AT,
-      },
-      quotedAt,
-    })
-    expect(ngnMinor.amountShannons).toBe(ngnLegacy.amountShannons)
-    expect(ngnMinor.feeMinor).toBe(ngnLegacy.feeNgn * 100)
   })
 
-  test("lockQuote tolerates <= 5s clock skew and rejects larger future ticks", () => {
-    const tolerated = lockQuote({
-      amountNgn: 100,
+  test("lockMinorQuote tolerates <= 5s clock skew and rejects larger future ticks", () => {
+    const tolerated = lockMinorQuote({
+      amountMinor: toMinorUnits(100),
+      currency: "NGN",
       tick: sources(0.01),
       quotedAt: new Date(FETCHED_AT.getTime() - MAX_CLOCK_SKEW_MS),
     })
-    expect(tolerated.amountNgn).toBe(100)
+    expect(tolerated.amountMinor).toBe(10_000)
 
     expect(() =>
-      lockQuote({
-        amountNgn: 100,
+      lockMinorQuote({
+        amountMinor: toMinorUnits(100),
+        currency: "NGN",
         tick: sources(0.01),
         quotedAt: new Date(FETCHED_AT.getTime() - MAX_CLOCK_SKEW_MS - 1),
       })
@@ -299,7 +284,7 @@ describe("pricing", () => {
       now: FETCHED_AT,
     })
     expect(publicTick.coingeckoUsd).toBe(0.002)
-    expect(publicTick.ngnPerCkb).toBe(3.0)
+    expect(publicTick.coingeckoNgn).toBe(3.0)
     expect(publicTick.coingeckoGhs).toBe(0.024)
     expect(publicTick.coingeckoKes).toBe(0.258)
     expect(publicTick.coingeckoGbp).toBe(0.00158)
