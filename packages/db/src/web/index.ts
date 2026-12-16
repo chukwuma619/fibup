@@ -25,6 +25,7 @@ export {
   listOrdersForUser,
   readOrder,
   readOrderAuthorized,
+  readPublicOrderById,
   requestDemoPay,
   type RequestDemoPayResult,
 } from "./orders.ts"

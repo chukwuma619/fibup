@@ -250,6 +250,20 @@ export async function readOrderAuthorized(
   return null
 }
 
+/**
+ * Reads a public order snapshot by ID without re-checking capability/session
+ * authorization. Call only for order IDs already authorized via
+ * `readOrderAuthorized` (e.g. coalesced SSE broadcasts).
+ */
+export async function readPublicOrderById(
+  id: string
+): Promise<PublicOrder | null> {
+  if (!isUuid(id)) return null
+  const row = await getPublicOrderRow(id)
+  if (row === null) return null
+  return toPublicOrder(row)
+}
+
 export async function countOrdersForUser(userId: string): Promise<number> {
   if (userId.trim().length === 0) return 0
   const rows = await getDb()

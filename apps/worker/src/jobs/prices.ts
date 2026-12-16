@@ -16,7 +16,7 @@ import {
   type RefreshScheduleState,
 } from "../lib/backoff.ts"
 
-export type PriceRefreshStatus = "cached" | "stored" | "stale"
+type PriceRefreshStatus = "cached" | "stored" | "stale"
 
 export type PriceRefreshResult = {
   status: PriceRefreshStatus
