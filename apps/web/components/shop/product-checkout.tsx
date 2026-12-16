@@ -408,6 +408,10 @@ export function ProductCheckout({
           network: product.backendNetwork,
           recipient: recipient.trim(),
           variationCode: activePlan?.code,
+          country:
+            product.market && product.market !== "all"
+              ? product.market
+              : country,
         }),
       })
       const data = (await res.json()) as {

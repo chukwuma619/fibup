@@ -129,6 +129,57 @@ describe("mock provider", () => {
         recipient: "0000000000",
       })
     ).resolves.toMatchObject({ valid: false })
+
+    await expect(
+      provider.verifyRecipient({
+        product: "electricity",
+        network: "ikeja-electric",
+        recipient: SANDBOX_PREPAID_METER,
+        country: "gh",
+      })
+    ).resolves.toMatchObject({
+      valid: true,
+      customerName: "KWAME MENSAH (SANDBOX)",
+      address: "18 Independence Ave, Osu, Accra",
+      meterType: "PREPAID",
+    })
+    await expect(
+      provider.verifyRecipient({
+        product: "electricity",
+        network: "eko-electric",
+        recipient: SANDBOX_POSTPAID_METER,
+        country: "ke",
+      })
+    ).resolves.toMatchObject({
+      valid: true,
+      customerName: "BRIAN OTIENO (SANDBOX)",
+      address: "45 Waiyaki Way, Westlands, Nairobi",
+      meterType: "POSTPAID",
+    })
+    await expect(
+      provider.verifyRecipient({
+        product: "tv",
+        network: "dstv",
+        recipient: SANDBOX_SMARTCARD,
+        country: "gb",
+      })
+    ).resolves.toMatchObject({
+      valid: true,
+      customerName: "OLIVER SMITH (SANDBOX)",
+      currentBouquet: "Sky Entertainment",
+    })
+    await expect(
+      provider.verifyRecipient({
+        product: "tv",
+        network: "dstv",
+        recipient: SANDBOX_SMARTCARD,
+        country: "fr",
+      })
+    ).resolves.toMatchObject({
+      valid: true,
+      customerName: "CAMILLE LAURENT (SANDBOX)",
+      currentBouquet: "Canal+ Sport",
+    })
   })
 
   test("issues an eSIM install code and a gift-card voucher", async () => {

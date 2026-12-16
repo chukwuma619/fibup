@@ -123,6 +123,7 @@ export type VerifyRecipientRequest = {
   network: Network
   recipient: string
   variationCode?: string
+  country?: string
 }
 
 export type VerifyRecipientResult = {
