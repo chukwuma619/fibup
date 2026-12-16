@@ -213,6 +213,96 @@ export function resolveSlugFromLegacyQuery(
   }
 }
 
+export function productDisplayName(product: Product): string {
+  switch (product) {
+    case "airtime":
+      return "Airtime"
+    case "data":
+      return "Data"
+    case "esim":
+      return "eSIM"
+    case "gift-card":
+      return "Gift Card"
+    case "electricity":
+      return "Electricity"
+    case "tv":
+      return "Cable TV"
+    default: {
+      const unreachable: never = product
+      return String(unreachable)
+    }
+  }
+}
+
+const CURRENCY_PREFERRED_COUNTRY: Partial<Record<string, CountryCode>> = {
+  NGN: "ng",
+  GHS: "gh",
+  KES: "ke",
+  GBP: "gb",
+  EUR: "fr",
+}
+
+export function resolveMarketRouteForOrder(
+  input: { product?: string; network?: string; currency?: string },
+  fallbackCountry: CountryCode
+): { country: CountryCode; slug: string } | null {
+  const { product, network, currency } = input
+  if (!product && !network) return null
+  const preferredCountry =
+    (currency ? CURRENCY_PREFERRED_COUNTRY[currency] : undefined) ??
+    fallbackCountry
+
+  const matchesProduct = (entry: CatalogLegacyEntry) => {
+    if (!product) return true
+    if (product === "airtime" || product === "data") {
+      return entry[4] === "telco"
+    }
+    return entry[4] === product
+  }
+
+  const entryAvailableIn = (
+    entry: CatalogLegacyEntry,
+    country: CountryCode
+  ): boolean => entry[2] === "all" || entry[2] === country
+
+  const routeForEntry = (
+    entry: CatalogLegacyEntry
+  ): { country: CountryCode; slug: string } => ({
+    country: entry[2] === "all" ? fallbackCountry : entry[2],
+    slug: entry[0],
+  })
+
+  if (network) {
+    const candidates = CATALOG_LEGACY_ENTRIES.filter(
+      (entry) => entry[5] === network && matchesProduct(entry)
+    )
+    const exactMatch =
+      (currency
+        ? (candidates.find(
+            (entry) =>
+              entry[3] === currency && entryAvailableIn(entry, preferredCountry)
+          ) ?? candidates.find((entry) => entry[3] === currency))
+        : undefined) ??
+      candidates.find((entry) => entryAvailableIn(entry, preferredCountry)) ??
+      candidates[0]
+    if (exactMatch) {
+      return routeForEntry(exactMatch)
+    }
+  }
+
+  const fallbackSlug = resolveSlugFromLegacyQuery(
+    product,
+    network,
+    preferredCountry
+  )
+  if (!fallbackSlug) return null
+  const matched = CATALOG_LEGACY_ENTRIES.find(
+    (entry) => entry[0] === fallbackSlug
+  )
+  if (matched) return routeForEntry(matched)
+  return { country: preferredCountry, slug: fallbackSlug }
+}
+
 export function brandLabelForOrder(
   product: Product,
   network: Network,

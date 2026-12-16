@@ -15,16 +15,24 @@ import { getDb } from "../src/client.ts"
 import { OrderConflict } from "../src/errors.ts"
 import { ORDER_EVENTS_CHANNEL } from "../src/events.ts"
 import {
+  DEMO_PAY_MAX_PER_PAYER,
   MAX_OPEN_ANONYMOUS_HOLDS,
   MAX_OPEN_HOLDS_PER_PAYER,
 } from "../src/limits.ts"
 import { user } from "../src/schema/index.ts"
 import { openTestDatabase, type TestDatabase } from "../src/testing.ts"
-import { createOrder, readOrder } from "../src/web/index.ts"
+import {
+  createOrder,
+  createPayRequest,
+  getPayRequestBySlug,
+  readOrder,
+  requestDemoPay,
+} from "../src/web/index.ts"
 import {
   attachInvoice,
   beginCapture,
   beginPurchase,
+  beginRefund,
   expireUnpaidOrder,
   insertPriceTick,
   markCaptureFailed,
@@ -394,5 +402,147 @@ describe("web order lookup and capacity helpers", () => {
         "Too many open payments right now. Wait for one to finish and try again."
       )
     )
+  })
+
+  test("recordFiberStatus handles orphaned creating_invoice and clears preimage on Cancelled", async () => {
+    const { order } = await seedOrder({ recipient: "08060000001" })
+    const preimage = randomPreimage()
+    await storePreimage(order.id, {
+      preimage,
+      paymentHash: paymentHash(preimage, "ckb_hash"),
+      appSecret: APP_SECRET,
+      now: QUOTED_AT,
+    })
+
+    const cancelled = await recordFiberStatus(order.id, {
+      status: "Cancelled",
+      now: AFTER_EXPIRY,
+    })
+    expect(cancelled?.fiberStatus).toBe("Cancelled")
+    expect(cancelled?.preimageCiphertext).toBeNull()
+
+    const sealed = await sealUnpaidOrder(order.id, AFTER_EXPIRY)
+    expect(sealed?.status).toBe("expired")
+  })
+
+  test("beginRefund refuses to cancel an active purchasing order with a requestId", async () => {
+    const { order } = await seedOrder({ recipient: "08060000002" })
+    await moveToPurchasing(order.id)
+    expect(await beginRefund(order.id, QUOTED_AT)).toBeNull()
+  })
+
+  test("requestDemoPay enforces per-payer cap on sessionless 402 orders and maxShannons cap", async () => {
+    await seedUser("demo-caller")
+    const tick = await insertPriceTick({
+      coingeckoUsd: 0.01,
+      coingeckoNgn: 15,
+      binanceCkbUsdt: 0.01,
+      fetchedAt: QUOTED_AT,
+    })
+
+    const createdOrders: Array<{ id: string; token: string }> = []
+    for (let i = 0; i <= DEMO_PAY_MAX_PER_PAYER; i += 1) {
+      const created = await createOrder({
+        product: "airtime",
+        network: "mtn",
+        recipient: `0807000000${i}`,
+        currency: "NGN",
+        amount: 100,
+        fee: 2,
+        amountNgn: 100,
+        priceTickId: tick.id,
+        provider: "mock",
+        quotedAt: QUOTED_AT,
+        now: QUOTED_AT,
+      })
+      await attachHeldInvoice(created.order.id)
+      createdOrders.push({
+        id: created.order.id,
+        token: created.capabilityToken,
+      })
+    }
+
+    const oversized = await requestDemoPay(
+      createdOrders[0]!.id,
+      { capabilityToken: createdOrders[0]!.token, userId: "demo-caller" },
+      { now: QUOTED_AT, maxShannons: 10n }
+    )
+    expect(oversized.ok).toBe(false)
+    if (!oversized.ok) expect(oversized.status).toBe(409)
+
+    for (let i = 0; i < DEMO_PAY_MAX_PER_PAYER; i += 1) {
+      const ok = await requestDemoPay(
+        createdOrders[i]!.id,
+        { capabilityToken: createdOrders[i]!.token, userId: "demo-caller" },
+        { now: QUOTED_AT }
+      )
+      expect(ok.ok).toBe(true)
+    }
+    const limited = await requestDemoPay(
+      createdOrders[DEMO_PAY_MAX_PER_PAYER]!.id,
+      {
+        capabilityToken: createdOrders[DEMO_PAY_MAX_PER_PAYER]!.token,
+        userId: "demo-caller",
+      },
+      { now: QUOTED_AT }
+    )
+    expect(limited.ok).toBe(false)
+    if (!limited.ok) expect(limited.status).toBe(429)
+  })
+
+  test("createOrder locks pay_requests atomically to prevent concurrent double orders", async () => {
+    await seedUser("payer-a")
+    await seedUser("payer-b")
+    const tick = await insertPriceTick({
+      coingeckoUsd: 0.01,
+      coingeckoNgn: 15,
+      binanceCkbUsdt: 0.01,
+      fetchedAt: QUOTED_AT,
+    })
+    const req = await createPayRequest({
+      requesterName: "Ada",
+      product: "airtime",
+      network: "mtn",
+      recipient: "08011111111",
+      currency: "NGN",
+      amount: 500,
+      now: QUOTED_AT,
+    })
+
+    const first = await createOrder({
+      product: "airtime",
+      network: "mtn",
+      recipient: "08011111111",
+      currency: "NGN",
+      amount: 500,
+      fee: 10,
+      amountNgn: 500,
+      priceTickId: tick.id,
+      provider: "mock",
+      userId: "payer-a",
+      payRequestId: req.id,
+      quotedAt: QUOTED_AT,
+      now: QUOTED_AT,
+    })
+    const reloaded = await getPayRequestBySlug(req.slug)
+    expect(reloaded?.request.latestOrderId).toBe(first.order.id)
+
+    await expect(
+      createOrder({
+        product: "airtime",
+        network: "mtn",
+        recipient: "08011111111",
+        currency: "NGN",
+        amount: 500,
+        fee: 10,
+        amountNgn: 500,
+        priceTickId: tick.id,
+        provider: "mock",
+        userId: "payer-b",
+        payRequestId: req.id,
+        quotedAt: QUOTED_AT,
+        now: QUOTED_AT,
+      })
+    ).rejects.toThrow("already in progress")
   })
 })

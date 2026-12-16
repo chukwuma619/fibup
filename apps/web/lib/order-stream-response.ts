@@ -6,6 +6,16 @@ import { serializeOrder } from "@/lib/serialize"
 const TERMINAL_STATUSES = new Set(["delivered", "refunded", "expired"])
 const DEFAULT_KEEPALIVE_MS = 15_000
 
+function isStreamTerminal(payload: {
+  status: string
+  providerStatus: string
+}): boolean {
+  return (
+    TERMINAL_STATUSES.has(payload.status) ||
+    (payload.status === "reconciling" && payload.providerStatus === "failed")
+  )
+}
+
 export function createOrderStreamResponse(options: {
   initial: PublicOrder
   request: Request
@@ -38,7 +48,7 @@ export function createOrderStreamResponse(options: {
         if (closed) return true
         const stamp = `${payload.status}:${payload.fiberStatus ?? ""}:${payload.providerStatus}:${payload.demoPayStatus}:${payload.demoDryRunFeeShannons ?? ""}:${payload.updatedAt}`
         if (stamp === lastStamp) {
-          return TERMINAL_STATUSES.has(payload.status)
+          return isStreamTerminal(payload)
         }
         lastStamp = stamp
         try {
@@ -49,7 +59,7 @@ export function createOrderStreamResponse(options: {
           closeStream()
           return true
         }
-        if (TERMINAL_STATUSES.has(payload.status)) {
+        if (isStreamTerminal(payload)) {
           closeStream()
           return true
         }
@@ -105,7 +115,6 @@ export function createOrderStreamResponse(options: {
     headers: {
       "Content-Type": "text/event-stream; charset=utf-8",
       "Cache-Control": "no-cache, no-transform",
-      Connection: "keep-alive",
       "X-Accel-Buffering": "no",
     },
   })

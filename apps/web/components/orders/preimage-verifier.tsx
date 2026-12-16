@@ -70,7 +70,13 @@ export function PreimageVerifier({
     const clean = candidate.trim().toLowerCase()
     if (clean.length < 4) return
     const last = clean.slice(-1)
-    const nextChar = last === "0" ? "1" : "0"
+    const origLast = revealedPreimage.trim().toLowerCase().slice(-1)
+    const nextChar =
+      last !== "0" && origLast !== "0"
+        ? "0"
+        : last !== "1" && origLast !== "1"
+          ? "1"
+          : "2"
     setCandidate(`${clean.slice(0, -1)}${nextChar}`)
   }
 

@@ -33,6 +33,8 @@ export {
   priceRangeLabel,
   productAvailableIn,
   productCurrency,
+  productDisplayName,
+  resolveMarketRouteForOrder,
   resolveSlugFromLegacyQuery,
   type CarrierSummary,
   type ProductPlan,

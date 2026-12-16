@@ -10,7 +10,9 @@ import {
   detectCarrierSummary,
   isSlugAvailableInCountry,
   productCurrency,
+  productDisplayName,
   productMarket,
+  resolveMarketRouteForOrder,
   resolveSlugFromLegacyQuery,
 } from "../lib/catalog-index"
 import { COUNTRY_CODES, CURRENCY_CODES } from "../lib/markets"
@@ -159,6 +161,45 @@ describe("catalog-index parity", () => {
         )
       }
     }
+  })
+
+  test("productDisplayName and resolveMarketRouteForOrder match expected catalog routes", () => {
+    assert.equal(productDisplayName("airtime"), "Airtime")
+    assert.equal(productDisplayName("data"), "Data")
+    assert.equal(productDisplayName("esim"), "eSIM")
+    assert.equal(productDisplayName("gift-card"), "Gift Card")
+    assert.equal(productDisplayName("electricity"), "Electricity")
+    assert.equal(productDisplayName("tv"), "Cable TV")
+
+    assert.equal(resolveMarketRouteForOrder({}, "ng"), null)
+    assert.deepEqual(
+      resolveMarketRouteForOrder(
+        { product: "airtime", network: "mtn", currency: "GHS" },
+        "ng"
+      ),
+      { country: "gh", slug: "mtn-ghana" }
+    )
+    assert.deepEqual(
+      resolveMarketRouteForOrder(
+        { product: "gift-card", network: "amazon", currency: "USD" },
+        "ke"
+      ),
+      { country: "ke", slug: "amazon-gift-card" }
+    )
+    assert.deepEqual(
+      resolveMarketRouteForOrder(
+        { product: "tv", network: "dstv", currency: "EUR" },
+        "ng"
+      ),
+      { country: "fr", slug: "canal-plus" }
+    )
+    assert.deepEqual(
+      resolveMarketRouteForOrder(
+        { product: "electricity", currency: "KES" },
+        "ng"
+      ),
+      { country: "ke", slug: "kplc-kenya" }
+    )
   })
 
   test("detectCarrierSummary matches detectCarrier across all supported country prefixes", () => {

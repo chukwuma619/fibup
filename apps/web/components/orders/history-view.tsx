@@ -18,7 +18,13 @@ import { useLocale } from "@/components/locale-provider"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { toast } from "@/components/ui/toast"
-import { formatDateTime, formatMoney, isCurrency } from "@/lib/markets"
+import {
+  formatDateTime,
+  formatMoney,
+  isCurrency,
+  localePath,
+} from "@/lib/markets"
+import type { Dictionary } from "@/lib/i18n/en"
 import {
   formatNgn,
   type SerializedOrder,
@@ -27,7 +33,8 @@ import {
 } from "@/lib/serialize"
 import {
   brandLabelForOrder,
-  resolveSlugFromLegacyQuery,
+  productDisplayName,
+  resolveMarketRouteForOrder,
 } from "@/lib/catalog-index"
 import { cn } from "@/lib/utils"
 
@@ -48,26 +55,29 @@ function statusBadgeVariant(
   }
 }
 
-function formatOrderStatus(status: SerializedOrder["status"]): string {
+function formatOrderStatus(
+  status: SerializedOrder["status"],
+  dict: Dictionary
+): string {
   switch (status) {
     case "creating_invoice":
-      return "Creating invoice"
+      return dict.statusPreparing
     case "awaiting_payment":
-      return "Awaiting payment"
+      return dict.statusAwaitingPayment
     case "purchasing":
-      return "Delivering"
+      return dict.statusDelivering
     case "settling":
-      return "Settling"
+      return dict.statusSettling
     case "delivered":
-      return "Delivered"
+      return dict.statusDelivered
     case "reconciling":
-      return "Confirming"
+      return dict.statusConfirming
     case "refunding":
-      return "Refunding"
+      return dict.statusRefunding
     case "refunded":
-      return "Auto-refunded"
+      return dict.statusRefunded
     case "expired":
-      return "Expired"
+      return dict.statusExpired
     default: {
       const exhaustive: never = status
       return exhaustive
@@ -234,8 +244,8 @@ export function HistoryView({
               >
                 <div className="flex min-w-0 flex-col gap-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-semibold capitalize">
-                      {order.product} ·{" "}
+                    <span className="text-sm font-semibold">
+                      {productDisplayName(order.product)} ·{" "}
                       {brandLabelForOrder(
                         order.product,
                         order.network,
@@ -243,7 +253,7 @@ export function HistoryView({
                       )}
                     </span>
                     <Badge variant={statusBadgeVariant(order.status)}>
-                      {formatOrderStatus(order.status)}
+                      {formatOrderStatus(order.status, dict)}
                     </Badge>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -302,12 +312,16 @@ export function HistoryView({
             </div>
           ) : (
             serverRecipients.map((item) => {
-              const slug =
-                resolveSlugFromLegacyQuery(
-                  item.product,
-                  item.network,
-                  country
-                ) ?? "mtn-nigeria"
+              const route = resolveMarketRouteForOrder(
+                {
+                  product: item.product,
+                  network: item.network,
+                  currency: item.currency,
+                },
+                country
+              )
+              const targetCountry = route?.country ?? country
+              const slug = route?.slug ?? "mtn-nigeria"
               const params = new URLSearchParams({
                 recipient: item.recipient,
               })
@@ -345,7 +359,11 @@ export function HistoryView({
                       variant="secondary"
                       render={
                         <Link
-                          href={href(`/shop/${slug}?${params.toString()}`)}
+                          href={localePath(
+                            targetCountry,
+                            lang,
+                            `/shop/${slug}?${params.toString()}`
+                          )}
                         />
                       }
                       nativeButton={false}

@@ -5,6 +5,8 @@ export {
 export {
   LEGACY_NETWORK_SLUG_MAP,
   brandLabelForOrder,
+  productDisplayName,
+  resolveMarketRouteForOrder,
   resolveSlugFromLegacyQuery,
 } from "./catalog-legacy"
 export {

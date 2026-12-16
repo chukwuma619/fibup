@@ -28,31 +28,31 @@ stateDiagram-v2
 
 Each `runOnce` pass in `apps/worker/src/runner.ts` executes in deterministic order:
 
-| Job                    | Target State                                                             | Action                                                                                                                                                                                                                 |
-| ---------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `expireUnpaidOrders`   | `creating_invoice` / `awaiting_payment` past `quote_expires_at` (`Open`) | Calls `cancel_invoice`, marks `expired`                                                                                                                                                                                |
-| `watchAwaitingPayment` | `awaiting_payment` where `get_invoice` returns `Received`                | If past `quote_expires_at` → immediate `cancel_invoice` (`refunded`); if scheduled `deliver_at` is in future → hold until `deliver_at`; otherwise stamp `request_id` (`Africa/Lagos`) and call `MockProvider.purchase` |
-| `requeryPurchasing`    | `purchasing` before `hold_deadline_at`                                   | Requeries `MockProvider` with the exact same `request_id` (exponential backoff)                                                                                                                                        |
-| `enforceDeadlines`     | `purchasing` / `settling` / `refunding` past `hold_deadline_at`          | No `request_id` → `cancel_invoice`; explicit `failed` → `cancel_invoice`; unresolved submitted vend → `beginCapture` (`reconciling`) + `settle_invoice`                                                                |
-| `settlePending`        | `settling`                                                               | Calls `settle_invoice(payment_hash, preimage)`, confirms `Paid`, saves `revealed_preimage`, wipes encrypted preimage ciphertext, marks `delivered`                                                                     |
-| `finishRefunds`        | `refunding`                                                              | Calls `cancel_invoice`, wipes encrypted preimage ciphertext, marks `refunded`                                                                                                                                          |
-| `reconcileCaptured`    | `reconciling` (`Paid`)                                                   | Requeries same `request_id`; attaches `provider_ref` / `provider_token` on late delivery or records float make-good on late failure                                                                                    |
-| `createInvoices`       | `creating_invoice`                                                       | Generates 32-byte random preimage, encrypts with AES-256-GCM (`order.id` AAD), calls `new_invoice` with `payment_hash` only                                                                                            |
-| `processDemoBuyer`     | `awaiting_payment` (optional)                                            | Runs `dry_run` route fee preview (`demo_dry_run_fee_shannons`) and sends capped testnet payment when `demo_pay_requested` is set                                                                                       |
+| Job                    | Target State                                                                                         | Action                                                                                                                                                                                                                      |
+| ---------------------- | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `createInvoices`       | `creating_invoice`                                                                                   | Generates 32-byte random preimage, encrypts with AES-256-GCM (`order.id` AAD), calls `new_invoice` with `payment_hash` only                                                                                                 |
+| `expireUnpaidOrders`   | `creating_invoice` / `awaiting_payment` past `quote_expires_at` (`Open`)                             | Calls `cancel_invoice`, marks `expired`                                                                                                                                                                                     |
+| `watchAwaitingPayment` | `awaiting_payment` where `get_invoice` returns `Received`                                            | If past `quote_expires_at` → immediate `cancel_invoice` (`refunded`); if scheduled `deliver_at` is in future → hold until `deliver_at`; otherwise stamp `request_id` (`Africa/Lagos`) and call `MockProvider.purchase`      |
+| `requeryPurchasing`    | `purchasing` before `hold_deadline_at`                                                               | Requeries `MockProvider` with the exact same `request_id` (exponential backoff)                                                                                                                                             |
+| `enforceDeadlines`     | `awaiting_payment` / `purchasing` / `settling` / `refunding` / `reconciling` past `hold_deadline_at` | No `request_id` → `cancel_invoice`; explicit `failed` or crash-recovery `invalid` → `cancel_invoice`; unresolved submitted vend → `beginCapture` (`reconciling`) + `settle_invoice`; late `settling`/`reconciling` recovery |
+| `settlePending`        | `settling`                                                                                           | Calls `settle_invoice(payment_hash, preimage)`, confirms `Paid`, saves `revealed_preimage`, wipes encrypted preimage ciphertext, marks `delivered`                                                                          |
+| `finishRefunds`        | `refunding`                                                                                          | Calls `cancel_invoice`, wipes encrypted preimage ciphertext, marks `refunded`                                                                                                                                               |
+| `reconcileCaptured`    | `reconciling` (`Paid`)                                                                               | Requeries same `request_id` (up to `20` attempts); attaches `provider_ref` / `provider_token` on late delivery or records float make-good on late failure                                                                   |
+| `processDemoBuyer`     | `awaiting_payment` (optional)                                                                        | Runs `dry_run` route fee preview (`demo_dry_run_fee_shannons`) and sends capped testnet payment when `demo_pay_status` is `"requested"` (cooldown tracked via `demo_pay_requested_at`)                                      |
 
 ## Hold-Window & Safety Constants
 
-| Constant                   | Value                 | Purpose                                                          |
-| -------------------------- | --------------------- | ---------------------------------------------------------------- |
-| `QUOTE_TTL_MS`             | `10 minutes`          | Quote lock window before unpaid invoices expire                  |
-| `INVOICE_EXPIRY_SECONDS`   | `4500` (`75 minutes`) | Fiber `new_invoice` expiry while `Open`                          |
-| `FINAL_EXPIRY_DELTA_MS`    | `4 hours`             | Hold TLC finality window (`MIN_FINAL_EXPIRY_DELTA_MS` is `160m`) |
-| `TLC_SAFETY_MS`            | `~161 minutes`        | Release node safety cutoff (`160m` + `60s` channel check)        |
-| `MAX_SAFE_HOLD_MS`         | `59 minutes`          | `4h − ~161m − 20m` buffer (`DEFAULT_HOLD_DEADLINE_MS = 5m`)      |
-| `MAX_SCHEDULE_LEAD_MS`     | `50 minutes`          | Max scheduled `deliver_at` lead time inside safe hold window     |
-| `MAX_ORDER_AMOUNT_NGN`     | `200,000`             | Single-order risk cap (`packages/db/src/limits.ts`)              |
-| `MAX_OPEN_HOLDS_PER_PAYER` | `3`                   | Concurrent open hold cap per session (`1` per recipient)         |
-| `MAX_OPEN_ANONYMOUS_HOLDS` | `10`                  | Concurrent open hold cap shared by keyless 402 and guest orders  |
+| Constant                   | Value                 | Purpose                                                                       |
+| -------------------------- | --------------------- | ----------------------------------------------------------------------------- |
+| `QUOTE_TTL_MS`             | `10 minutes`          | Quote lock window before unpaid invoices expire                               |
+| `INVOICE_EXPIRY_SECONDS`   | `4500` (`75 minutes`) | Fiber `new_invoice` expiry while `Open`                                       |
+| `FINAL_EXPIRY_DELTA_MS`    | `4 hours`             | Hold TLC finality window (`MIN_FINAL_EXPIRY_DELTA_MS` is `160m`)              |
+| `TLC_SAFETY_MS`            | `~161 minutes`        | Release node safety cutoff (`160m` + `60s` channel check)                     |
+| `MAX_SAFE_HOLD_MS`         | `59 minutes`          | `4h − ~161m − 20m` buffer (`DEFAULT_HOLD_DEADLINE_MS = 5m`)                   |
+| `MAX_SCHEDULE_LEAD_MS`     | `50 minutes`          | Max scheduled `deliver_at` lead time inside safe hold window                  |
+| `MAX_ORDER_AMOUNT_NGN`     | `200,000`             | Single-order risk cap (`packages/db/src/limits.ts`)                           |
+| `MAX_OPEN_HOLDS_PER_PAYER` | `3`                   | Concurrent open hold cap per session (`1` per recipient)                      |
+| `MAX_OPEN_ANONYMOUS_HOLDS` | `10`                  | Concurrent open hold cap shared by session-less checkout and keyless HTTP 402 |
 
 ## Simulated Provider Fixtures (`MockProvider`)
 

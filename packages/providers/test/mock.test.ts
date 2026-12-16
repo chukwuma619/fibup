@@ -103,6 +103,28 @@ describe("mock provider", () => {
     await expect(
       provider.verifyRecipient({
         product: "tv",
+        network: "gotv",
+        recipient: SANDBOX_SMARTCARD,
+      })
+    ).resolves.toMatchObject({ valid: true, currentBouquet: "GOtv Jolli" })
+    await expect(
+      provider.verifyRecipient({
+        product: "electricity",
+        network: "ikeja-electric",
+        recipient: SANDBOX_POSTPAID_METER,
+        variationCode: "prepaid",
+      })
+    ).resolves.toMatchObject({ valid: false })
+    await expect(
+      provider.verifyRecipient({
+        product: "airtime" as "tv",
+        network: "mtn",
+        recipient: SANDBOX_SMARTCARD,
+      })
+    ).rejects.toBeInstanceOf(ProviderError)
+    await expect(
+      provider.verifyRecipient({
+        product: "tv",
         network: "dstv",
         recipient: "0000000000",
       })

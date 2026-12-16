@@ -51,7 +51,7 @@ export function InvoiceQrCode({
         aria-label={label}
         className="flex size-52 items-center justify-center rounded-2xl border border-dashed bg-muted/40 p-4 text-center text-xs text-muted-foreground"
       >
-        QR unavailable — copy the invoice string to pay.
+        QR unavailable — copy the code below.
       </div>
     )
   }

@@ -32,12 +32,15 @@ export async function refreshLiquidity(input: {
   }
 
   const current = await getNodeLiquidity("CKB")
-  if (current !== null && nowMs - current.checkedAt.getTime() < minIntervalMs) {
-    if (state !== undefined) {
-      state.consecutiveFailures = 0
-      state.nextRefreshAtMs = current.checkedAt.getTime() + minIntervalMs
+  if (current !== null) {
+    const age = nowMs - current.checkedAt.getTime()
+    if (age >= 0 && age < minIntervalMs) {
+      if (state !== undefined) {
+        state.consecutiveFailures = 0
+        state.nextRefreshAtMs = current.checkedAt.getTime() + minIntervalMs
+      }
+      return { status: "cached" }
     }
-    return { status: "cached" }
   }
 
   try {
@@ -57,19 +60,19 @@ export async function refreshLiquidity(input: {
     }
     return { status: "stored" }
   } catch (error) {
-    if (
-      !(error instanceof FiberRpcError) &&
-      !(error instanceof TypeError) &&
-      !(error instanceof DOMException)
-    ) {
-      throw error
-    }
     if (state !== undefined) {
       state.consecutiveFailures += 1
       state.nextRefreshAtMs = nextRefreshBackoffAt(
         state.consecutiveFailures,
         now
       ).getTime()
+    }
+    if (
+      !(error instanceof FiberRpcError) &&
+      !(error instanceof TypeError) &&
+      !(error instanceof DOMException)
+    ) {
+      throw error
     }
     return {
       status: "error",
