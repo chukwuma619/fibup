@@ -108,21 +108,21 @@ function variationsForStoreProduct(
       code: p.code,
       label: p.label,
       sublabel: p.sublabel,
-      amount: p.amountNgn,
+      amount: p.amount,
     }))
   }
   if (product === "gift-card") {
     return (item.denominations ?? []).map((d) => ({
       code: d.code,
       label: d.label,
-      amount: d.amountNgn,
+      amount: d.amount,
     }))
   }
   return (item.plans ?? []).map((p) => ({
     code: p.code,
     label: p.label,
     sublabel: p.sublabel,
-    amount: product === "electricity" ? undefined : p.amountNgn,
+    amount: product === "electricity" ? undefined : p.amount,
   }))
 }
 
@@ -233,8 +233,8 @@ export function CreatePayRequest({
     prefill.amount ||
       String(
         initialVar?.amount ??
-          initialStore?.quickAmountsNgn?.[0] ??
-          initialStore?.minAmountNgn ??
+          initialStore?.quickAmounts?.[0] ??
+          initialStore?.minAmount ??
           (initialCurrency === "NGN" ? 2000 : 10)
       )
   )
@@ -267,8 +267,8 @@ export function CreatePayRequest({
     const nextCurrency = nextStore ? productCurrency(nextStore) : "NGN"
     const nextAmount =
       vars[0]?.amount ??
-      nextStore?.quickAmountsNgn?.[0] ??
-      nextStore?.minAmountNgn ??
+      nextStore?.quickAmounts?.[0] ??
+      nextStore?.minAmount ??
       (nextCurrency === "NGN" ? 2000 : 10)
     setAmountInput(String(nextAmount))
   }

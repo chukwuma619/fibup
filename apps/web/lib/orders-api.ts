@@ -13,7 +13,6 @@ import {
 } from "@workspace/db/web"
 import {
   PriceError,
-  RATE_LABEL,
   fromMinorUnits,
   lockMinorQuote,
   toMinorUnits,
@@ -43,6 +42,16 @@ import {
 export const NO_STORE_HEADERS = { "Cache-Control": "no-store" } as const
 const MAX_LIQUIDITY_AGE_MS = 5 * 60_000
 
+export function buildFiberChallengeHeader(
+  order: ReturnType<typeof serializeOrder>
+): string | null {
+  if (order.invoiceAddress === null) return null
+  const fiberNetwork = order.invoiceAddress.toLowerCase().startsWith("fibb")
+    ? "mainnet"
+    : "testnet"
+  return `Fiber invoice="${order.invoiceAddress}", payment_hash="${order.paymentHash ?? ""}", amount_shannons="${order.amountShannons}", asset="CKB", network="${fiberNetwork}", expires="${order.quoteExpiresAt}", order="${order.id}"`
+}
+
 export async function readJsonObject(
   request: Request
 ): Promise<Record<string, unknown>> {
@@ -51,6 +60,38 @@ export async function readJsonObject(
     throw new ProviderError("Request body must be a JSON object", "invalid")
   }
   return body as Record<string, unknown>
+}
+
+export function requireTextField(
+  value: unknown,
+  name: string,
+  max: number
+): string {
+  if (typeof value !== "string") {
+    throw new ProviderError(`${name} is required`, "invalid")
+  }
+  const trimmed = value.trim()
+  if (trimmed.length === 0 || trimmed.length > max) {
+    throw new ProviderError(`${name} must be 1-${max} characters`, "invalid")
+  }
+  return trimmed
+}
+
+export function optionalTextField(
+  value: unknown,
+  name: string,
+  max: number
+): string | undefined {
+  if (value === undefined || value === null) return undefined
+  if (typeof value !== "string") {
+    throw new ProviderError(`${name} must be a string`, "invalid")
+  }
+  const trimmed = value.trim()
+  if (trimmed.length === 0) return undefined
+  if (trimmed.length > max) {
+    throw new ProviderError(`${name} must be 1-${max} characters`, "invalid")
+  }
+  return trimmed
 }
 
 export function validateOrderCatalogPricing(input: {
@@ -72,15 +113,12 @@ export function validateOrderCatalogPricing(input: {
     )
     if (
       storeMatch &&
-      storeMatch.minAmountNgn !== undefined &&
-      storeMatch.maxAmountNgn !== undefined
+      storeMatch.minAmount !== undefined &&
+      storeMatch.maxAmount !== undefined
     ) {
-      if (
-        amount < storeMatch.minAmountNgn ||
-        amount > storeMatch.maxAmountNgn
-      ) {
+      if (amount < storeMatch.minAmount || amount > storeMatch.maxAmount) {
         throw new ProviderError(
-          `amount must be between ${storeMatch.minAmountNgn} and ${storeMatch.maxAmountNgn} ${currency}`,
+          `amount must be between ${storeMatch.minAmount} and ${storeMatch.maxAmount} ${currency}`,
           "invalid"
         )
       }
@@ -132,7 +170,7 @@ export function validateOrderCatalogPricing(input: {
           : store.plans
     const matched = plans?.find((plan) => plan.code === variationCode)
     if (matched) {
-      candidates.push({ currency: storeCurrency, amount: matched.amountNgn })
+      candidates.push({ currency: storeCurrency, amount: matched.amount })
     }
   }
 
@@ -349,7 +387,7 @@ async function previewQuoteWithCurrency(
       amountCkb: formatShannonsToCkb(quote.amountShannons),
       quotedAt: quote.quotedAt.toISOString(),
       quoteExpiresAt: quote.quoteExpiresAt.toISOString(),
-      rateLabel: RATE_LABEL,
+      rateLabel: quote.rateLabel,
     },
     liquidity: rawLiquidity ? serializeNodeLiquidity(rawLiquidity) : null,
     hasCapacity,

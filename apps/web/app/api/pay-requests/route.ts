@@ -19,8 +19,10 @@ import { defaultLiveRates, toUsdCents } from "@/lib/markets"
 import {
   NO_STORE_HEADERS,
   errorResponse,
+  optionalTextField,
   readJsonObject,
   requireCurrency,
+  requireTextField,
   validateOrderCatalogPricing,
 } from "@/lib/orders-api"
 import { serializePayRequest } from "@/lib/serialize"
@@ -76,10 +78,16 @@ export async function POST(request: Request): Promise<Response> {
         { status: 400, headers: NO_STORE_HEADERS }
       )
     }
+    const requesterName = requireTextField(
+      body.requesterName,
+      "requesterName",
+      60
+    )
+    const note = optionalTextField(body.note, "note", 140)
     const created = await createPayRequest({
       creatorUserId: session?.user.id,
-      requesterName: String(body.requesterName ?? ""),
-      note: typeof body.note === "string" ? body.note : undefined,
+      requesterName,
+      note,
       product: target.product,
       network: target.network,
       recipient: target.recipient,

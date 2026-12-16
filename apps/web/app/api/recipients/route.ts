@@ -7,6 +7,7 @@ import {
   errorResponse,
   readJsonObject,
   requireCurrency,
+  requireTextField,
 } from "@/lib/orders-api"
 import { serializeSavedRecipient } from "@/lib/serialize"
 import { getServerSession } from "@/lib/session"
@@ -48,9 +49,10 @@ export async function POST(request: Request): Promise<Response> {
         ? undefined
         : toMinorUnits(Number(rawAmount))
 
+    const label = requireTextField(body.label, "label", 60)
     const created = await createSavedRecipient({
       userId: session.user.id,
-      label: String(body.label ?? ""),
+      label,
       product: String(body.product ?? "") as Product,
       network: String(body.network ?? "") as Network,
       recipient: String(body.recipient ?? ""),

@@ -136,6 +136,8 @@ export function SiteHeader({
               className="hidden w-full max-w-xs items-center rounded-full border border-border/80 bg-muted/50 px-3.5 py-1.5 transition-colors focus-within:border-primary/40 focus-within:bg-background lg:flex"
             >
               <input
+                id="header-store-search"
+                name="q"
                 value={headerQuery}
                 onChange={(e) => setHeaderQuery(e.target.value)}
                 placeholder={dict.searchPlaceholder}
@@ -176,13 +178,13 @@ export function SiteHeader({
         {/* Compact mobile nav strip */}
         <nav
           aria-label="Mobile navigation"
-          className="flex items-center gap-1.5 overflow-x-auto pb-2.5 md:hidden"
+          className="flex flex-wrap items-center gap-1 pb-2.5 md:hidden"
         >
           <Link
             href={href("/")}
             aria-current={onStore ? "page" : undefined}
             className={cn(
-              "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors",
+              "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors",
               onStore
                 ? "bg-secondary text-foreground"
                 : "text-muted-foreground hover:text-foreground"
@@ -194,7 +196,7 @@ export function SiteHeader({
             href={href("/pay")}
             aria-current={onPay ? "page" : undefined}
             className={cn(
-              "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors",
+              "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors",
               onPay
                 ? "bg-secondary text-foreground"
                 : "text-muted-foreground hover:text-foreground"
@@ -206,7 +208,7 @@ export function SiteHeader({
             href={href("/orders")}
             aria-current={onOrders ? "page" : undefined}
             className={cn(
-              "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors",
+              "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors",
               onOrders
                 ? "bg-secondary text-foreground"
                 : "text-muted-foreground hover:text-foreground"
@@ -223,7 +225,7 @@ export function SiteHeader({
             href={href("/agents")}
             aria-current={onAgents ? "page" : undefined}
             className={cn(
-              "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors",
+              "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors",
               onAgents
                 ? "bg-secondary text-foreground"
                 : "text-muted-foreground hover:text-foreground"

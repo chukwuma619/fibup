@@ -9,8 +9,6 @@ import {
   QUOTE_TTL_MS,
   RATE_LABEL,
   SHANNONS_PER_CKB,
-  type CommercialQuote,
-  type CurrencyQuote,
   type LiveRates,
   type MinorCurrencyQuote,
   type PriceSources,
@@ -59,7 +57,7 @@ function resolveSecondaryRate(
 export function verifyTick(sources: PriceSources): VerifiedTick {
   const fetchedAt = validDate(sources.fetchedAt, "fetchedAt")
   const usd = scaleRate(sources.coingeckoUsd, "coingeckoUsd")
-  const ngn = scaleRate(sources.coingeckoNgn, "coingeckoNgn")
+  scaleRate(sources.coingeckoNgn, "coingeckoNgn")
   const binance = scaleRate(sources.binanceCkbUsdt, "binanceCkbUsdt")
   if (ratesDiverge(usd, binance)) {
     throw new PriceError(
@@ -98,7 +96,6 @@ export function verifyTick(sources: PriceSources): VerifiedTick {
     "coingeckoEur"
   )
 
-  const implied = (binance * ngn + usd / 2n) / usd
   return {
     coingeckoUsd: sources.coingeckoUsd,
     coingeckoNgn,
@@ -107,9 +104,7 @@ export function verifyTick(sources: PriceSources): VerifiedTick {
     coingeckoGbp,
     coingeckoEur,
     binanceCkbUsdt: sources.binanceCkbUsdt,
-    impliedBinanceNgn: Number(implied) / 1e8,
     fetchedAt,
-    ngnPerCkb: coingeckoNgn,
     rateLabel: RATE_LABEL,
   }
 }
@@ -167,94 +162,6 @@ export function rateForCurrency(
         "invalid"
       )
     }
-  }
-}
-
-export function lockQuote(input: {
-  amountNgn: number
-  tick: PriceSources
-  quotedAt?: Date
-  spread?: number
-}): CommercialQuote {
-  const tick = verifyTick(input.tick)
-  const quotedAt = validDate(input.quotedAt ?? new Date(), "quotedAt")
-  assertTickFresh(tick.fetchedAt, quotedAt)
-  const spread = input.spread ?? QUOTE_SPREAD
-  const bps = spreadBasisPoints(spread)
-  const principal = BigInt(wholeNaira(input.amountNgn))
-  const fee = ceilingDiv(principal * BigInt(bps), BigInt(BPS_DENOMINATOR))
-  const total = principal + fee
-  return {
-    amountNgn: input.amountNgn,
-    feeNgn: Number(fee),
-    spread: bps / BPS_DENOMINATOR,
-    ngnPerCkb: tick.ngnPerCkb,
-    amountShannons: nairaToShannons(
-      total,
-      scaleRate(tick.ngnPerCkb, "ngnPerCkb")
-    ),
-    quotedAt,
-    quoteExpiresAt: new Date(quotedAt.getTime() + QUOTE_TTL_MS),
-    rateLabel: RATE_LABEL,
-  }
-}
-
-export function lockCurrencyQuote(input: {
-  amount: number
-  currency: PricingCurrency
-  tick: PriceSources
-  quotedAt?: Date
-  spread?: number
-}): CurrencyQuote {
-  if (input.currency === "NGN") {
-    const ngnQuote = lockQuote({
-      amountNgn: input.amount,
-      tick: input.tick,
-      quotedAt: input.quotedAt,
-      spread: input.spread,
-    })
-    return {
-      ...ngnQuote,
-      currency: "NGN",
-      amount: ngnQuote.amountNgn,
-      fee: ngnQuote.feeNgn,
-      fiatPerCkb: ngnQuote.ngnPerCkb,
-    }
-  }
-
-  const tick = verifyTick(input.tick)
-  const quotedAt = validDate(input.quotedAt ?? new Date(), "quotedAt")
-  assertTickFresh(tick.fetchedAt, quotedAt)
-  const spread = input.spread ?? QUOTE_SPREAD
-  const bps = spreadBasisPoints(spread)
-  const principal = BigInt(wholeAmount(input.amount))
-  const fiatPerCkb = rateForCurrency(tick, input.currency)
-  const scaledFiatRate = scaleRate(fiatPerCkb, `${input.currency}PerCkb`)
-  const amountShannons = ceilingDiv(
-    principal * BigInt(BPS_DENOMINATOR + bps) * SHANNONS_PER_CKB * RATE_SCALE,
-    BigInt(BPS_DENOMINATOR) * scaledFiatRate
-  )
-  const amountNgn = Math.max(
-    1,
-    Math.round(input.amount * (tick.coingeckoNgn / fiatPerCkb))
-  )
-  const feeNgn = Number(
-    ceilingDiv(BigInt(amountNgn) * BigInt(bps), BigInt(BPS_DENOMINATOR))
-  )
-  const fee = Math.round(input.amount * (bps / BPS_DENOMINATOR))
-  return {
-    currency: input.currency,
-    amount: input.amount,
-    fee,
-    amountNgn,
-    feeNgn,
-    spread: bps / BPS_DENOMINATOR,
-    ngnPerCkb: tick.ngnPerCkb,
-    fiatPerCkb,
-    amountShannons,
-    quotedAt,
-    quoteExpiresAt: new Date(quotedAt.getTime() + QUOTE_TTL_MS),
-    rateLabel: RATE_LABEL,
   }
 }
 
@@ -328,6 +235,7 @@ export function lockMinorQuote(input: {
     amountShannons,
     quotedAt,
     quoteExpiresAt: new Date(quotedAt.getTime() + QUOTE_TTL_MS),
+    rateLabel: RATE_LABEL,
   }
 }
 
@@ -355,11 +263,6 @@ function ratesDiverge(usd: bigint, binance: bigint): boolean {
   return diff * DIVERGENCE_DENOMINATOR > usd * DIVERGENCE_NUMERATOR
 }
 
-function nairaToShannons(totalNgn: bigint, ngnPerCkb: bigint): bigint {
-  const numerator = totalNgn * SHANNONS_PER_CKB * RATE_SCALE
-  return ceilingDiv(numerator, ngnPerCkb)
-}
-
 function ceilingDiv(numerator: bigint, denominator: bigint): bigint {
   return (numerator + denominator - 1n) / denominator
 }
@@ -380,26 +283,6 @@ function positiveMinor(amountMinor: number): number {
     throw new PriceError("amountMinor must be a positive integer", "invalid")
   }
   return amountMinor
-}
-
-function wholeNaira(amountNgn: number): number {
-  if (!Number.isSafeInteger(amountNgn) || amountNgn <= 0) {
-    throw new PriceError(
-      "amountNgn must be a positive whole number of naira",
-      "invalid"
-    )
-  }
-  return amountNgn
-}
-
-function wholeAmount(amount: number): number {
-  if (!Number.isSafeInteger(amount) || amount <= 0) {
-    throw new PriceError(
-      "amount must be a positive whole number in the face currency",
-      "invalid"
-    )
-  }
-  return amount
 }
 
 function spreadBasisPoints(spread: number): number {
