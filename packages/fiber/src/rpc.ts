@@ -4,6 +4,7 @@ import {
   summarizeInboundLiquidity,
   type FiberChannel,
   type InboundLiquiditySummary,
+  type UdtTypeScriptFilter,
 } from "./channels.ts"
 import { FiberRpcError } from "./errors.ts"
 import type { FiberHashAlgorithm } from "./hash.ts"
@@ -138,19 +139,25 @@ export class FiberClient {
   async sendKeysend(input: {
     targetPubkey: string
     amountShannons: bigint
+    currency?: FiberCurrency
     maxFeeShannons?: bigint
   }): Promise<KeysendResult> {
     const targetPubkey = input.targetPubkey.trim()
-    if (targetPubkey.length === 0) {
-      throw new Error("targetPubkey is required")
+    if (!/^(02|03)[0-9a-f]{64}$/i.test(targetPubkey)) {
+      throw new Error(
+        "targetPubkey must be a 66-character compressed secp256k1 hex key"
+      )
     }
     if (input.amountShannons <= 0n) {
       throw new Error("keysend amount must be positive")
     }
     const param: Record<string, unknown> = {
-      target_pubkey: targetPubkey,
+      target_pubkey: targetPubkey.toLowerCase(),
       amount: toFiberHex(input.amountShannons),
       keysend: true,
+    }
+    if (input.currency !== undefined) {
+      param.currency = input.currency
     }
     if (input.maxFeeShannons !== undefined) {
       param.max_fee_amount = toFiberHex(input.maxFeeShannons)
@@ -197,6 +204,7 @@ export class FiberClient {
     }
 
     if (!response.ok) {
+      void response.body?.cancel().catch(() => undefined)
       throw new FiberRpcError(
         `Fiber RPC HTTP ${response.status}`,
         response.status,
@@ -207,7 +215,13 @@ export class FiberClient {
     let body: unknown
     try {
       body = await response.json()
-    } catch {
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        (error.name === "TimeoutError" || error.name === "AbortError")
+      ) {
+        throw new FiberRpcError(error.message, 0, method)
+      }
       throw new FiberRpcError("Fiber RPC returned invalid JSON", -1, method)
     }
     const record = requireRecord(body, method)
@@ -230,7 +244,7 @@ export class FiberClient {
 }
 
 export { isChannelReady, summarizeInboundLiquidity }
-export type { FiberChannel, InboundLiquiditySummary }
+export type { FiberChannel, InboundLiquiditySummary, UdtTypeScriptFilter }
 
 function assertNoPreimage(params: NewInvoiceParams): void {
   if ("payment_preimage" in params) {

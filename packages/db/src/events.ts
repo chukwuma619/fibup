@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm"
 import postgres from "postgres"
 
 import { getDb } from "./client.ts"
-import type { OrderStatus } from "./schema/index.ts"
+import { ORDER_STATUSES, type OrderStatus } from "./schema/index.ts"
 
 export const ORDER_EVENTS_CHANNEL = "fibup_orders"
 
@@ -79,7 +79,11 @@ export async function listenOrderEvents(
       if (closed || channel !== ORDER_EVENTS_CHANNEL) return
       const parsed = parseOrderEvent(rawPayload)
       if (parsed !== null) {
-        onEvent(parsed)
+        try {
+          onEvent(parsed)
+        } catch (error) {
+          onError?.(error)
+        }
       }
     },
     onclose: (connectionId) => {
@@ -126,6 +130,7 @@ function parseOrderEvent(raw: string): OrderEvent | null {
     if (
       typeof record.orderId !== "string" ||
       typeof record.status !== "string" ||
+      !(ORDER_STATUSES as readonly string[]).includes(record.status) ||
       (record.kind !== "created" && record.kind !== "updated")
     ) {
       return null

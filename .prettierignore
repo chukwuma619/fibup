@@ -6,3 +6,4 @@ coverage/
 bun.lock
 .local/
 packages/db/drizzle/meta/
+video/

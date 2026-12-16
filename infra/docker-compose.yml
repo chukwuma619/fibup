@@ -113,6 +113,7 @@ services:
       FIBER_CURRENCY: ${FIBER_CURRENCY:-Fibt}
       FIBER_HASH_ALGORITHM: ${FIBER_HASH_ALGORITHM:-ckb_hash}
       WORKER_POLL_MS: ${WORKER_POLL_MS:-2000}
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-5}
       HOLD_DEADLINE_MS: ${HOLD_DEADLINE_MS:-300000}
 
   web:
@@ -134,9 +135,11 @@ services:
       DATABASE_URL: postgres://fibup_web:${WEB_DATABASE_PASSWORD:?Set WEB_DATABASE_PASSWORD}@postgres:5432/${POSTGRES_DB:-fibup}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET}
       BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:3000}
+      FIBER_CURRENCY: ${FIBER_CURRENCY:-Fibt}
       DEMO_BUYER_ENABLED: ${DEMO_BUYER_ENABLED:-false}
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      test:
+        ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:3000/api/health"]
       interval: 10s
       timeout: 5s
       retries: 10

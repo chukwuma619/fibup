@@ -67,12 +67,10 @@ export function buildHoldInvoiceParams(
   }
   if (input.description !== undefined) {
     const description = input.description.trim()
-    if (
-      description.length === 0 ||
-      description.length > MAX_DESCRIPTION_LENGTH
-    ) {
+    const descriptionBytes = new TextEncoder().encode(description).length
+    if (description.length === 0 || descriptionBytes > MAX_DESCRIPTION_LENGTH) {
       throw new Error(
-        `description must be 1-${MAX_DESCRIPTION_LENGTH} characters`
+        `description must be 1-${MAX_DESCRIPTION_LENGTH} UTF-8 bytes`
       )
     }
     params.description = description

@@ -60,6 +60,7 @@ export class OrderEventHub {
   private health: ListenHealthState = "idle"
   private reconnectAttempt = 0
   private needsCatchUp = false
+  private readonly pendingConnectRefreshes = new Set<string>()
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null
   private fallbackPollTimer: ReturnType<typeof setInterval> | null = null
 
@@ -125,6 +126,7 @@ export class OrderEventHub {
       current.delete(listener)
       if (current.size === 0) {
         this.orderSubscribers.delete(orderId)
+        this.pendingConnectRefreshes.delete(orderId)
         const state = this.refreshStates.get(orderId)
         if (state !== undefined && state.inFlight === null) {
           this.refreshStates.delete(orderId)
@@ -132,6 +134,19 @@ export class OrderEventHub {
       }
       this.maybeIdle()
     }
+  }
+
+  /**
+   * Queues a one-shot catch-up read once LISTEN transitions to healthy,
+   * closing the window between an initial DB snapshot and cold-start LISTEN setup.
+   */
+  scheduleConnectCatchUp(orderId: string): void {
+    if (!this.orderSubscribers.has(orderId)) return
+    if (this.health === "healthy") {
+      void this.refreshOrder(orderId)
+      return
+    }
+    this.pendingConnectRefreshes.add(orderId)
   }
 
   waitForEvent(orderId: string, timeoutMs: number): Promise<OrderEvent | null> {
@@ -185,7 +200,11 @@ export class OrderEventHub {
               const activeListeners = this.orderSubscribers.get(orderId)
               if (activeListeners !== undefined) {
                 for (const listener of [...activeListeners]) {
-                  listener(latest)
+                  try {
+                    listener(latest)
+                  } catch {
+                    // Isolate faulty subscriber so other viewers keep receiving updates.
+                  }
                 }
               }
             }
@@ -240,6 +259,7 @@ export class OrderEventHub {
     this.stopFallbackPolling()
     this.reconnectAttempt = 0
     this.needsCatchUp = false
+    this.pendingConnectRefreshes.clear()
     this.health = "idle"
     const conn = this.connection
     this.connection = null
@@ -264,7 +284,7 @@ export class OrderEventHub {
     const epoch = ++this.connectionEpoch
     this.clearReconnectTimer()
 
-    this.connecting = this.listenFn(
+    const connectPromise: Promise<void> = this.listenFn(
       databaseUrl,
       (event) => {
         if (epoch !== this.connectionEpoch) return
@@ -295,7 +315,16 @@ export class OrderEventHub {
         this.stopFallbackPolling()
         this.health = "healthy"
         if (shouldCatchUp) {
+          this.pendingConnectRefreshes.clear()
           this.runCatchUpReads()
+        } else if (this.pendingConnectRefreshes.size > 0) {
+          const queued = [...this.pendingConnectRefreshes]
+          this.pendingConnectRefreshes.clear()
+          for (const orderId of queued) {
+            if (this.orderSubscribers.has(orderId)) {
+              void this.refreshOrder(orderId)
+            }
+          }
         }
       })
       .catch(() => {
@@ -308,21 +337,32 @@ export class OrderEventHub {
         this.enterDegraded(true)
       })
       .finally(() => {
-        if (epoch === this.connectionEpoch) {
+        if (this.connecting === connectPromise) {
           this.connecting = null
-        } else if (this.connecting !== null) {
-          this.connecting = null
+        }
+        if (
+          this.hasSubscribers() &&
+          this.connection === null &&
+          this.reconnectTimer === null &&
+          this.connecting === null
+        ) {
+          this.ensureActive()
         }
       })
 
-    await this.connecting
+    this.connecting = connectPromise
+    await connectPromise
   }
 
   private handleOrderEvent(event: OrderEvent): void {
     const eventListeners = this.eventSubscribers.get(event.orderId)
     if (eventListeners !== undefined) {
       for (const listener of [...eventListeners]) {
-        listener(event)
+        try {
+          listener(event)
+        } catch {
+          // Isolate faulty event listener.
+        }
       }
     }
     if (this.orderSubscribers.has(event.orderId)) {

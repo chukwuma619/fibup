@@ -20,8 +20,8 @@ import {
 } from "@/lib/markets"
 import {
   formatShannonsToCkb,
-  serializeOrder,
   serializePayRequest,
+  serializePayRequestOrderSummary,
 } from "@/lib/serialize"
 import { brandLabelForOrder } from "@/lib/store-catalog"
 
@@ -137,7 +137,7 @@ export default async function PaySlugPage({
   }
 
   const sanitizedLatest = found.latestOrder
-    ? { ...serializeOrder(found.latestOrder), providerToken: null }
+    ? serializePayRequestOrderSummary(found.latestOrder)
     : null
 
   return (

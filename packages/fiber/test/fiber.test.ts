@@ -157,6 +157,20 @@ describe("fiber", () => {
       totalOutbound: 1n,
       readyChannels: 1,
     })
+    expect(
+      summarizeInboundLiquidity(channels, {
+        udtTypeScript: {
+          code_hash: "0x1142",
+          hash_type: "type",
+          args: "0x9999",
+        },
+      })
+    ).toEqual({
+      maxInbound: 0n,
+      totalInbound: 0n,
+      totalOutbound: 0n,
+      readyChannels: 0,
+    })
   })
 
   test("rejects non-object responses with FiberRpcError across invoice, channel, and payment calls", async () => {
@@ -314,15 +328,29 @@ describe("fiber", () => {
           },
         })
     )
-    try {
-      await badHexPaymentFeeClient.dryRunPayment("fibt1test")
-      throw new Error("expected error to be thrown")
-    } catch (error) {
-      expect(error).toBeInstanceOf(Error)
-      expect(error).not.toBeInstanceOf(FiberRpcError)
-      expect((error as Error).message).toBe(
-        "Fiber hex integer must be 0x-prefixed"
-      )
-    }
+    await expectRpcError(badHexPaymentFeeClient.dryRunPayment("fibt1test"), {
+      message: "Fiber hex integer must be 0x-prefixed",
+      code: -1,
+      method: "send_payment",
+    })
+
+    const nullRoutersClient = new FiberClient(
+      "http://127.0.0.1:8227",
+      async () =>
+        jsonResponse({
+          jsonrpc: "2.0",
+          id: 1,
+          result: {
+            payment_hash: hash,
+            status: "Failed",
+            fee: "0x0",
+            routers: null,
+            failed_error: "NoPathFound",
+          },
+        })
+    )
+    const dryRun = await nullRoutersClient.dryRunPayment("fibt1test")
+    expect(dryRun.hopCount).toBeNull()
+    expect(dryRun.failedError).toBe("NoPathFound")
   })
 })

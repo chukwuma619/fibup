@@ -2,7 +2,7 @@ import { ImageResponse } from "next/og"
 import { getPayRequestBySlug } from "@workspace/db/web"
 
 import { formatMoney, isCurrency, isLanguage } from "@/lib/markets"
-import { brandLabelForOrder } from "@/lib/store-catalog"
+import { brandLabelForOrder, productDisplayName } from "@/lib/store-catalog"
 
 export const alt = "Fibup Pay-for-Me Request"
 
@@ -12,6 +12,12 @@ export const size = {
 }
 
 export const contentType = "image/png"
+
+function clampNote(note: string, maxLen = 100): string {
+  const trimmed = note.trim()
+  if (trimmed.length <= maxLen) return trimmed
+  return `${trimmed.slice(0, maxLen - 1)}…`
+}
 
 function maskRecipient(raw: string): string {
   const trimmed = raw.trim()
@@ -84,12 +90,12 @@ export default async function PayRequestOgImage({
         </div>
         <div style={{ display: "flex", fontSize: 32, color: "#d1fae5" }}>
           {req
-            ? `${brandLabelForOrder(req.product, req.network, req.currency)} · ${req.product.toUpperCase()} · ${maskRecipient(req.recipient)}`
+            ? `${brandLabelForOrder(req.product, req.network, req.currency)} · ${productDisplayName(req.product)} · ${maskRecipient(req.recipient)}`
             : "Airtime, Data, Electricity & TV"}
         </div>
         {req?.note ? (
           <div style={{ display: "flex", fontSize: 26, color: "#9ca3af" }}>
-            {`“${req.note}”`}
+            {`“${clampNote(req.note)}”`}
           </div>
         ) : null}
       </div>

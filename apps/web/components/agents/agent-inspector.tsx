@@ -50,6 +50,13 @@ const PRODUCT_DEFAULTS = {
     amount: "500",
     variationCode: "",
   },
+  data: {
+    label: "Data",
+    network: "mtn",
+    recipient: "08011111111",
+    amount: "1000",
+    variationCode: "mtn-20hrs-1000",
+  },
   electricity: {
     label: "Electricity",
     network: "ikeja-electric",
@@ -102,11 +109,7 @@ export function AgentInspector() {
     setRecipient(preset.recipient)
     setVariationCode(preset.variationCode)
     setAmount(preset.amount)
-    if (next === "esim" || next === "gift-card") {
-      setCurrency("USD")
-    } else if (currency === "USD") {
-      setCurrency("NGN")
-    }
+    setCurrency(next === "esim" || next === "gift-card" ? "USD" : "NGN")
   }
 
   async function fireChallenge(e: React.FormEvent) {
@@ -147,12 +150,14 @@ export function AgentInspector() {
     () => window.location.origin,
     () => "http://localhost:3000"
   )
+  const parsedAmount = Number(amount)
   const payloadPreview = JSON.stringify({
     product,
     network,
     recipient,
     ...(variationCode.trim() ? { variationCode: variationCode.trim() } : {}),
-    amount: Number(amount) || 500,
+    amount:
+      Number.isFinite(parsedAmount) && parsedAmount > 0 ? parsedAmount : 0,
     currency,
   })
   const curlCommand = `curl -i -s -X POST ${origin}/api/402/topup \\

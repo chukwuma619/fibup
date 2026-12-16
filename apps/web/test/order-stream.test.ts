@@ -533,4 +533,113 @@ describe("OrderEventHub & SSE stream", () => {
 
     await hub.close()
   })
+
+  test("recovers from idle wedge when a new subscriber arrives while an abandoned connect is in flight", async () => {
+    let resolveFirstListen!: (handle: OrderEventListenerHandle) => void
+    let connectCalls = 0
+    const closedHandles: string[] = []
+
+    const hub = new OrderEventHub({
+      databaseUrl: () => "postgres://test/fibup",
+      listen: async () => {
+        connectCalls += 1
+        const callId = connectCalls
+        if (callId === 1) {
+          return await new Promise<OrderEventListenerHandle>((resolve) => {
+            resolveFirstListen = resolve
+          })
+        }
+        return {
+          close: async () => {
+            closedHandles.push(`conn-${callId}`)
+          },
+        }
+      },
+      fetchOrder: async (id) => makeOrder(id),
+    })
+
+    const unsub1 = hub.subscribeOrder("order-1", () => {})
+    await sleep(5)
+    // Drop the last subscriber while the initial listen is still pending
+    unsub1()
+    expect(hub.getHealth()).toBe("idle")
+
+    // New subscriber joins before the first listen resolves
+    const unsub2 = hub.subscribeOrder("order-2", () => {})
+    resolveFirstListen({
+      close: async () => {
+        closedHandles.push("conn-1")
+      },
+    })
+
+    await sleep(25)
+    expect(connectCalls).toBe(2)
+    expect(hub.getHealth()).toBe("healthy")
+    expect(closedHandles).toContain("conn-1")
+
+    unsub2()
+    await hub.close()
+  })
+
+  test("scheduleConnectCatchUp performs a single catch-up read once LISTEN connects", async () => {
+    let fetchCount = 0
+    let releaseListen!: (handle: OrderEventListenerHandle) => void
+    const hub = new OrderEventHub({
+      databaseUrl: () => "postgres://test/fibup",
+      listen: () =>
+        new Promise<OrderEventListenerHandle>((resolve) => {
+          releaseListen = resolve
+        }),
+      fetchOrder: async (id) => {
+        fetchCount += 1
+        return makeOrder(id, { status: "awaiting_payment" })
+      },
+    })
+
+    const snapshots: PublicOrder[] = []
+    const unsub = hub.subscribeOrder("order-catchup", (o) => snapshots.push(o))
+    hub.scheduleConnectCatchUp("order-catchup")
+    expect(fetchCount).toBe(0)
+
+    releaseListen({ close: async () => {} })
+    await sleep(25)
+    expect(hub.getHealth()).toBe("healthy")
+    expect(fetchCount).toBe(1)
+    expect(snapshots.length).toBe(1)
+
+    unsub()
+    await hub.close()
+  })
+
+  test("closes SSE stream on reconciling with failed providerStatus", async () => {
+    const harness = createListenHarness()
+    const hub = new OrderEventHub({
+      databaseUrl: () => "postgres://test/fibup",
+      listen: harness.listen,
+      fetchOrder: async (id) => makeOrder(id),
+    })
+
+    const controller = new AbortController()
+    const request = new Request(
+      "http://localhost/api/orders/order-reconcile-fail/stream",
+      { signal: controller.signal }
+    )
+    const response = createOrderStreamResponse({
+      initial: makeOrder("order-reconcile-fail", {
+        status: "reconciling",
+        providerStatus: "failed",
+      }),
+      request,
+      hub,
+    })
+
+    const reader = response.body!.getReader()
+    const first = await readChunkWithTimeout(reader)
+    expect(first).toContain('"status":"reconciling"')
+    const eof = await reader.read()
+    expect(eof.done).toBe(true)
+    expect(hub.getSubscriberCount()).toBe(0)
+
+    await hub.close()
+  })
 })

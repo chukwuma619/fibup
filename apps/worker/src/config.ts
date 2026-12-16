@@ -125,8 +125,8 @@ function readHashAlgorithm(value: string | undefined): FiberHashAlgorithm {
 function readPoll(value: string | undefined): number {
   if (value === undefined || value.trim() === "") return 2_000
   const parsed = Number(value)
-  if (!Number.isSafeInteger(parsed) || parsed < 200) {
-    throw new Error("WORKER_POLL_MS must be an integer of at least 200")
+  if (!Number.isSafeInteger(parsed) || parsed < 200 || parsed > 3_600_000) {
+    throw new Error("WORKER_POLL_MS must be an integer between 200 and 3600000")
   }
   return parsed
 }

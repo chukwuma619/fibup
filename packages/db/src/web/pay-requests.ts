@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto"
 
-import { desc, eq } from "drizzle-orm"
+import { and, desc, eq, isNull } from "drizzle-orm"
 
 import { isFiatCurrency, normalizeTarget } from "@workspace/providers"
 
@@ -115,7 +115,9 @@ export async function attachOrderToPayRequest(
   const rows = await getDb()
     .update(payRequests)
     .set({ latestOrderId: orderId, updatedAt: now })
-    .where(eq(payRequests.id, payRequestId))
+    .where(
+      and(eq(payRequests.id, payRequestId), isNull(payRequests.fulfilledAt))
+    )
     .returning()
   const row = rows[0]
   return row === undefined ? null : toPayRequest(row)

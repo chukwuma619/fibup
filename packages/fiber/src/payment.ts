@@ -1,6 +1,6 @@
 import { FiberRpcError } from "./errors.ts"
-import { isHash256, parseFiberHex } from "./hex.ts"
-import { requireRecord } from "./parse.ts"
+import { isHash256 } from "./hex.ts"
+import { readHexAmount, requireRecord } from "./parse.ts"
 import { isFiberPaymentStatus, type FiberPaymentStatus } from "./types.ts"
 
 export type DryRunPayment = {
@@ -8,12 +8,14 @@ export type DryRunPayment = {
   status: FiberPaymentStatus
   feeShannons: bigint
   hopCount: number | null
+  failedError?: string | null
 }
 
 export type KeysendResult = {
   paymentHash: string
   status: FiberPaymentStatus
   feeShannons: bigint
+  failedError?: string | null
 }
 
 export function readKeysendResult(value: unknown): KeysendResult {
@@ -22,6 +24,7 @@ export function readKeysendResult(value: unknown): KeysendResult {
     paymentHash: dryRun.paymentHash,
     status: dryRun.status,
     feeShannons: dryRun.feeShannons,
+    failedError: dryRun.failedError,
   }
 }
 
@@ -46,19 +49,22 @@ export function readDryRunPayment(value: unknown): DryRunPayment {
       "send_payment"
     )
   }
-  if (typeof record.fee !== "string") {
-    throw new FiberRpcError("dry run is missing a fee", -1, "send_payment")
-  }
   return {
     paymentHash,
     status,
-    feeShannons: parseFiberHex(record.fee),
+    feeShannons: readHexAmount(
+      record.fee,
+      "send_payment",
+      "dry run is missing a fee"
+    ),
     hopCount: readHopCount(record.routers),
+    failedError:
+      typeof record.failed_error === "string" ? record.failed_error : null,
   }
 }
 
 function readHopCount(value: unknown): number | null {
-  if (value === undefined) return null
+  if (value === undefined || value === null) return null
   if (!Array.isArray(value)) {
     throw new FiberRpcError(
       "payment routers must be an array",

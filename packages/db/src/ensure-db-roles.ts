@@ -87,18 +87,27 @@ async function grantRoles(db: Sql): Promise<void> {
   await db.unsafe(grantConnect)
   await db.unsafe("GRANT USAGE ON SCHEMA public TO fibup_web, fibup_worker")
   await db.unsafe(
-    "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO fibup_worker"
-  )
-  await db.unsafe(
     "GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO fibup_web, fibup_worker"
   )
   await db.unsafe(`
-    ALTER DEFAULT PRIVILEGES IN SCHEMA public
-    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO fibup_worker
+    REVOKE ALL ON TABLE
+      "user", session, account, verification, passkey,
+      saved_recipients, pay_requests
+    FROM fibup_worker
   `)
   await db.unsafe(`
     ALTER DEFAULT PRIVILEGES IN SCHEMA public
-    GRANT USAGE, SELECT ON SEQUENCES TO fibup_worker
+    REVOKE ALL ON TABLES FROM fibup_worker
+  `)
+  await db.unsafe(`
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
+      orders, price_ticks, node_liquidity
+    TO fibup_worker
+  `)
+  await db.unsafe(`
+    GRANT SELECT (id, latest_order_id, fulfilled_at),
+          UPDATE (fulfilled_at, updated_at)
+    ON TABLE pay_requests TO fibup_worker
   `)
   await db.unsafe(`
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
@@ -138,6 +147,7 @@ async function assertRoleBoundary(
     )
     await web`UPDATE orders SET updated_at = updated_at WHERE false`
     await worker`SELECT preimage_ciphertext FROM orders LIMIT 0`
+    await expectDenied(worker`SELECT id FROM "user" LIMIT 0`)
   } finally {
     await web.end({ timeout: 2 })
     await worker.end({ timeout: 2 })
@@ -264,7 +274,7 @@ function writeRoleEnv(
 function upsert(text: string, key: string, value: string): string {
   const line = `${key}=${value}`
   const pattern = new RegExp(`^${key}=.*$`, "m")
-  if (pattern.test(text)) return text.replace(pattern, line)
+  if (pattern.test(text)) return text.replace(pattern, () => line)
   return `${text}${line}\n`
 }
 
