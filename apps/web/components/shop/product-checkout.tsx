@@ -58,9 +58,9 @@ import {
   convertMoney,
   formatMoney,
   formatMoneyPrecise,
-  UNITS_PER_USD,
   type CountryCode,
   type CurrencyCode,
+  type LiveRates,
 } from "@/lib/markets"
 import type { SerializedSavedRecipient } from "@/lib/serialize"
 import {
@@ -101,14 +101,12 @@ const SANDBOX_TEST_NUMBERS = new Set<string>([
 
 export function ProductCheckout({
   product,
-  ngnPerCkb,
-  usdPerCkb,
+  rates,
   prefill,
   initialSavedRecipients,
 }: {
   product: StoreProduct
-  ngnPerCkb: number
-  usdPerCkb: number
+  rates: LiveRates
   prefill: ProductPrefill
   initialSavedRecipients: SerializedSavedRecipient[]
 }) {
@@ -279,10 +277,7 @@ export function ProductCheckout({
 
   const quote =
     effectiveAmountNgn > 0
-      ? calculateQuote(effectiveAmountNgn, nativeCurrency, {
-          ngnPerCkb,
-          usdPerCkb,
-        })
+      ? calculateQuote(effectiveAmountNgn, nativeCurrency, rates)
       : null
 
   const recipientValid = useMemo(() => {
@@ -531,9 +526,7 @@ export function ProductCheckout({
   }
 
   const formattedCkbRate = formatMoney(
-    displayCurrency === "NGN"
-      ? (quote?.ngnPerCkb ?? ngnPerCkb)
-      : (quote?.usdPerCkb ?? usdPerCkb) * UNITS_PER_USD[displayCurrency],
+    rates[displayCurrency],
     displayCurrency,
     lang,
     {

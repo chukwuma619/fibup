@@ -133,9 +133,8 @@ describe("mock provider", () => {
     await expect(
       provider.verifyRecipient({
         product: "electricity",
-        network: "ikeja-electric",
+        network: "ecg-ghana",
         recipient: SANDBOX_PREPAID_METER,
-        country: "gh",
       })
     ).resolves.toMatchObject({
       valid: true,
@@ -146,9 +145,8 @@ describe("mock provider", () => {
     await expect(
       provider.verifyRecipient({
         product: "electricity",
-        network: "eko-electric",
+        network: "kplc-kenya",
         recipient: SANDBOX_POSTPAID_METER,
-        country: "ke",
       })
     ).resolves.toMatchObject({
       valid: true,
@@ -159,9 +157,19 @@ describe("mock provider", () => {
     await expect(
       provider.verifyRecipient({
         product: "tv",
-        network: "dstv",
+        network: "gotv-kenya",
         recipient: SANDBOX_SMARTCARD,
-        country: "gb",
+      })
+    ).resolves.toMatchObject({
+      valid: true,
+      customerName: "AMINA HASSAN (SANDBOX)",
+      currentBouquet: "GOtv Plus (KE)",
+    })
+    await expect(
+      provider.verifyRecipient({
+        product: "tv",
+        network: "sky-uk",
+        recipient: SANDBOX_SMARTCARD,
       })
     ).resolves.toMatchObject({
       valid: true,
@@ -171,15 +179,72 @@ describe("mock provider", () => {
     await expect(
       provider.verifyRecipient({
         product: "tv",
-        network: "dstv",
+        network: "canal-plus",
         recipient: SANDBOX_SMARTCARD,
-        country: "fr",
       })
     ).resolves.toMatchObject({
       valid: true,
       customerName: "CAMILLE LAURENT (SANDBOX)",
       currentBouquet: "Canal+ Sport",
     })
+  })
+
+  test("fulfills native GH, KE, GB, and FR canonical networks directly", async () => {
+    const provider = new MockProvider(() => NOW)
+    const ke = await provider.purchase({
+      product: "data",
+      network: "safaricom",
+      recipient: SANDBOX_SUCCESS_PHONE,
+      amount: 500,
+      currency: "KES",
+      variationCode: "ke-saf-5gb",
+      requestId: lagosRequestId(NOW, "kes"),
+    })
+    expect(ke.status).toBe("delivered")
+
+    const gh = await provider.purchase({
+      product: "electricity",
+      network: "ecg-ghana",
+      recipient: SANDBOX_PREPAID_METER,
+      amount: 50,
+      currency: "GHS",
+      variationCode: "prepaid",
+      requestId: lagosRequestId(NOW, "ghs"),
+    })
+    expect(gh.status).toBe("delivered")
+    expect(gh.token?.replaceAll("-", "")).toHaveLength(20)
+
+    const fr = await provider.purchase({
+      product: "airtime",
+      network: "orange-france",
+      recipient: SANDBOX_SUCCESS_PHONE,
+      amount: 15,
+      currency: "EUR",
+      requestId: lagosRequestId(NOW, "eur"),
+    })
+    expect(fr.status).toBe("delivered")
+
+    const frFail = await provider.purchase({
+      product: "airtime",
+      network: "orange-france",
+      recipient: "0612345678",
+      amount: 15,
+      currency: "EUR",
+      requestId: lagosRequestId(NOW, "eurf"),
+    })
+    expect(frFail.status).toBe("failed")
+
+    const gb = await provider.purchase({
+      product: "tv",
+      network: "sky-uk",
+      recipient: SANDBOX_SMARTCARD,
+      amount: 35,
+      currency: "GBP",
+      variationCode: "gb-sky-entertainment",
+      requestId: lagosRequestId(NOW, "gbp"),
+    })
+    expect(gb.status).toBe("delivered")
+    expect(gb.token?.startsWith("TV-")).toBe(true)
   })
 
   test("issues an eSIM install code and a gift-card voucher", async () => {

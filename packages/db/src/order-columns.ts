@@ -22,7 +22,7 @@ export const publicOrderColumns = {
   amountNgn: orders.amountNgn,
   feeNgn: orders.feeNgn,
   spread: orders.spread,
-  ngnPerCkb: orders.ngnPerCkb,
+  fiatPerCkb: orders.fiatPerCkb,
   amountShannons: orders.amountShannons,
   priceTickId: orders.priceTickId,
   quotedAt: orders.quotedAt,
@@ -68,7 +68,7 @@ export const webOrderInsertColumns = [
   orders.amountNgn,
   orders.feeNgn,
   orders.spread,
-  orders.ngnPerCkb,
+  orders.fiatPerCkb,
   orders.amountShannons,
   orders.priceTickId,
   orders.quotedAt,
@@ -136,7 +136,7 @@ export function assertWebOrderGrants(): void {
     "quote_expires_at",
     "amount_ngn",
     "fee_ngn",
-    "ngn_per_ckb",
+    "fiat_per_ckb",
     "price_tick_id",
   ]) {
     if (updatable.has(insertOnly)) {

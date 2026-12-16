@@ -24,7 +24,7 @@ export type SerializedOrder = {
   amountNgn: number
   feeNgn: number
   spread: number
-  ngnPerCkb: number
+  fiatPerCkb: number
   amountShannons: string
   amountCkb: string
   priceTickId: string
@@ -57,6 +57,10 @@ export type SerializedPriceTick = {
   id: string
   coingeckoUsd: number
   coingeckoNgn: number
+  coingeckoGhs: number
+  coingeckoKes: number
+  coingeckoGbp: number
+  coingeckoEur: number
   binanceCkbUsdt: number
   impliedBinanceNgn: number
   fetchedAt: string
@@ -155,7 +159,7 @@ export function serializeOrder(order: PublicOrder): SerializedOrder {
     amountNgn: order.amountNgn,
     feeNgn: order.feeNgn,
     spread: order.spread,
-    ngnPerCkb: order.ngnPerCkb,
+    fiatPerCkb: order.fiatPerCkb,
     amountShannons: order.amountShannons.toString(),
     amountCkb: formatShannonsToCkb(order.amountShannons),
     priceTickId: order.priceTickId,
@@ -190,6 +194,10 @@ export function serializePriceTick(tick: PriceTick): SerializedPriceTick {
     id: tick.id,
     coingeckoUsd: tick.coingeckoUsd,
     coingeckoNgn: tick.coingeckoNgn,
+    coingeckoGhs: tick.coingeckoGhs,
+    coingeckoKes: tick.coingeckoKes,
+    coingeckoGbp: tick.coingeckoGbp,
+    coingeckoEur: tick.coingeckoEur,
     binanceCkbUsdt: tick.binanceCkbUsdt,
     impliedBinanceNgn: tick.impliedBinanceNgn,
     fetchedAt: tick.fetchedAt.toISOString(),

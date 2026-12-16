@@ -13,7 +13,7 @@ import {
   type Product,
 } from "@workspace/providers"
 
-import { UNITS_PER_USD, toNgn } from "@/lib/markets"
+import { defaultLiveRates, ratesFromTick, toNgn } from "@/lib/markets"
 import {
   NO_STORE_HEADERS,
   errorResponse,
@@ -74,10 +74,8 @@ export async function POST(request: Request): Promise<Response> {
       currency,
     })
     const tick = (await freshPriceTick(new Date())) ?? (await latestPriceTick())
-    const amountNgn = toNgn(amount, currency, {
-      ngnPerCkb: tick?.coingeckoNgn ?? UNITS_PER_USD.NGN,
-      usdPerCkb: tick?.coingeckoUsd ?? 1,
-    })
+    const rates = tick ? ratesFromTick(tick) : defaultLiveRates()
+    const amountNgn = toNgn(amount, currency, rates)
     if (amountNgn > MAX_ORDER_AMOUNT_NGN) {
       return Response.json(
         {

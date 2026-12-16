@@ -18,12 +18,7 @@ import {
 } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { Spinner } from "@/components/ui/spinner"
-import {
-  UNITS_PER_USD,
-  formatDateTime,
-  formatMoney,
-  isCurrency,
-} from "@/lib/markets"
+import { formatDateTime, formatMoney, isCurrency } from "@/lib/markets"
 import {
   type PublicPayRequestOrderSummary,
   type SerializedPayRequest,
@@ -34,14 +29,12 @@ export function PayLinkCheckout({
   payRequest,
   latestOrder,
   quoteCkb,
-  ngnPerCkb,
-  usdPerCkb,
+  fiatPerCkb,
 }: {
   payRequest: SerializedPayRequest
   latestOrder: PublicPayRequestOrderSummary | null
   quoteCkb: string | null
-  ngnPerCkb: number | null
-  usdPerCkb: number | null
+  fiatPerCkb: number | null
 }) {
   const { dict, href, lang } = useLocale()
   const [busy, setBusy] = useState(false)
@@ -58,16 +51,9 @@ export function PayLinkCheckout({
   const reqCurrency = isCurrency(payRequest.currency)
     ? payRequest.currency
     : "NGN"
-  const displayRate =
-    ngnPerCkb !== null
-      ? reqCurrency === "NGN"
-        ? ngnPerCkb
-        : (usdPerCkb ?? ngnPerCkb / UNITS_PER_USD.NGN) *
-          UNITS_PER_USD[reqCurrency]
-      : null
   const formattedRate =
-    displayRate !== null
-      ? formatMoney(displayRate, reqCurrency, lang, {
+    fiatPerCkb !== null
+      ? formatMoney(fiatPerCkb, reqCurrency, lang, {
           minimumFractionDigits: 2,
           maximumFractionDigits: 6,
         })

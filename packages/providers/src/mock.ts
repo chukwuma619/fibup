@@ -1,3 +1,4 @@
+import { networkCountry } from "./catalog.ts"
 import { fulfillDemo } from "./demo.ts"
 import { ProviderError } from "./errors.ts"
 import { normalizeTopup, sameTopup } from "./purchase.ts"
@@ -121,7 +122,10 @@ export class MockProvider implements Provider {
         "invalid"
       )
     }
-    const country = request.country?.trim().toLowerCase() ?? "ng"
+    const inferredCountry = networkCountry(request.network)
+    const country =
+      request.country?.trim().toLowerCase() ||
+      (inferredCountry === "global" ? "ng" : inferredCountry)
     const billersCode = request.recipient.trim()
     if (!/^\d{10,16}$/.test(billersCode)) {
       throw new ProviderError("recipient must be 10 to 16 digits", "invalid")
@@ -311,7 +315,9 @@ function tvSandboxProfile(
         valid: true,
         customerName: "AMINA HASSAN (SANDBOX)",
         currentBouquet:
-          network === "gotv" ? "GOtv Plus (KE)" : "DStv Compact (KE)",
+          network === "gotv" || network === "gotv-kenya"
+            ? "GOtv Plus (KE)"
+            : "DStv Compact (KE)",
       }
     case "gb":
       return {
