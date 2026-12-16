@@ -21,7 +21,6 @@ export {
   normalizeTarget,
   normalizeTopup,
   sameTopup,
-  serviceId,
   type TopupTarget,
 } from "./purchase.ts"
 export {

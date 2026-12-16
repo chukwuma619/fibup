@@ -10,7 +10,8 @@ export const getServerSession = cache(async (): Promise<Session | null> => {
     return await getAuth().api.getSession({
       headers: await headers(),
     })
-  } catch {
+  } catch (error) {
+    console.error("[session] getServerSession failed:", error)
     return null
   }
 })

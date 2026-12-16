@@ -1,17 +1,30 @@
 import { isNetwork, type Network } from "@workspace/providers"
 
-import { errorResponse } from "@/lib/orders-api"
+import {
+  NO_STORE_HEADERS,
+  errorResponse,
+  readJsonObject,
+} from "@/lib/orders-api"
 import { verifyRecipientSandbox } from "@/lib/verify-sandbox"
 
 export const dynamic = "force-dynamic"
 
 export async function POST(request: Request): Promise<Response> {
   try {
-    const body = (await request.json()) as Record<string, unknown>
-    const product = body.product === "tv" ? "tv" : "electricity"
+    const body = await readJsonObject(request)
+    if (body.product !== "electricity" && body.product !== "tv") {
+      return Response.json(
+        { error: "product must be electricity or tv" },
+        { status: 400, headers: NO_STORE_HEADERS }
+      )
+    }
+    const product = body.product
     const rawNetwork = String(body.network ?? "")
     if (!isNetwork(rawNetwork)) {
-      return Response.json({ error: "Unsupported operator" }, { status: 400 })
+      return Response.json(
+        { error: "Unsupported operator" },
+        { status: 400, headers: NO_STORE_HEADERS }
+      )
     }
     const result = await verifyRecipientSandbox({
       product,
@@ -20,7 +33,7 @@ export async function POST(request: Request): Promise<Response> {
       variationCode:
         typeof body.variationCode === "string" ? body.variationCode : undefined,
     })
-    return Response.json(result)
+    return Response.json(result, { headers: NO_STORE_HEADERS })
   } catch (error) {
     return errorResponse(error)
   }

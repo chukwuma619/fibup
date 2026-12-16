@@ -39,9 +39,13 @@ import {
   formatMoneyPrecise,
   intlLocale,
   isCurrency,
+  localePath,
 } from "@/lib/markets"
 import { formatNgn, type SerializedOrder } from "@/lib/serialize"
-import { brandLabelForOrder } from "@/lib/store-catalog"
+import {
+  brandLabelForOrder,
+  resolveMarketRouteForOrder,
+} from "@/lib/store-catalog"
 import { cn } from "@/lib/utils"
 
 type OrderLiveViewProps = {
@@ -65,7 +69,7 @@ export function OrderLiveView({
   brand,
   serverNowMs,
 }: OrderLiveViewProps) {
-  const { dict, href, lang } = useLocale()
+  const { country, dict, href, lang } = useLocale()
   const [order, setOrder] = useState<SerializedOrder>(initialOrder)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
   const [demoBusy, setDemoBusy] = useState(false)
@@ -190,6 +194,27 @@ export function OrderLiveView({
     : 0
 
   const reorderHref = useMemo(() => {
+    const route = resolveMarketRouteForOrder(
+      {
+        product: order.product,
+        network: order.network,
+        currency: order.currency,
+      },
+      country
+    )
+    if (route) {
+      const params = new URLSearchParams({
+        recipient: order.recipient,
+        amount: String(order.amount),
+      })
+      if (order.variationCode) params.set("variation", order.variationCode)
+      if (order.product === "data") params.set("mode", "data")
+      return localePath(
+        route.country,
+        lang,
+        `/shop/${route.slug}?${params.toString()}`
+      )
+    }
     const params = new URLSearchParams({
       product: order.product,
       network: order.network,
@@ -199,7 +224,7 @@ export function OrderLiveView({
     })
     if (order.variationCode) params.set("variation", order.variationCode)
     return href(`/?${params.toString()}`)
-  }, [href, order])
+  }, [country, href, lang, order])
 
   const statusMeta = describeOrderStatus(order, dict)
   const showInvoiceCard =
@@ -236,7 +261,11 @@ export function OrderLiveView({
         </div>
 
         <div className="flex items-center gap-2">
-          <Badge variant={connected ? "secondary" : "outline"}>
+          <Badge
+            variant={
+              isTerminal ? "outline" : connected ? "secondary" : "outline"
+            }
+          >
             <span
               className={cn(
                 "size-1.5 rounded-full",
@@ -515,9 +544,9 @@ export function OrderLiveView({
             />
             <TrackStep
               done={
+                order.receivedAt !== null ||
                 order.fiberStatus === "Received" ||
-                order.fiberStatus === "Paid" ||
-                order.fiberStatus === "Cancelled"
+                order.fiberStatus === "Paid"
               }
               active={
                 order.status === "awaiting_payment" &&
@@ -525,12 +554,19 @@ export function OrderLiveView({
               }
               title="2. Payment held in flight (HTLC)"
               detail={
-                order.fiberStatus === "Received"
-                  ? "Wallet shows Inflight — funds are locked safely without settling."
-                  : order.fiberStatus === "Cancelled" ||
-                      order.fiberStatus === "Expired"
-                    ? "Invoice closed; no funds captured."
-                    : "Waiting for incoming Fiber HTLC."
+                order.receivedAt !== null &&
+                (order.fiberStatus === "Cancelled" ||
+                  order.fiberStatus === "Expired")
+                  ? "Hold released cleanly; funds returned to buyer."
+                  : order.fiberStatus === "Received"
+                    ? "Wallet shows Inflight — funds are locked safely without settling."
+                    : order.fiberStatus === "Paid"
+                      ? "Held HTLC settled with revealed preimage."
+                      : order.fiberStatus === "Cancelled" ||
+                          order.fiberStatus === "Expired" ||
+                          order.status === "expired"
+                        ? "Invoice closed before payment; no funds taken."
+                        : "Waiting for incoming Fiber HTLC."
               }
             />
             <TrackStep
@@ -538,6 +574,7 @@ export function OrderLiveView({
               done={
                 order.status === "delivered" ||
                 order.status === "refunded" ||
+                order.status === "expired" ||
                 (order.status === "reconciling" && order.fiberStatus === "Paid")
               }
               active={
@@ -552,25 +589,29 @@ export function OrderLiveView({
                   order.providerStatus === "failed")
               }
               title={
-                order.status === "refunding" || order.status === "refunded"
-                  ? "3. Cancelled & refunded automatically"
-                  : order.status === "reconciling"
-                    ? "3. Payment captured"
-                    : "3. Settled via preimage reveal"
+                order.status === "expired"
+                  ? "3. Quote expired (no payment)"
+                  : order.status === "refunding" || order.status === "refunded"
+                    ? "3. Cancelled & refunded automatically"
+                    : order.status === "reconciling"
+                      ? "3. Payment captured"
+                      : "3. Settled via preimage reveal"
               }
               detail={
                 order.status === "delivered"
                   ? "Preimage revealed on Fiber; invoice Paid."
-                  : order.status === "reconciling" &&
-                      order.providerStatus === "failed"
-                    ? "Invoice Paid. Delivery failed afterward — Fibup will reconcile this from its float."
-                    : order.status === "reconciling"
-                      ? "Invoice Paid while the provider is still confirming delivery."
-                      : order.status === "refunded"
-                        ? "Invoice cancelled; held CKB failed back to buyer wallet."
-                        : order.status === "refunding"
-                          ? "Cancelling hold invoice on Fiber node…"
-                          : "Waiting for provider outcome before settling."
+                  : order.status === "expired"
+                    ? "Quote expired before payment arrived; no funds captured."
+                    : order.status === "reconciling" &&
+                        order.providerStatus === "failed"
+                      ? "Invoice Paid. Delivery failed afterward — Fibup will reconcile this from its float."
+                      : order.status === "reconciling"
+                        ? "Invoice Paid while the provider is still confirming delivery."
+                        : order.status === "refunded"
+                          ? "Invoice cancelled; held CKB failed back to buyer wallet."
+                          : order.status === "refunding"
+                            ? "Cancelling hold invoice on Fiber node…"
+                            : "Waiting for provider outcome before settling."
               }
             />
           </CardContent>
@@ -599,7 +640,8 @@ export function OrderLiveView({
             <TrackStep
               done={
                 order.providerStatus === "delivered" ||
-                order.providerStatus === "failed"
+                order.providerStatus === "failed" ||
+                order.status === "expired"
               }
               active={
                 order.providerStatus === "purchasing" ||
@@ -607,38 +649,49 @@ export function OrderLiveView({
               }
               title="2. Provider processing"
               detail={
-                order.providerStatus === "pending" &&
-                order.status === "reconciling"
-                  ? "Payment captured. Still requerying the same request id."
-                  : order.providerStatus === "pending"
-                    ? "Requerying idempotent requestId before hold deadline."
-                    : order.providerStatus === "purchasing"
-                      ? "Submitting the simulated top-up…"
-                      : "Waiting for held HTLC."
+                order.status === "expired"
+                  ? "Skipped — quote expired before payment."
+                  : order.providerStatus === "delivered"
+                    ? "Provider accepted and fulfilled the top-up."
+                    : order.providerStatus === "failed"
+                      ? "Provider rejected the top-up or timed out."
+                      : order.providerStatus === "pending" &&
+                          order.status === "reconciling"
+                        ? "Payment captured. Still requerying the same request id."
+                        : order.providerStatus === "pending"
+                          ? "Requerying idempotent requestId before hold deadline."
+                          : order.providerStatus === "purchasing"
+                            ? "Submitting the simulated top-up…"
+                            : "Waiting for held HTLC."
               }
             />
             <TrackStep
               isLast
               done={
                 order.providerStatus === "delivered" ||
-                order.providerStatus === "failed"
+                order.providerStatus === "failed" ||
+                order.status === "expired"
               }
               active={false}
               destructive={order.providerStatus === "failed"}
               title={
-                order.providerStatus === "failed" &&
-                order.status === "reconciling"
-                  ? "3. Provider failed after capture"
-                  : order.providerStatus === "failed"
-                    ? "3. Delivery failed — refund triggered"
-                    : order.providerStatus === "delivered"
-                      ? "3. Delivery confirmed"
-                      : "3. Waiting for provider confirmation"
+                order.status === "expired"
+                  ? "3. Expired before fulfillment"
+                  : order.providerStatus === "failed" &&
+                      order.status === "reconciling"
+                    ? "3. Provider failed after capture"
+                    : order.providerStatus === "failed"
+                      ? "3. Delivery failed — refund triggered"
+                      : order.providerStatus === "delivered"
+                        ? "3. Delivery confirmed"
+                        : "3. Waiting for provider confirmation"
               }
               detail={
-                order.providerRef
-                  ? `Provider reference: ${order.providerRef}`
-                  : (order.lastError ?? "Pending provider confirmation.")
+                order.status === "expired"
+                  ? "No provider request was placed."
+                  : order.providerRef
+                    ? `Provider reference: ${order.providerRef}`
+                    : (order.lastError ?? "Pending provider confirmation.")
               }
             />
           </CardContent>
@@ -706,16 +759,20 @@ export function OrderLiveView({
         <span className="font-mono text-xs text-muted-foreground">
           Quote rate: 1 CKB ={" "}
           {isCurrency(order.currency) && order.currency !== "NGN"
-            ? new Intl.NumberFormat(intlLocale(lang), {
-                style: "currency",
-                currency: order.currency,
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 6,
-              }).format(
+            ? formatMoney(
                 (order.ngnPerCkb / UNITS_PER_USD.NGN) *
-                  UNITS_PER_USD[order.currency]
+                  UNITS_PER_USD[order.currency],
+                order.currency,
+                lang,
+                {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 6,
+                }
               )
-            : `₦${order.ngnPerCkb.toFixed(4)}`}
+            : formatMoney(order.ngnPerCkb, "NGN", lang, {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 4,
+              })}
         </span>
       </div>
     </main>

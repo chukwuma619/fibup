@@ -437,9 +437,7 @@ export function formatMoneyPrecise(
   lang: LanguageCode
 ): string {
   const isWhole = Math.abs(amount - Math.round(amount)) < 1e-6
-  return new Intl.NumberFormat(intlLocale(lang), {
-    style: "currency",
-    currency,
+  return getCachedNumberFormat(intlLocale(lang), currency, {
     minimumFractionDigits: isWhole ? 0 : 2,
     maximumFractionDigits: 2,
   }).format(isWhole ? Math.round(amount) : amount)

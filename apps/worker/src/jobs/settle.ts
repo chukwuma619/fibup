@@ -53,60 +53,64 @@ export async function settleOrder(
   if (preimage === null) {
     throw new Error("held preimage is missing")
   }
-  let settleError: FiberRpcError | null = null
   try {
-    await settleHoldInvoice(ctx.fiber, {
-      paymentHash: order.paymentHash,
-      preimage,
-      hashAlgorithm: order.hashAlgorithm,
-    })
-  } catch (error) {
-    if (!(error instanceof FiberRpcError)) throw error
-    settleError = error
-  }
+    let settleError: FiberRpcError | null = null
+    try {
+      await settleHoldInvoice(ctx.fiber, {
+        paymentHash: order.paymentHash,
+        preimage,
+        hashAlgorithm: order.hashAlgorithm,
+      })
+    } catch (error) {
+      if (!(error instanceof FiberRpcError)) throw error
+      settleError = error
+    }
 
-  const snapshot = await ctx.fiber.getInvoice(order.paymentHash)
-  if (snapshot.status === "Paid") {
-    if (order.status === "reconciling") {
-      const captured = await markCaptured(order.id, {
+    const snapshot = await ctx.fiber.getInvoice(order.paymentHash)
+    if (snapshot.status === "Paid") {
+      if (order.status === "reconciling") {
+        const captured = await markCaptured(order.id, {
+          preimage,
+          appSecret: ctx.appSecret,
+          nextCheckAt: ctx.now,
+          now: ctx.now,
+        })
+        if (captured?.fiberStatus === "Paid") ctx.result.settled += 1
+        return
+      }
+      const delivered = await markDelivered(order.id, {
         preimage,
         appSecret: ctx.appSecret,
-        nextCheckAt: ctx.now,
         now: ctx.now,
       })
-      if (captured?.fiberStatus === "Paid") ctx.result.settled += 1
+      if (delivered?.status === "delivered") ctx.result.settled += 1
       return
     }
-    const delivered = await markDelivered(order.id, {
-      preimage,
-      appSecret: ctx.appSecret,
-      now: ctx.now,
-    })
-    if (delivered?.status === "delivered") ctx.result.settled += 1
-    return
-  }
 
-  if (snapshot.status === "Cancelled" || snapshot.status === "Expired") {
-    const message =
-      "hold expired before settlement; manual reconciliation required"
-    await recordFiberStatus(order.id, {
-      status: snapshot.status,
-      now: ctx.now,
-    })
-    await recordOrderError(order.id, { error: message, now: ctx.now })
-    ctx.result.failures.push({ orderId: order.id, message })
-    return
-  }
+    if (snapshot.status === "Cancelled" || snapshot.status === "Expired") {
+      const message =
+        "hold expired before settlement; manual reconciliation required"
+      await recordFiberStatus(order.id, {
+        status: snapshot.status,
+        now: ctx.now,
+      })
+      await recordOrderError(order.id, { error: message, now: ctx.now })
+      ctx.result.failures.push({ orderId: order.id, message })
+      return
+    }
 
-  if (settleError !== null) {
-    await recordOrderError(order.id, {
-      error: settleError.message,
-      now: ctx.now,
-    })
-    ctx.result.failures.push({
-      orderId: order.id,
-      message: settleError.message,
-    })
+    if (settleError !== null) {
+      await recordOrderError(order.id, {
+        error: settleError.message,
+        now: ctx.now,
+      })
+      ctx.result.failures.push({
+        orderId: order.id,
+        message: settleError.message,
+      })
+    }
+  } finally {
+    preimage.fill(0)
   }
 }
 
@@ -127,6 +131,7 @@ export async function finishRefund(
   order: WorkerOrder
 ): Promise<void> {
   ctx.seenOrderIds.add(order.id)
+  let fiberStatus: "Cancelled" | "Expired" = "Cancelled"
   if (order.paymentHash !== null) {
     const closed = await readCancelled(ctx.fiber, order.paymentHash, {
       allowNotFound: false,
@@ -143,8 +148,9 @@ export async function finishRefund(
       }
       return
     }
+    fiberStatus = closed.fiberStatus ?? "Cancelled"
   }
-  const refunded = await markRefunded(order.id, ctx.now)
+  const refunded = await markRefunded(order.id, ctx.now, fiberStatus)
   if (refunded?.status === "refunded") ctx.result.refunded += 1
 }
 
@@ -152,20 +158,24 @@ export async function readCancelled(
   fiber: FiberClient,
   paymentHash: string,
   options: { allowNotFound?: boolean } = {}
-): Promise<{ status: "cancelled" | "paid" | "retry"; error?: string }> {
+): Promise<{
+  status: "cancelled" | "paid" | "retry"
+  fiberStatus?: "Cancelled" | "Expired"
+  error?: string
+}> {
   try {
-    return { status: classify(await fiber.cancelInvoice(paymentHash)) }
+    return classify(await fiber.cancelInvoice(paymentHash))
   } catch (error) {
     if (!(error instanceof FiberRpcError)) throw error
     try {
-      return { status: classify(await fiber.getInvoice(paymentHash)) }
+      return classify(await fiber.getInvoice(paymentHash))
     } catch (readError) {
       if (
         options.allowNotFound &&
         readError instanceof FiberRpcError &&
         /not found/i.test(readError.message)
       ) {
-        return { status: "cancelled" }
+        return { status: "cancelled", fiberStatus: "Cancelled" }
       }
       return {
         status: "retry",
@@ -175,18 +185,20 @@ export async function readCancelled(
   }
 }
 
-function classify(snapshot: {
-  status: FiberInvoiceStatus
-}): "cancelled" | "paid" | "retry" {
+function classify(snapshot: { status: FiberInvoiceStatus }): {
+  status: "cancelled" | "paid" | "retry"
+  fiberStatus?: "Cancelled" | "Expired"
+} {
   switch (snapshot.status) {
     case "Cancelled":
+      return { status: "cancelled", fiberStatus: "Cancelled" }
     case "Expired":
-      return "cancelled"
+      return { status: "cancelled", fiberStatus: "Expired" }
     case "Paid":
-      return "paid"
+      return { status: "paid" }
     case "Open":
     case "Received":
-      return "retry"
+      return { status: "retry" }
     default: {
       const exhaustive: never = snapshot.status
       throw new Error(`unsupported invoice status: ${String(exhaustive)}`)

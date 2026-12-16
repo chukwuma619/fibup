@@ -56,7 +56,14 @@ export class MockProvider implements Provider {
   async purchase(request: TopupRequest): Promise<TopupResult> {
     const requestId = assertPurchaseRequestId(request.requestId, this.now())
     const normalized = normalizeTopup({ ...request, requestId })
-    const existing = this.purchases.get(requestId)
+    let existing = this.purchases.get(requestId)
+    if (existing === undefined && this.resolveRequest !== undefined) {
+      const recovered = await this.resolveRequest(requestId)
+      if (recovered !== null) {
+        existing = normalizeTopup({ ...recovered, requestId })
+        this.cachePurchase(requestId, existing)
+      }
+    }
     if (existing !== undefined) {
       if (!sameTopup(existing, normalized)) {
         throw new ProviderError(
@@ -102,6 +109,12 @@ export class MockProvider implements Provider {
   async verifyRecipient(
     request: VerifyRecipientRequest
   ): Promise<VerifyRecipientResult> {
+    if (request.product !== "electricity" && request.product !== "tv") {
+      throw new ProviderError(
+        "recipient verification is only supported for electricity and tv",
+        "invalid"
+      )
+    }
     if (!isNetworkForProduct(request.product, request.network)) {
       throw new ProviderError(
         `${request.network} is not valid for ${request.product}`,
@@ -114,6 +127,13 @@ export class MockProvider implements Provider {
     }
     if (request.product === "electricity") {
       if (billersCode === SANDBOX_PREPAID_METER) {
+        if (request.variationCode === "postpaid") {
+          return {
+            valid: false,
+            message:
+              "This sandbox meter is prepaid (switch to Prepaid or use 1010101010101)",
+          }
+        }
         return {
           valid: true,
           customerName: "ADEBISI OLUMIDE (SANDBOX)",
@@ -122,6 +142,13 @@ export class MockProvider implements Provider {
         }
       }
       if (billersCode === SANDBOX_POSTPAID_METER) {
+        if (request.variationCode === "prepaid") {
+          return {
+            valid: false,
+            message:
+              "This sandbox meter is postpaid (switch to Postpaid or use 1111111111111)",
+          }
+        }
         return {
           valid: true,
           customerName: "CHINEDU OKAFOR (SANDBOX)",
@@ -135,10 +162,16 @@ export class MockProvider implements Provider {
       }
     }
     if (billersCode === SANDBOX_SMARTCARD) {
+      const bouquetByNetwork: Record<string, string> = {
+        dstv: "DStv Yanga",
+        gotv: "GOtv Jolli",
+        startimes: "StarTimes Basic",
+        showmax: "Showmax Entertainment",
+      }
       return {
         valid: true,
         customerName: "ZAINAB BELLO (SANDBOX)",
-        currentBouquet: "DStv Yanga",
+        currentBouquet: bouquetByNetwork[request.network] ?? "DStv Yanga",
       }
     }
     return {
@@ -183,6 +216,16 @@ function sandboxStatus(
   | TopupStatus
   | { code: "timeout" | "no_response" | "unexpected"; message: string } {
   if (request.product === "electricity") {
+    if (request.variationCode === "prepaid") {
+      return request.recipient === SANDBOX_PREPAID_METER
+        ? "delivered"
+        : "failed"
+    }
+    if (request.variationCode === "postpaid") {
+      return request.recipient === SANDBOX_POSTPAID_METER
+        ? "delivered"
+        : "failed"
+    }
     if (
       request.recipient === SANDBOX_PREPAID_METER ||
       request.recipient === SANDBOX_POSTPAID_METER

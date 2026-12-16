@@ -8,6 +8,7 @@ loadRepoEnv()
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  poweredByHeader: false,
   transpilePackages: [
     "@workspace/db",
     "@workspace/fiber",
@@ -17,6 +18,23 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["postgres"],
   async headers() {
     return [
+      {
+        source: "/:path*",
+        headers: [
+          {
+            key: "Referrer-Policy",
+            value: "no-referrer",
+          },
+          {
+            key: "X-Content-Type-Options",
+            value: "nosniff",
+          },
+          {
+            key: "X-Frame-Options",
+            value: "DENY",
+          },
+        ],
+      },
       {
         source: "/api/orders/:path*/stream",
         headers: [

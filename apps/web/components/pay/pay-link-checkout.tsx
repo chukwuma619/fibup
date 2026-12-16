@@ -2,7 +2,8 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { CheckCircle2Icon, LockIcon, ZapIcon } from "lucide-react"
+import { OPEN_HOLD_STATUSES } from "@workspace/db/limits"
+import { CheckCircle2Icon, ClockIcon, LockIcon, ZapIcon } from "lucide-react"
 
 import { useLocale } from "@/components/locale-provider"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -24,10 +25,10 @@ import {
   isCurrency,
 } from "@/lib/markets"
 import {
-  type SerializedOrder,
+  type PublicPayRequestOrderSummary,
   type SerializedPayRequest,
 } from "@/lib/serialize"
-import { brandLabelForOrder } from "@/lib/store-catalog"
+import { brandLabelForOrder, productDisplayName } from "@/lib/store-catalog"
 
 export function PayLinkCheckout({
   payRequest,
@@ -37,7 +38,7 @@ export function PayLinkCheckout({
   usdPerCkb,
 }: {
   payRequest: SerializedPayRequest
-  latestOrder: SerializedOrder | null
+  latestOrder: PublicPayRequestOrderSummary | null
   quoteCkb: string | null
   ngnPerCkb: number | null
   usdPerCkb: number | null
@@ -45,6 +46,10 @@ export function PayLinkCheckout({
   const { dict, href, lang } = useLocale()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const isInProgress =
+    payRequest.fulfilledAt === null &&
+    latestOrder !== null &&
+    (OPEN_HOLD_STATUSES as readonly string[]).includes(latestOrder.status)
   const brand = brandLabelForOrder(
     payRequest.product,
     payRequest.network,
@@ -100,8 +105,20 @@ export function PayLinkCheckout({
               <LockIcon data-icon="inline-start" />
               {dict.familyRequestBadge}
             </Badge>
-            <Badge variant={payRequest.fulfilledAt ? "default" : "outline"}>
-              {payRequest.fulfilledAt ? "Delivered" : "Open Request"}
+            <Badge
+              variant={
+                payRequest.fulfilledAt
+                  ? "default"
+                  : isInProgress
+                    ? "secondary"
+                    : "outline"
+              }
+            >
+              {payRequest.fulfilledAt
+                ? "Delivered"
+                : isInProgress
+                  ? "In Progress"
+                  : "Open Request"}
             </Badge>
           </div>
           <CardTitle className="pt-2 text-2xl font-bold tracking-tight">
@@ -111,7 +128,7 @@ export function PayLinkCheckout({
               : payRequest.amount}
           </CardTitle>
           <CardDescription>
-            {brand} · {payRequest.product} ·{" "}
+            {brand} · {productDisplayName(payRequest.product)} ·{" "}
             <code className="font-mono">{payRequest.recipient}</code>
           </CardDescription>
         </CardHeader>
@@ -148,7 +165,7 @@ export function PayLinkCheckout({
             )}
           </div>
 
-          {payRequest.fulfilledAt && latestOrder ? (
+          {payRequest.fulfilledAt ? (
             <Alert className="border-primary/25 bg-accent/50">
               <CheckCircle2Icon className="text-primary" />
               <AlertTitle>Already Delivered!</AlertTitle>
@@ -163,7 +180,7 @@ export function PayLinkCheckout({
                   </time>
                   .
                 </span>
-                {latestOrder.providerRef && (
+                {latestOrder?.providerRef && (
                   <span className="text-xs text-muted-foreground">
                     Receipt ref:{" "}
                     <code className="font-mono">{latestOrder.providerRef}</code>
@@ -171,6 +188,27 @@ export function PayLinkCheckout({
                 )}
               </AlertDescription>
             </Alert>
+          ) : isInProgress ? (
+            <>
+              <Alert>
+                <ClockIcon />
+                <AlertTitle>Payment Already In Progress</AlertTitle>
+                <AlertDescription>
+                  Someone already has an open Fiber hold invoice for this
+                  request. It will unlock automatically if that attempt expires
+                  or fails.
+                </AlertDescription>
+              </Alert>
+              <Button
+                type="button"
+                size="lg"
+                disabled
+                className="h-12 w-full rounded-full text-sm font-semibold"
+              >
+                <ZapIcon data-icon="inline-start" />
+                {dict.payWithHoldInvoice}
+              </Button>
+            </>
           ) : (
             <>
               {error && (

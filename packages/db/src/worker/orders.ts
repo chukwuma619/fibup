@@ -8,10 +8,14 @@ import {
   isNull,
   lt,
   lte,
+  ne,
+  not,
+  notInArray,
   or,
   sql,
   type SQL,
 } from "drizzle-orm"
+import type { PgUpdateSetSource } from "drizzle-orm/pg-core"
 
 import {
   bytesToHex,
@@ -25,7 +29,7 @@ import { assertPurchaseRequestId } from "@workspace/providers"
 import { getDb } from "../client.ts"
 import { OrderConflict } from "../errors.ts"
 import { notifyOrderEvent } from "../events.ts"
-import { getOrderRow, updateOrder } from "../internal.ts"
+import { getOrderRow, updateOrder, type DbLike } from "../internal.ts"
 import {
   normalizePaymentHash,
   requiredText,
@@ -108,18 +112,25 @@ export async function claimCreatingInvoice(
 
 export async function releaseInvoiceClaim(
   id: string,
-  input: { error: string; nextCheckAt: Date; now?: Date }
+  input: { error: string; nextCheckAt: Date; now?: Date; claimedAt?: Date }
 ): Promise<WorkerOrder | null> {
   const now = input.now ?? new Date()
   const row = await getOrderRow(id)
   if (row === null || row.status !== "creating_invoice") return null
-  const updated = await updateOrder(id, ["creating_invoice"], {
-    invoiceClaimedAt: null,
-    nextCheckAt: input.nextCheckAt,
-    attemptCount: row.attemptCount + 1,
-    lastError: errorText(input.error),
-    updatedAt: now,
-  })
+  const updated = await updateOrder(
+    id,
+    ["creating_invoice"],
+    {
+      invoiceClaimedAt: null,
+      nextCheckAt: input.nextCheckAt,
+      attemptCount: sql`${orders.attemptCount} + 1`,
+      lastError: errorText(input.error),
+      updatedAt: now,
+    },
+    input.claimedAt !== undefined
+      ? eq(orders.invoiceClaimedAt, input.claimedAt)
+      : undefined
+  )
   return updated === null ? null : toWorkerOrder(updated)
 }
 
@@ -244,27 +255,39 @@ export async function recordFiberStatus(
   const status = input.status
   const row = await getOrderRow(id)
   if (row === null) return null
-  if (row.fiberStatus === null) {
+  if (row.fiberStatus === null && row.paymentHash === null) {
     throw new OrderConflict("invoice has not been created")
   }
   if (row.fiberStatus === status) return toWorkerOrder(row)
   if (!canRecordFiberStatus(row.fiberStatus, status)) {
     throw new OrderConflict(
-      `invoice cannot move from ${row.fiberStatus} to ${status}`
+      `invoice cannot move from ${row.fiberStatus ?? "null"} to ${status}`
     )
   }
 
-  const patch: OrderPatch = { fiberStatus: status, updatedAt: now }
+  const patch: PgUpdateSetSource<typeof orders> = {
+    fiberStatus: status,
+    updatedAt: now,
+  }
   if (status === "Received") {
     const deadline = holdDeadline(input.holdDeadlineAt, now)
     patch.receivedAt = now
     patch.holdDeadlineAt = deadline
+  } else if (status === "Cancelled" || status === "Expired") {
+    Object.assign(patch, CLEARED_PREIMAGE)
   }
 
   const rows = await getDb()
     .update(orders)
     .set(patch)
-    .where(and(eq(orders.id, id), eq(orders.fiberStatus, row.fiberStatus)))
+    .where(
+      and(
+        eq(orders.id, id),
+        row.fiberStatus === null
+          ? isNull(orders.fiberStatus)
+          : eq(orders.fiberStatus, row.fiberStatus)
+      )
+    )
     .returning()
   const updated = rows[0]
   if (updated !== undefined) return notifyUpdated(updated)
@@ -420,7 +443,7 @@ export async function markPurchasePendingRequery(
       {
         providerStatus: "pending",
         nextCheckAt: input.nextCheckAt,
-        attemptCount: row.attemptCount + 1,
+        attemptCount: sql`${orders.attemptCount} + 1`,
         lastError: input.error === undefined ? null : errorText(input.error),
         updatedAt: now,
       },
@@ -448,7 +471,7 @@ async function scheduleRetryCheck(
   }
   const updated = await updateOrder(id, [options.status], {
     nextCheckAt: input.nextCheckAt,
-    attemptCount: row.attemptCount + 1,
+    attemptCount: sql`${orders.attemptCount} + 1`,
     lastError:
       input.error === undefined ? row.lastError : errorText(input.error),
     updatedAt: now,
@@ -496,7 +519,7 @@ export async function recordProviderResult(
           providerStatus: "pending",
           providerRef: ref,
           nextCheckAt: result.nextCheckAt ?? null,
-          attemptCount: row.attemptCount + 1,
+          attemptCount: sql`${orders.attemptCount} + 1`,
           lastError: null,
           updatedAt: now,
         })
@@ -554,7 +577,7 @@ export async function beginCapture(
   const row = await getOrderRow(id)
   if (row === null) return null
   if (row.status === "reconciling") return toWorkerOrder(row)
-  if (row.status !== "purchasing" && row.status !== "settling") return null
+  if (row.status !== "purchasing") return null
   if (row.requestId === null) {
     throw new OrderConflict("a vend must be submitted before capture")
   }
@@ -568,7 +591,7 @@ export async function beginCapture(
   return notifyUpdated(
     await updateOrder(
       id,
-      ["purchasing", "settling"],
+      ["purchasing"],
       {
         status: "reconciling",
         providerStatus: "pending",
@@ -646,21 +669,27 @@ export async function completeCapturedDelivery(
     return toWorkerOrder(row)
   }
   if (row.status !== "reconciling" || row.fiberStatus !== "Paid") return null
-  const updated = await updateOrder(
-    id,
-    ["reconciling"],
-    {
-      status: "delivered",
-      providerStatus: "delivered",
-      providerRef: ref,
-      providerToken: token,
-      nextCheckAt: null,
-      lastError: null,
-      updatedAt: now,
-    },
-    eq(orders.fiberStatus, "Paid")
-  )
-  if (updated !== null) await markPayRequestFulfilled(updated.payRequestId, now)
+  const updated = await getDb().transaction(async (tx) => {
+    const rowUpdated = await updateOrder(
+      id,
+      ["reconciling"],
+      {
+        status: "delivered",
+        providerStatus: "delivered",
+        providerRef: ref,
+        providerToken: token,
+        nextCheckAt: null,
+        lastError: null,
+        updatedAt: now,
+      },
+      eq(orders.fiberStatus, "Paid"),
+      tx
+    )
+    if (rowUpdated !== null) {
+      await markPayRequestFulfilled(rowUpdated.payRequestId, now, tx)
+    }
+    return rowUpdated
+  })
   return notifyUpdated(updated)
 }
 
@@ -718,7 +747,18 @@ export async function beginRefund(
   if (row.status === "refunding" || row.status === "refunded") {
     return toWorkerOrder(row)
   }
-  if (row.status !== "awaiting_payment" && row.status !== "purchasing") {
+  if (
+    row.status !== "creating_invoice" &&
+    row.status !== "awaiting_payment" &&
+    row.status !== "purchasing"
+  ) {
+    return null
+  }
+  if (
+    row.status === "purchasing" &&
+    row.requestId !== null &&
+    row.providerStatus !== "failed"
+  ) {
     return null
   }
   if (row.fiberStatus !== "Received") {
@@ -728,28 +768,49 @@ export async function beginRefund(
     await updateOrder(
       id,
       [row.status],
-      { status: "refunding", nextCheckAt: null, updatedAt: now },
-      eq(orders.fiberStatus, "Received")
+      {
+        status: "refunding",
+        invoiceClaimedAt: null,
+        nextCheckAt: null,
+        updatedAt: now,
+      },
+      and(
+        eq(orders.fiberStatus, "Received"),
+        or(
+          ne(orders.status, "purchasing"),
+          isNull(orders.requestId),
+          eq(orders.providerStatus, "failed")
+        )
+      )
     )
   )
 }
 
 export async function markRefunded(
   id: string,
-  now: Date = new Date()
+  now: Date = new Date(),
+  fiberStatus: "Cancelled" | "Expired" = "Cancelled"
 ): Promise<WorkerOrder | null> {
   const row = await getOrderRow(id)
   if (row === null) return null
   if (row.status === "refunded") return toWorkerOrder(row)
   if (row.status !== "refunding") return null
+  if (row.fiberStatus === "Paid") {
+    throw new OrderConflict("paid invoice cannot be marked refunded")
+  }
   return notifyUpdated(
-    await updateOrder(id, ["refunding"], {
-      status: "refunded",
-      fiberStatus: "Cancelled",
-      nextCheckAt: null,
-      ...CLEARED_PREIMAGE,
-      updatedAt: now,
-    })
+    await updateOrder(
+      id,
+      ["refunding"],
+      {
+        status: "refunded",
+        fiberStatus,
+        nextCheckAt: null,
+        ...CLEARED_PREIMAGE,
+        updatedAt: now,
+      },
+      or(isNull(orders.fiberStatus), ne(orders.fiberStatus, "Paid"))
+    )
   )
 }
 
@@ -771,18 +832,27 @@ export async function markDelivered(
       "revealed preimage does not match the held preimage"
     )
   }
-  const updated = await updateOrder(id, ["settling"], {
-    status: "delivered",
-    fiberStatus: "Paid",
-    revealedPreimage: revealed,
-    nextCheckAt: null,
-    lastError: null,
-    ...CLEARED_PREIMAGE,
-    updatedAt: now,
+  const updated = await getDb().transaction(async (tx) => {
+    const rowUpdated = await updateOrder(
+      id,
+      ["settling"],
+      {
+        status: "delivered",
+        fiberStatus: "Paid",
+        revealedPreimage: revealed,
+        nextCheckAt: null,
+        lastError: null,
+        ...CLEARED_PREIMAGE,
+        updatedAt: now,
+      },
+      undefined,
+      tx
+    )
+    if (rowUpdated !== null && rowUpdated.payRequestId !== null) {
+      await markPayRequestFulfilled(rowUpdated.payRequestId, now, tx)
+    }
+    return rowUpdated
   })
-  if (updated !== null && updated.payRequestId !== null) {
-    await markPayRequestFulfilled(updated.payRequestId, now)
-  }
   return notifyUpdated(updated)
 }
 
@@ -816,6 +886,30 @@ export async function listByStatus(
     .select()
     .from(orders)
     .where(eq(orders.status, status))
+    .orderBy(asc(orders.createdAt))
+    .limit(limit)
+  return rows.map(toWorkerOrder)
+}
+
+export async function listAwaitingPaymentDue(
+  now: Date = new Date(),
+  limit = 100
+): Promise<WorkerOrder[]> {
+  const rows = await getDb()
+    .select()
+    .from(orders)
+    .where(
+      and(
+        eq(orders.status, "awaiting_payment"),
+        not(
+          and(
+            eq(orders.fiberStatus, "Received"),
+            isNotNull(orders.deliverAt),
+            gt(orders.deliverAt, now)
+          )!
+        )
+      )
+    )
     .orderBy(asc(orders.createdAt))
     .limit(limit)
   return rows.map(toWorkerOrder)
@@ -919,17 +1013,26 @@ export async function listHeldPastDeadline(
   return rows.map(toWorkerOrder)
 }
 
-export async function listAwaitingDryRun(limit = 20): Promise<WorkerOrder[]> {
+export async function listAwaitingDryRun(
+  now: Date = new Date(),
+  limit = 20,
+  excludeIds: readonly string[] = []
+): Promise<WorkerOrder[]> {
+  if (limit <= 0) return []
+  const conditions = [
+    eq(orders.status, "awaiting_payment"),
+    eq(orders.fiberStatus, "Open"),
+    gt(orders.quoteExpiresAt, now),
+    isNotNull(orders.invoiceAddress),
+    isNull(orders.demoDryRunFeeShannons),
+  ]
+  if (excludeIds.length > 0) {
+    conditions.push(notInArray(orders.id, [...excludeIds]))
+  }
   const rows = await getDb()
     .select()
     .from(orders)
-    .where(
-      and(
-        eq(orders.status, "awaiting_payment"),
-        isNotNull(orders.invoiceAddress),
-        isNull(orders.demoDryRunFeeShannons)
-      )
-    )
+    .where(and(...conditions))
     .orderBy(asc(orders.createdAt))
     .limit(limit)
   return rows.map(toWorkerOrder)
@@ -956,6 +1059,7 @@ export async function claimDemoPayOrders(
   now: Date = new Date(),
   limit = 10
 ): Promise<WorkerOrder[]> {
+  if (limit <= 0) return []
   const rows = await getDb()
     .update(orders)
     .set({ demoPayStatus: "sent", updatedAt: now })
@@ -963,6 +1067,7 @@ export async function claimDemoPayOrders(
       sql`${orders.id} IN (
         SELECT ${orders.id} FROM ${orders}
         WHERE ${orders.status} = 'awaiting_payment'
+          AND ${orders.fiberStatus} = 'Open'
           AND ${orders.demoPayStatus} = 'requested'
           AND ${orders.invoiceAddress} IS NOT NULL
           AND ${orders.quoteExpiresAt} > ${now}
@@ -973,11 +1078,15 @@ export async function claimDemoPayOrders(
     )
     .returning()
   for (const row of rows) {
-    await notifyOrderEvent({
-      orderId: row.id,
-      status: row.status,
-      kind: "updated",
-    })
+    try {
+      await notifyOrderEvent({
+        orderId: row.id,
+        status: row.status,
+        kind: "updated",
+      })
+    } catch {
+      // Non-fatal: SSE fallback polling or subsequent updates notify clients.
+    }
   }
   return rows.map(toWorkerOrder)
 }
@@ -1003,11 +1112,15 @@ async function notifyUpdated(
   row: OrderRow | null
 ): Promise<WorkerOrder | null> {
   if (row === null) return null
-  await notifyOrderEvent({
-    orderId: row.id,
-    status: row.status,
-    kind: "updated",
-  })
+  try {
+    await notifyOrderEvent({
+      orderId: row.id,
+      status: row.status,
+      kind: "updated",
+    })
+  } catch {
+    // Non-fatal: DB state already committed.
+  }
   return toWorkerOrder(row)
 }
 
@@ -1017,10 +1130,11 @@ function orderAad(orderId: string): Uint8Array {
 
 async function markPayRequestFulfilled(
   payRequestId: string | null,
-  now: Date
+  now: Date,
+  db: DbLike = getDb()
 ): Promise<void> {
   if (payRequestId === null) return
-  await getDb()
+  await db
     .update(payRequests)
     .set({ fulfilledAt: now, updatedAt: now })
     .where(eq(payRequests.id, payRequestId))
@@ -1056,9 +1170,12 @@ function decryptHeld(order: WorkerOrder, appSecret: Uint8Array): Uint8Array {
 }
 
 function canRecordFiberStatus(
-  from: FiberInvoiceStatus,
+  from: FiberInvoiceStatus | null,
   to: FiberInvoiceStatus
 ): boolean {
+  if (from === null) {
+    return to === "Received" || to === "Cancelled" || to === "Expired"
+  }
   switch (from) {
     case "Open":
       return to === "Received" || to === "Cancelled" || to === "Expired"
