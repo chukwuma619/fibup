@@ -20,11 +20,13 @@ import {
   ClockIcon,
   LinkIcon,
   ShieldCheckIcon,
+  TerminalIcon,
   UserCheckIcon,
   UsersIcon,
   ZapIcon,
 } from "lucide-react"
 
+import { useDeveloperMode } from "@/components/developer-mode-provider"
 import { BrandCard } from "@/components/shop/brand-card"
 import { useLocale } from "@/components/locale-provider"
 import {
@@ -100,6 +102,7 @@ export function ProductCheckout({
 }) {
   const router = useRouter()
   const { country, lang, currency: displayCurrency, dict, href } = useLocale()
+  const { enabled: devMode, toggle: toggleDevMode } = useDeveloperMode()
   const nativeCurrency = productCurrency(product)
   const money = (amount: number, currency: CurrencyCode = nativeCurrency) =>
     formatMoney(amount, currency, lang)
@@ -437,7 +440,8 @@ export function ProductCheckout({
           variationCode,
           amount: quote.amount,
           currency: nativeCurrency,
-          deliverInMinutes: deliverInMinutes > 0 ? deliverInMinutes : undefined,
+          deliverInMinutes:
+            devMode && deliverInMinutes > 0 ? deliverInMinutes : undefined,
         }),
       })
       const data = (await res.json()) as {
@@ -541,14 +545,12 @@ export function ProductCheckout({
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-muted-foreground">
-                  Fiber hold spread (2%)
-                </span>
+                <span className="text-muted-foreground">Service fee (2%)</span>
                 <span className="font-medium text-foreground">
                   {money(quote.fee)}
                 </span>
               </div>
-              {deliverInMinutes > 0 && (
+              {devMode && deliverInMinutes > 0 && (
                 <div className="flex items-center justify-between">
                   <span className="text-muted-foreground">Delivery</span>
                   <span className="font-medium text-foreground">
@@ -559,7 +561,7 @@ export function ProductCheckout({
               <Separator />
               <div className="flex items-baseline justify-between gap-2">
                 <span className="text-sm font-semibold text-foreground">
-                  Total in Fiber CKB
+                  Total to pay
                 </span>
                 <div className="text-right">
                   <div className="font-mono text-lg font-bold text-foreground">
@@ -989,110 +991,6 @@ export function ProductCheckout({
                     </InputGroupAddon>
                   )}
                 </InputGroup>
-
-                {(product.subCategory === "telco" ||
-                  product.subCategory === "electricity" ||
-                  product.subCategory === "tv") && (
-                  <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[11px] text-muted-foreground">
-                    <span>Test:</span>
-                    {product.subCategory === "telco" && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setRecipient(SANDBOX_SUCCESS_PHONE)
-                            setVerifyState(null)
-                          }}
-                          className="rounded-full border border-border/70 bg-muted/40 px-2.5 py-0.5 font-mono transition-colors hover:bg-muted hover:text-foreground"
-                        >
-                          Success ({SANDBOX_SUCCESS_PHONE})
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setRecipient("08099999999")
-                            setVerifyState(null)
-                          }}
-                          className="rounded-full border border-border/70 bg-muted/40 px-2.5 py-0.5 font-mono transition-colors hover:bg-muted hover:text-foreground"
-                        >
-                          Auto-refund (08099999999)
-                        </button>
-                        {country === "ng" && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setRecipient(SANDBOX_PENDING_PHONE)
-                              setVerifyState(null)
-                            }}
-                            className="rounded-full border border-border/70 bg-muted/40 px-2.5 py-0.5 font-mono transition-colors hover:bg-muted hover:text-foreground"
-                          >
-                            Pending ({SANDBOX_PENDING_PHONE})
-                          </button>
-                        )}
-                      </>
-                    )}
-                    {product.subCategory === "electricity" && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedPlanCode("prepaid")
-                            setRecipient(SANDBOX_PREPAID_METER)
-                            setVerifyState(null)
-                          }}
-                          className="rounded-full border border-border/70 bg-muted/40 px-2.5 py-0.5 font-mono transition-colors hover:bg-muted hover:text-foreground"
-                        >
-                          Prepaid ({SANDBOX_PREPAID_METER})
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedPlanCode("postpaid")
-                            setRecipient(SANDBOX_POSTPAID_METER)
-                            setVerifyState(null)
-                          }}
-                          className="rounded-full border border-border/70 bg-muted/40 px-2.5 py-0.5 font-mono transition-colors hover:bg-muted hover:text-foreground"
-                        >
-                          Postpaid ({SANDBOX_POSTPAID_METER})
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setRecipient("9999999999999")
-                            setVerifyState(null)
-                          }}
-                          className="rounded-full border border-border/70 bg-muted/40 px-2.5 py-0.5 font-mono transition-colors hover:bg-muted hover:text-foreground"
-                        >
-                          Auto-refund (9999999999999)
-                        </button>
-                      </>
-                    )}
-                    {product.subCategory === "tv" && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setRecipient(SANDBOX_SMARTCARD)
-                            setVerifyState(null)
-                          }}
-                          className="rounded-full border border-border/70 bg-muted/40 px-2.5 py-0.5 font-mono transition-colors hover:bg-muted hover:text-foreground"
-                        >
-                          Smartcard ({SANDBOX_SMARTCARD})
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setRecipient("9999999999")
-                            setVerifyState(null)
-                          }}
-                          className="rounded-full border border-border/70 bg-muted/40 px-2.5 py-0.5 font-mono transition-colors hover:bg-muted hover:text-foreground"
-                        >
-                          Auto-refund (9999999999)
-                        </button>
-                      </>
-                    )}
-                  </div>
-                )}
               </Field>
 
               {carrierMismatch && (
@@ -1164,46 +1062,172 @@ export function ProductCheckout({
                 </Alert>
               )}
 
-              {/* Scheduled Delivery Timing */}
-              <Field>
-                <FieldLabel className="inline-flex items-center gap-1.5">
-                  <ClockIcon className="size-3.5 text-muted-foreground" />
-                  Delivery timing
-                </FieldLabel>
-                <div className="flex flex-wrap gap-2">
-                  {(
-                    [
-                      { value: 0, label: "Deliver now" },
-                      { value: 2, label: "+2 min" },
-                      { value: 15, label: "+15 min" },
-                      { value: 30, label: "+30 min" },
-                    ] as const
-                  ).map((option) => {
-                    const selected = deliverInMinutes === option.value
-                    return (
-                      <button
-                        key={option.value}
-                        type="button"
-                        onClick={() => setDeliverInMinutes(option.value)}
-                        className={cn(
-                          "fibup-press rounded-full border px-3.5 py-1.5 text-xs font-medium tabular-nums transition-colors",
-                          selected
-                            ? "border-primary bg-primary text-primary-foreground"
-                            : "bg-card text-muted-foreground hover:text-foreground"
+              {/* Developer & Sandbox Controls (Developer Mode only) */}
+              {devMode && (
+                <div className="fibup-enter flex flex-col gap-4 rounded-2xl border border-dashed border-border bg-muted/30 p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                      <TerminalIcon className="size-3.5 text-muted-foreground" />
+                      <span>Developer &amp; Sandbox Controls</span>
+                    </div>
+                    <Badge
+                      variant="outline"
+                      className="rounded-full text-[10px]"
+                    >
+                      Sandbox
+                    </Badge>
+                  </div>
+
+                  {(product.subCategory === "telco" ||
+                    product.subCategory === "electricity" ||
+                    product.subCategory === "tv") && (
+                    <div className="flex flex-col gap-1.5">
+                      <span className="text-[11px] font-medium text-muted-foreground">
+                        Test recipients
+                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                        {product.subCategory === "telco" && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRecipient(SANDBOX_SUCCESS_PHONE)
+                                setVerifyState(null)
+                              }}
+                              className="rounded-full border border-border/70 bg-background px-2.5 py-1 font-mono transition-colors hover:bg-muted hover:text-foreground"
+                            >
+                              Success ({SANDBOX_SUCCESS_PHONE})
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRecipient("08099999999")
+                                setVerifyState(null)
+                              }}
+                              className="rounded-full border border-border/70 bg-background px-2.5 py-1 font-mono transition-colors hover:bg-muted hover:text-foreground"
+                            >
+                              Auto-refund (08099999999)
+                            </button>
+                            {country === "ng" && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setRecipient(SANDBOX_PENDING_PHONE)
+                                  setVerifyState(null)
+                                }}
+                                className="rounded-full border border-border/70 bg-background px-2.5 py-1 font-mono transition-colors hover:bg-muted hover:text-foreground"
+                              >
+                                Pending ({SANDBOX_PENDING_PHONE})
+                              </button>
+                            )}
+                          </>
                         )}
-                      >
-                        {option.label}
-                      </button>
-                    )
-                  })}
+                        {product.subCategory === "electricity" && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedPlanCode("prepaid")
+                                setRecipient(SANDBOX_PREPAID_METER)
+                                setVerifyState(null)
+                              }}
+                              className="rounded-full border border-border/70 bg-background px-2.5 py-1 font-mono transition-colors hover:bg-muted hover:text-foreground"
+                            >
+                              Prepaid ({SANDBOX_PREPAID_METER})
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedPlanCode("postpaid")
+                                setRecipient(SANDBOX_POSTPAID_METER)
+                                setVerifyState(null)
+                              }}
+                              className="rounded-full border border-border/70 bg-background px-2.5 py-1 font-mono transition-colors hover:bg-muted hover:text-foreground"
+                            >
+                              Postpaid ({SANDBOX_POSTPAID_METER})
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRecipient("9999999999999")
+                                setVerifyState(null)
+                              }}
+                              className="rounded-full border border-border/70 bg-background px-2.5 py-1 font-mono transition-colors hover:bg-muted hover:text-foreground"
+                            >
+                              Auto-refund (9999999999999)
+                            </button>
+                          </>
+                        )}
+                        {product.subCategory === "tv" && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRecipient(SANDBOX_SMARTCARD)
+                                setVerifyState(null)
+                              }}
+                              className="rounded-full border border-border/70 bg-background px-2.5 py-1 font-mono transition-colors hover:bg-muted hover:text-foreground"
+                            >
+                              Smartcard ({SANDBOX_SMARTCARD})
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRecipient("9999999999")
+                                setVerifyState(null)
+                              }}
+                              className="rounded-full border border-border/70 bg-background px-2.5 py-1 font-mono transition-colors hover:bg-muted hover:text-foreground"
+                            >
+                              Auto-refund (9999999999)
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Scheduled Delivery Timing */}
+                  <Field>
+                    <FieldLabel className="inline-flex items-center gap-1.5 text-xs">
+                      <ClockIcon className="size-3.5 text-muted-foreground" />
+                      Delivery timing
+                    </FieldLabel>
+                    <div className="flex flex-wrap gap-2">
+                      {(
+                        [
+                          { value: 0, label: "Deliver now" },
+                          { value: 2, label: "+2 min" },
+                          { value: 15, label: "+15 min" },
+                          { value: 30, label: "+30 min" },
+                        ] as const
+                      ).map((option) => {
+                        const selected = deliverInMinutes === option.value
+                        return (
+                          <button
+                            key={option.value}
+                            type="button"
+                            onClick={() => setDeliverInMinutes(option.value)}
+                            className={cn(
+                              "fibup-press rounded-full border px-3.5 py-1.5 text-xs font-medium tabular-nums transition-colors",
+                              selected
+                                ? "border-primary bg-primary text-primary-foreground"
+                                : "bg-background text-muted-foreground hover:text-foreground"
+                            )}
+                          >
+                            {option.label}
+                          </button>
+                        )
+                      })}
+                    </div>
+                    {deliverInMinutes > 0 && (
+                      <p className="text-xs text-muted-foreground">
+                        Payment stays held in flight on Fiber and settles only
+                        when delivery runs in {deliverInMinutes} min.
+                      </p>
+                    )}
+                  </Field>
                 </div>
-                {deliverInMinutes > 0 && (
-                  <p className="text-xs text-muted-foreground">
-                    Payment stays held in flight on Fiber and settles only when
-                    delivery runs in {deliverInMinutes} min.
-                  </p>
-                )}
-              </Field>
+              )}
             </FieldGroup>
 
             {/* Mobile Live Total (desktop uses sticky summary card on left) */}
@@ -1267,8 +1291,23 @@ export function ProductCheckout({
             </div>
             <div className="flex flex-col items-center gap-1.5">
               <ShieldCheckIcon className="size-4 text-primary" />
-              <span>Auto-Refund Hold</span>
+              <span>Auto-Refund Protection</span>
             </div>
+          </div>
+
+          {/* Quiet Developer Tools Inline Row */}
+          <div className="mt-5 flex items-center justify-between border-t border-border/60 pt-4 text-xs text-muted-foreground">
+            <div className="flex items-center gap-2">
+              <TerminalIcon className="size-3.5 text-muted-foreground/80" />
+              <span>Developer tools: {devMode ? "On" : "Off"}</span>
+            </div>
+            <button
+              type="button"
+              onClick={toggleDevMode}
+              className="rounded-full border border-border/80 px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:border-border hover:text-foreground"
+            >
+              {devMode ? "Disable" : "Enable"}
+            </button>
           </div>
         </div>
       </div>

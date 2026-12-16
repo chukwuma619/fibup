@@ -16,6 +16,7 @@ import { useTheme } from "next-themes"
 
 import { AccountDialog } from "@/components/auth/account-dialog"
 import { FibupLogo } from "@/components/brand-logo"
+import { useDeveloperMode } from "@/components/developer-mode-provider"
 import { LocalePreferences } from "@/components/locale-preferences"
 import { useLocale } from "@/components/locale-provider"
 import { Badge } from "@/components/ui/badge"
@@ -32,6 +33,7 @@ export function SiteHeader({
 }) {
   const router = useRouter()
   const { href, restPath, dict } = useLocale()
+  const { enabled: devMode } = useDeveloperMode()
   const { resolvedTheme, setTheme } = useTheme()
   const [headerQuery, setHeaderQuery] = useState("")
 
@@ -110,18 +112,20 @@ export function SiteHeader({
                   </Badge>
                 )}
               </Link>
-              <Link
-                href={href("/agents")}
-                className={cn(
-                  "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors",
-                  onAgents
-                    ? "bg-secondary text-foreground"
-                    : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-                )}
-              >
-                <BotIcon className="size-3.5" />
-                402 API
-              </Link>
+              {devMode && (
+                <Link
+                  href={href("/agents")}
+                  className={cn(
+                    "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors",
+                    onAgents
+                      ? "bg-secondary text-foreground"
+                      : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                  )}
+                >
+                  <BotIcon className="size-3.5" />
+                  402 API
+                </Link>
+              )}
             </nav>
           </div>
 
@@ -211,17 +215,19 @@ export function SiteHeader({
               </span>
             )}
           </Link>
-          <Link
-            href={href("/agents")}
-            className={cn(
-              "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors",
-              onAgents
-                ? "bg-secondary text-foreground"
-                : "text-muted-foreground hover:text-foreground"
-            )}
-          >
-            402 API
-          </Link>
+          {devMode && (
+            <Link
+              href={href("/agents")}
+              className={cn(
+                "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors",
+                onAgents
+                  ? "bg-secondary text-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              402 API
+            </Link>
+          )}
         </nav>
       </div>
     </header>

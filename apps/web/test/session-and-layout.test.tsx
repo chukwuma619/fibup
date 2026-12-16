@@ -91,6 +91,11 @@ mock.module("@/components/brand-logo", () => ({
   FibupLogo: () => React.createElement("span", null, "Fibup"),
 }))
 
+mock.module("@/components/developer-mode-provider", () => ({
+  DeveloperModeFooterToggle: () =>
+    React.createElement("span", null, "Developer Mode: Off"),
+}))
+
 mock.module("@/components/locale-provider", () => ({
   LocaleProvider: ({ children }: { children?: React.ReactNode }) =>
     React.createElement(React.Fragment, null, children),
