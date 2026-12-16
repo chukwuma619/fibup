@@ -91,7 +91,7 @@ export function currencyForCountry(country: CountryCode): CurrencyCode {
   }
 }
 
-export function defaultLanguage(country: CountryCode): LanguageCode {
+function defaultLanguage(country: CountryCode): LanguageCode {
   switch (country) {
     case "fr":
       return "fr"
@@ -107,7 +107,7 @@ export function defaultLanguage(country: CountryCode): LanguageCode {
   }
 }
 
-export function defaultCountryForLanguage(lang: LanguageCode): CountryCode {
+function defaultCountryForLanguage(lang: LanguageCode): CountryCode {
   switch (lang) {
     case "fr":
       return "fr"
@@ -184,9 +184,7 @@ export function intlLocale(lang: LanguageCode): string {
 
 type LanguageTag = { language: string; region?: string }
 
-export function parseLanguageTags(
-  header: string | null | undefined
-): LanguageTag[] {
+function parseLanguageTags(header: string | null | undefined): LanguageTag[] {
   if (!header) return []
   const tags: LanguageTag[] = []
   for (const part of header.split(",")) {
@@ -203,7 +201,7 @@ export function parseLanguageTags(
   return tags
 }
 
-export function resolveFromLanguageTags(tags: LanguageTag[]): {
+function resolveFromLanguageTags(tags: LanguageTag[]): {
   country: CountryCode
   lang: LanguageCode
 } {

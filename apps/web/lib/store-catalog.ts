@@ -24,7 +24,6 @@ export {
   detectCarrierSummary,
   dialCode,
   formatLocalPhone,
-  formatNigerianPhone,
   isSlugAvailableInCountry,
   localPhoneDigits,
   normalizeNigerianPhoneDigits,
@@ -33,13 +32,9 @@ export {
   priceRangeLabel,
   productAvailableIn,
   productCurrency,
-  productMarket,
   resolveSlugFromLegacyQuery,
-  validateNigerianPhone,
   type CarrierSummary,
-  type GiftDenomination,
   type ProductPlan,
-  type ProductSubCategory,
   type StoreCategory,
   type StoreProduct,
 } from "./catalog-index"
@@ -542,8 +537,4 @@ export function detectCarrier(
   const summary = detectCarrierSummary(country, rawPhone)
   if (!summary) return null
   return getProductBySlug(summary.slug) ?? null
-}
-
-export function detectNigerianCarrier(rawPhone: string): StoreProduct | null {
-  return detectCarrier("ng", rawPhone)
 }

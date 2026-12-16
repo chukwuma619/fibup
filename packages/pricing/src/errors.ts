@@ -1,11 +1,4 @@
-export const PRICE_ERROR_CODES = [
-  "invalid",
-  "divergence",
-  "stale",
-  "upstream",
-] as const
-
-export type PriceErrorCode = (typeof PRICE_ERROR_CODES)[number]
+export type PriceErrorCode = "invalid" | "divergence" | "stale" | "upstream"
 
 export class PriceError extends Error {
   readonly code: PriceErrorCode

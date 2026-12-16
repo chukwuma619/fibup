@@ -19,29 +19,91 @@ export async function notifyOrderEvent(event: OrderEvent): Promise<void> {
   )
 }
 
+export type OrderEventListenerHandle = {
+  close: () => Promise<void>
+}
+
+export type ListenOrderEventsCallbacks = {
+  onError?: (error: unknown) => void
+  onDisconnect?: (error: unknown) => void
+  onConnect?: () => void
+}
+
+export type ListenOrderEventsClient = {
+  unsafe: (query: string) => Promise<unknown>
+  end: (options?: { timeout?: number }) => Promise<void>
+}
+
+export type ListenOrderEventsOptions = {
+  createClient?: (
+    databaseUrl: string,
+    options: postgres.Options<Record<string, postgres.PostgresType>>
+  ) => ListenOrderEventsClient
+}
+
 export async function listenOrderEvents(
   databaseUrl: string,
   onEvent: (event: OrderEvent) => void,
-  onError?: (error: unknown) => void
-): Promise<{ close: () => Promise<void> }> {
+  onErrorOrCallbacks?: ((error: unknown) => void) | ListenOrderEventsCallbacks,
+  options?: ListenOrderEventsOptions
+): Promise<OrderEventListenerHandle> {
   if (!databaseUrl) {
     throw new Error("DATABASE_URL is required to listen for order events")
   }
-  const client = postgres(databaseUrl, { max: 1, onnotice: () => {} })
-  try {
-    const subscription = await client.listen(
-      ORDER_EVENTS_CHANNEL,
-      (rawPayload) => {
-        const parsed = parseOrderEvent(rawPayload)
-        if (parsed !== null) {
-          onEvent(parsed)
-        }
+  const callbacks: ListenOrderEventsCallbacks =
+    typeof onErrorOrCallbacks === "function"
+      ? { onError: onErrorOrCallbacks, onDisconnect: onErrorOrCallbacks }
+      : (onErrorOrCallbacks ?? {})
+  const onError = callbacks.onError
+  const onDisconnect = callbacks.onDisconnect ?? callbacks.onError
+  const onConnect = callbacks.onConnect
+
+  let closed = false
+  let listening = false
+
+  const createClient =
+    options?.createClient ??
+    ((
+      url: string,
+      clientOptions: postgres.Options<Record<string, postgres.PostgresType>>
+    ) => postgres(url, clientOptions))
+
+  const client = createClient(databaseUrl, {
+    max: 1,
+    idle_timeout: null,
+    max_lifetime: null,
+    fetch_types: false,
+    keep_alive: 30,
+    onnotice: () => {},
+    onnotify: (channel, rawPayload) => {
+      if (closed || channel !== ORDER_EVENTS_CHANNEL) return
+      const parsed = parseOrderEvent(rawPayload)
+      if (parsed !== null) {
+        onEvent(parsed)
       }
-    )
+    },
+    onclose: (connectionId) => {
+      if (closed || !listening) return
+      closed = true
+      void client.end({ timeout: 0 }).catch(() => undefined)
+      onDisconnect?.(
+        new Error(
+          `Postgres LISTEN connection ${connectionId} closed unexpectedly`
+        )
+      )
+    },
+  })
+
+  try {
+    await client.unsafe(`LISTEN ${ORDER_EVENTS_CHANNEL}`)
+    listening = true
+    onConnect?.()
     return {
       close: async () => {
+        if (closed) return
+        closed = true
         try {
-          await subscription.unlisten()
+          await client.unsafe(`UNLISTEN ${ORDER_EVENTS_CHANNEL}`)
         } catch (error) {
           onError?.(error)
         } finally {
@@ -50,6 +112,7 @@ export async function listenOrderEvents(
       },
     }
   } catch (error) {
+    closed = true
     await client.end({ timeout: 2 }).catch(() => undefined)
     throw error
   }
