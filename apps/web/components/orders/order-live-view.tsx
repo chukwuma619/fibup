@@ -33,15 +33,13 @@ import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
 import type { Dictionary } from "@/lib/i18n/en"
 import {
-  UNITS_PER_USD,
-  exactFaceFee,
   formatMoney,
   formatMoneyPrecise,
   intlLocale,
   isCurrency,
   localePath,
 } from "@/lib/markets"
-import { formatNgn, type SerializedOrder } from "@/lib/serialize"
+import type { SerializedOrder } from "@/lib/serialize"
 import {
   brandLabelForOrder,
   resolveMarketRouteForOrder,
@@ -302,14 +300,8 @@ export function OrderLiveView({
               </div>
               <div className="text-xs text-muted-foreground">
                 {isCurrency(order.currency)
-                  ? `${formatMoney(order.amount, order.currency, lang)} + ${formatMoneyPrecise(
-                      order.currency === "NGN"
-                        ? order.feeNgn
-                        : exactFaceFee(order.amount, order.spread),
-                      order.currency,
-                      lang
-                    )} fee · `
-                  : `${formatNgn(order.amountNgn)} + ${formatNgn(order.feeNgn)} fee · `}
+                  ? `${formatMoneyPrecise(order.amount, order.currency, lang)} + ${formatMoneyPrecise(order.fee, order.currency, lang)} fee · `
+                  : `${order.amount} + ${order.fee} ${order.currency} fee · `}
                 {brand && brand.trim() !== ""
                   ? brand
                   : brandLabelForOrder(
@@ -758,21 +750,15 @@ export function OrderLiveView({
         </div>
         <span className="font-mono text-xs text-muted-foreground">
           Quote rate: 1 CKB ={" "}
-          {isCurrency(order.currency) && order.currency !== "NGN"
-            ? formatMoney(
-                (order.ngnPerCkb / UNITS_PER_USD.NGN) *
-                  UNITS_PER_USD[order.currency],
-                order.currency,
-                lang,
-                {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 6,
-                }
-              )
-            : formatMoney(order.ngnPerCkb, "NGN", lang, {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 4,
-              })}
+          {formatMoney(
+            order.fiatPerCkb,
+            isCurrency(order.currency) ? order.currency : "NGN",
+            lang,
+            {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: order.currency === "NGN" ? 4 : 6,
+            }
+          )}
         </span>
       </div>
     </main>

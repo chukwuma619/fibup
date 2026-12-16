@@ -32,6 +32,7 @@ export async function POST(request: Request): Promise<Response> {
       recipient: String(body.recipient ?? ""),
       variationCode:
         typeof body.variationCode === "string" ? body.variationCode : undefined,
+      country: typeof body.country === "string" ? body.country : undefined,
     })
     return Response.json(result, { headers: NO_STORE_HEADERS })
   } catch (error) {

@@ -8,7 +8,7 @@ You pay from your own Fiber wallet — [Fiber Studio](https://getfiberstudio.com
 
 Most crypto top-up checkouts settle immediately and then issue store credit or manual refunds if a biller fails. Fibup uses Fiber **hold invoices** so payment finality follows delivery finality:
 
-1. **Quote.** Pick a country, product, recipient, and amount across the storefront (`NG`/`NGN`, `GH`/`GHS`, `KE`/`KES`, `GB`/`GBP`, `FR`/`EUR`, plus global `USD` eSIMs and gift cards). `apps/worker` polls CoinGecko `nervos-network` (free public API, optional Demo API key) cross-checked against Binance `CKBUSDT` (`<=5%` divergence gate, 60s refresh, 7-day tick cache) and writes verified ticks to Postgres. `apps/web` applies a 2% spread on the quoted amount and locks the commercial quote for 10 minutes. Testnet CKB (`Fibt`) has no market price; quotes use the mainnet spot rate and are labelled as such.
+1. **Quote.** Pick a country, product, recipient, and amount across the storefront (`NG`/`NGN`, `GH`/`GHS`, `KE`/`KES`, `GB`/`GBP`, `FR`/`EUR`, plus global `USD` eSIMs and gift cards). `apps/worker` polls CoinGecko `nervos-network` (`usd,ngn,ghs,kes,gbp,eur`, free public API or optional Demo API key) cross-checked against Binance `CKBUSDT` (`<=5%` divergence gate, 60s refresh, 7-day tick cache) and writes verified 6-currency ticks to Postgres. `apps/web` applies a 2% spread on the quoted amount and locks the commercial quote directly in the selected face currency (`lockCurrencyQuote`) for 10 minutes. Testnet CKB (`Fibt`) has no market price; quotes use the mainnet spot rate and are labelled as such.
 2. **Hold invoice.** `apps/worker` generates a random 32-byte preimage, encrypts it at rest with AES-256-GCM (`order.id` AAD), and creates a Fiber invoice with only the `payment_hash` (no `payment_preimage`). The node accepts and holds the incoming HTLC (`Received`) without being able to settle until the worker supplies the preimage.
 3. **Pay.** Copy or scan the invoice from your Fiber wallet (or trigger the optional hosted testnet demo buyer node). While held, the payment appears **Inflight** in the wallet.
 4. **Delivery.** Once `get_invoice` reports `Received` (and `deliver_at` is reached for scheduled top-ups), `apps/worker` checks that `quote_expires_at` has not passed, stamps a single `Africa/Lagos` `request_id`, and calls `MockProvider.purchase`.
@@ -123,11 +123,67 @@ Bun workspaces + Turborepo monorepo with shared ESLint (`eslint.config.js`) and 
 
 ## Development
 
-```bash
-bun install
+### Quickstart (Fresh Checkout)
 
-bun run db:migrate   # apply Drizzle migrations and provision fibup_web / fibup_worker roles
-bun run dev          # turbo dev (starts apps/web)
+Choose either the full Docker Compose stack or local hot-reload development (`apps/web` + `apps/worker` on host). Without `apps/worker` running, checkout quotes fail with `"No cached CKB price yet"` and new orders stay in `creating_invoice`.
+
+#### Option A — Full Docker stack (recommended)
+
+1. Create `.env` and populate the required secrets:
+
+   ```bash
+   cp .env.example .env
+   # Populate FIBER_SECRET_KEY_PASSWORD, APP_SECRET (32-byte hex: openssl rand -hex 32),
+   # and BETTER_AUTH_SECRET (32+ bytes: openssl rand -hex 32)
+   ```
+
+2. Build and start Postgres, Drizzle migrations (`migrate`), `fnn`, `worker`, and `web`:
+
+   ```bash
+   bun run vps:up
+   ```
+
+3. Verify the node and web health check (`http://localhost:3000`):
+
+   ```bash
+   bun run fnn:info
+   curl -s http://localhost:3000/api/health
+   ```
+
+> **Note on local testnet payments:** Storefront quotes, order creation, and `MockProvider` branches work out of the box once `worker` writes a verified price tick. Paying a real testnet hold invoice against a fresh local `fnn` node requires funding that node's CKB testnet key and opening a channel with inbound liquidity (or testing against the hosted demo instance).
+
+#### Option B — Local dev (`apps/web` + `apps/worker` on host)
+
+1. Install dependencies and configure `.env`:
+
+   ```bash
+   bun install
+   cp .env.example .env
+   # Populate FIBER_SECRET_KEY_PASSWORD, APP_SECRET, and BETTER_AUTH_SECRET
+   ```
+
+2. Start Postgres and `fnn` first:
+
+   ```bash
+   docker compose --env-file .env -f infra/docker-compose.yml up -d postgres fnn
+   ```
+
+3. Apply Drizzle migrations and provision the `fibup_web` / `fibup_worker` roles:
+
+   ```bash
+   bun run db:migrate
+   ```
+
+4. Start the worker (terminal 1) and Next.js web app (terminal 2):
+
+   ```bash
+   bun run worker   # terminal 1: polls CoinGecko/Binance, liquidity, and mints/settles hold invoices
+   bun run dev      # terminal 2: Next.js storefront on http://localhost:3000
+   ```
+
+### Verification commands
+
+```bash
 bun run build
 bun run lint
 bun run format
@@ -152,9 +208,6 @@ bun test apps/worker
 - On a public VPS, set `FIBER_ANNOUNCED_ADDRS=/ip4/YOUR.PUBLIC.IP/tcp/8228` on `fnn` so external nodes can open channels.
 
 ```bash
-cp .env.example .env
-# Populate required secrets (FIBER_SECRET_KEY_PASSWORD, APP_SECRET, BETTER_AUTH_SECRET)
-
 bun run fnn          # start only the Fiber node for local dev
 bun run worker       # run the worker locally
 bun run vps:up       # build and start postgres, fnn, worker, and web in Docker
@@ -205,6 +258,7 @@ DEMO_BUYER_MAX_SHANNONS=5000000000
 FIBER_CURRENCY=Fibt
 FIBER_HASH_ALGORITHM=ckb_hash
 WORKER_POLL_MS=2000
+WORKER_CONCURRENCY=5
 HOLD_DEADLINE_MS=300000              # 5 minutes default (30000..3540000 ms)
 ```
 
@@ -220,6 +274,7 @@ FIBUP_DOMAIN=:80                     # Domain for Caddy when running --profile p
 ## Sandbox and mock boundaries
 
 - **Payments:** Invoices and HTLC holds run on real Fiber **testnet** (`Fibt`), quoted using mainnet CKB spot prices.
+- **Live multi-currency FX & canonical multi-country networks:** CoinGecko + Binance live spot ticks store all 6 currencies (`USD`, `NGN`, `GHS`, `KES`, `GBP`, `EUR`) in `price_ticks.rates` JSONB, and all 5 countries (`ng`, `gh`, `ke`, `gb`, `fr`) have first-class canonical `Network` IDs in `@workspace/providers` (`text` in Postgres, validated in `@workspace/providers`) with country-aware recipient verification fixtures. Monetary amounts are stored as exact integer minor units (`amount_minor`, `fee_minor`, `amount_usd_cents`) under a `$150` USD single-order cap (`MAX_ORDER_AMOUNT_USD_CENTS = 15_000`), and preimage ciphertexts + invoice claim locks live in the worker-only `order_secrets` table. (`UNITS_PER_USD` is used only for offline catalog range labels before a live tick loads.)
 - **Fulfillment (`MockProvider`):** `packages/providers/src/mock.ts` deterministically simulates telco, utility, eSIM, and gift-card fulfillment with no external biller connected:
   - Airtime & data: `08011111111` (delivered), `201000000000` (pending until deadline), `300000000000` (timeout error), `400000000000` (empty response error), `500000000000` (unexpected response error); any other valid phone number fails and auto-refunds.
   - Electricity: `1111111111111` (prepaid success with 20-digit meter token) and `1010101010101` (postpaid success); other numbers fail.

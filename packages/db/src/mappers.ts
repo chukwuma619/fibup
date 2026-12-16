@@ -1,11 +1,14 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 
 import { hexToBytes, isHash256 } from "@workspace/fiber"
+import type { PriceSources } from "@workspace/pricing"
+import type { Network } from "@workspace/providers"
 import { customType } from "drizzle-orm/pg-core"
 
 import type {
   NodeLiquidityRow,
   OrderRow,
+  OrderSecretRow,
   PayRequestRow,
   PriceTickRow,
   SavedRecipientRow,
@@ -61,11 +64,23 @@ export function toPriceTick(row: PriceTickRow): PriceTick {
   return {
     id: row.id,
     coingeckoUsd: row.coingeckoUsd,
-    coingeckoNgn: row.coingeckoNgn,
     binanceCkbUsdt: row.binanceCkbUsdt,
-    impliedBinanceNgn: row.impliedBinanceNgn,
+    rates: row.rates,
     fetchedAt: asDate(row.fetchedAt),
     createdAt: asDate(row.createdAt),
+  }
+}
+
+export function priceSourcesFromTick(tick: PriceTick): PriceSources {
+  return {
+    coingeckoUsd: tick.coingeckoUsd,
+    coingeckoNgn: tick.rates.NGN,
+    coingeckoGhs: tick.rates.GHS,
+    coingeckoKes: tick.rates.KES,
+    coingeckoGbp: tick.rates.GBP,
+    coingeckoEur: tick.rates.EUR,
+    binanceCkbUsdt: tick.binanceCkbUsdt,
+    fetchedAt: tick.fetchedAt,
   }
 }
 
@@ -81,12 +96,7 @@ export function toNodeLiquidity(row: NodeLiquidityRow): NodeLiquidity {
   }
 }
 
-export function toPublicOrder(
-  row: Omit<
-    OrderRow,
-    "preimageCiphertext" | "preimageNonce" | "preimageTag" | "invoiceClaimedAt"
-  >
-): PublicOrder {
+export function toPublicOrder(row: OrderRow): PublicOrder {
   return {
     id: row.id,
     userId: row.userId,
@@ -95,16 +105,15 @@ export function toPublicOrder(
     status: row.status,
     asset: row.asset,
     product: row.product,
-    network: row.network,
+    network: row.network as Network,
     recipient: row.recipient,
     variationCode: row.variationCode,
     currency: row.currency,
-    amount: row.amount,
-    fee: row.fee,
-    amountNgn: row.amountNgn,
-    feeNgn: row.feeNgn,
+    amountMinor: row.amountMinor,
+    feeMinor: row.feeMinor,
+    amountUsdCents: row.amountUsdCents,
     spread: row.spread,
-    ngnPerCkb: row.ngnPerCkb,
+    fiatPerCkb: row.fiatPerCkb,
     amountShannons: asBigint(row.amountShannons),
     priceTickId: row.priceTickId,
     quotedAt: asDate(row.quotedAt),
@@ -143,11 +152,11 @@ export function toSavedRecipient(row: SavedRecipientRow): SavedRecipient {
     userId: row.userId,
     label: row.label,
     product: row.product,
-    network: row.network,
+    network: row.network as Network,
     recipient: row.recipient,
     variationCode: row.variationCode,
     currency: row.currency,
-    defaultAmount: row.defaultAmount,
+    defaultAmountMinor: row.defaultAmountMinor,
     createdAt: asDate(row.createdAt),
     updatedAt: asDate(row.updatedAt),
   }
@@ -161,11 +170,11 @@ export function toPayRequest(row: PayRequestRow): PayRequest {
     requesterName: row.requesterName,
     note: row.note,
     product: row.product,
-    network: row.network,
+    network: row.network as Network,
     recipient: row.recipient,
     variationCode: row.variationCode,
     currency: row.currency,
-    amount: row.amount,
+    amountMinor: row.amountMinor,
     latestOrderId: row.latestOrderId,
     fulfilledAt: asDateOrNull(row.fulfilledAt),
     createdAt: asDate(row.createdAt),
@@ -173,13 +182,16 @@ export function toPayRequest(row: PayRequestRow): PayRequest {
   }
 }
 
-export function toWorkerOrder(row: OrderRow): WorkerOrder {
+export function toWorkerOrder(
+  row: OrderRow,
+  secret: OrderSecretRow | null = null
+): WorkerOrder {
   return {
     ...toPublicOrder(row),
-    preimageCiphertext: asBytes(row.preimageCiphertext),
-    preimageNonce: asBytes(row.preimageNonce),
-    preimageTag: asBytes(row.preimageTag),
-    invoiceClaimedAt: asDateOrNull(row.invoiceClaimedAt),
+    preimageCiphertext: secret ? asBytes(secret.preimageCiphertext) : null,
+    preimageNonce: secret ? asBytes(secret.preimageNonce) : null,
+    preimageTag: secret ? asBytes(secret.preimageTag) : null,
+    invoiceClaimedAt: secret ? asDateOrNull(secret.invoiceClaimedAt) : null,
   }
 }
 

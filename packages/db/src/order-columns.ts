@@ -17,12 +17,11 @@ export const publicOrderColumns = {
   recipient: orders.recipient,
   variationCode: orders.variationCode,
   currency: orders.currency,
-  amount: orders.amount,
-  fee: orders.fee,
-  amountNgn: orders.amountNgn,
-  feeNgn: orders.feeNgn,
+  amountMinor: orders.amountMinor,
+  feeMinor: orders.feeMinor,
+  amountUsdCents: orders.amountUsdCents,
   spread: orders.spread,
-  ngnPerCkb: orders.ngnPerCkb,
+  fiatPerCkb: orders.fiatPerCkb,
   amountShannons: orders.amountShannons,
   priceTickId: orders.priceTickId,
   quotedAt: orders.quotedAt,
@@ -63,12 +62,11 @@ export const webOrderInsertColumns = [
   orders.recipient,
   orders.variationCode,
   orders.currency,
-  orders.amount,
-  orders.fee,
-  orders.amountNgn,
-  orders.feeNgn,
+  orders.amountMinor,
+  orders.feeMinor,
+  orders.amountUsdCents,
   orders.spread,
-  orders.ngnPerCkb,
+  orders.fiatPerCkb,
   orders.amountShannons,
   orders.priceTickId,
   orders.quotedAt,
@@ -87,12 +85,7 @@ export const webOrderUpdateColumns = [
   orders.updatedAt,
 ] as const
 
-const SECRET_ORDER_COLUMNS = [
-  "preimage_ciphertext",
-  "preimage_nonce",
-  "preimage_tag",
-  "invoice_claimed_at",
-] as const
+const SECRET_ORDER_COLUMNS: readonly string[] = []
 
 export function orderColumnName(column: { name: string }): string {
   if (!/^[a-z0-9_]+$/.test(column.name)) {
@@ -134,9 +127,10 @@ export function assertWebOrderGrants(): void {
     "capability_token_hash",
     "amount_shannons",
     "quote_expires_at",
-    "amount_ngn",
-    "fee_ngn",
-    "ngn_per_ckb",
+    "amount_minor",
+    "fee_minor",
+    "amount_usd_cents",
+    "fiat_per_ckb",
     "price_tick_id",
   ]) {
     if (updatable.has(insertOnly)) {

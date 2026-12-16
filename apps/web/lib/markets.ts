@@ -1,4 +1,4 @@
-import { DEFAULT_USD_TO_NGN } from "@workspace/providers/catalog"
+import { FALLBACK_UNITS_PER_USD, type LiveRates } from "@workspace/pricing"
 import { FIAT_CURRENCIES, type FiatCurrency } from "@workspace/providers/types"
 
 /**
@@ -24,14 +24,22 @@ export const LOCALE_SOURCE_COOKIE = "fibup-locale-source"
 
 export type LocaleSource = "manual" | "browser" | "accept-language"
 
-/** Local currency units per 1 USD. NGN is only the fallback when a live tick is missing. */
-export const UNITS_PER_USD: Record<CurrencyCode, number> = {
-  USD: 1,
-  NGN: DEFAULT_USD_TO_NGN,
-  GHS: 15.4,
-  KES: 129,
-  GBP: 0.79,
-  EUR: 0.92,
+/** Fallback local currency units per 1 USD for offline catalog range previews before a live tick loads. */
+export const UNITS_PER_USD: Record<CurrencyCode, number> =
+  FALLBACK_UNITS_PER_USD
+
+export { type LiveRates }
+
+export function defaultLiveRates(ngnPerCkb = 16.5): LiveRates {
+  const usdPerCkb = ngnPerCkb / FALLBACK_UNITS_PER_USD.NGN
+  return {
+    USD: usdPerCkb,
+    NGN: ngnPerCkb,
+    GHS: usdPerCkb * FALLBACK_UNITS_PER_USD.GHS,
+    KES: usdPerCkb * FALLBACK_UNITS_PER_USD.KES,
+    GBP: usdPerCkb * FALLBACK_UNITS_PER_USD.GBP,
+    EUR: usdPerCkb * FALLBACK_UNITS_PER_USD.EUR,
+  }
 }
 
 const TIMEZONE_COUNTRY: Record<string, CountryCode> = {
@@ -395,32 +403,31 @@ export function convertMoney(
   return usd * UNITS_PER_USD[to]
 }
 
-export function toNgn(
-  amount: number,
+export function toUsdCents(
+  amountMinor: number,
   currency: CurrencyCode,
-  rates: { ngnPerCkb: number; usdPerCkb: number }
+  rates: LiveRates
 ): number {
-  if (!Number.isFinite(amount) || amount <= 0) return 0
-  if (currency === "NGN") return Math.round(amount)
-  const usdPerCkb =
-    rates.usdPerCkb > 0 ? rates.usdPerCkb : rates.ngnPerCkb / UNITS_PER_USD.NGN
-  const ngnPerUsd =
-    usdPerCkb > 0 ? rates.ngnPerCkb / usdPerCkb : UNITS_PER_USD.NGN
-  const usd = amount / UNITS_PER_USD[currency]
-  return Math.max(1, Math.round(usd * ngnPerUsd))
+  if (!Number.isFinite(amountMinor) || amountMinor <= 0) return 0
+  if (currency === "USD") return Math.round(amountMinor)
+  const fiatRate = rates[currency]
+  const usdRate = rates.USD
+  if (
+    !Number.isFinite(fiatRate) ||
+    fiatRate <= 0 ||
+    !Number.isFinite(usdRate) ||
+    usdRate <= 0
+  ) {
+    return Math.max(1, Math.round(amountMinor / UNITS_PER_USD[currency]))
+  }
+  return Math.max(1, Math.round(amountMinor * (usdRate / fiatRate)))
 }
 
-/** Fee in the face currency for DB integer storage (flat 2% spread matching lockQuote). */
-export function faceFee(amount: number, currency: CurrencyCode): number {
-  if (!Number.isFinite(amount) || amount <= 0) return 0
-  if (currency === "NGN") return Math.ceil(amount * 0.02)
-  return Math.round(amount * 0.02)
-}
-
-/** Exact 2% fee rounded to 2 decimal places for display consistency. */
+/** Exact 2% fee rounded up to whole minor units, returned in major units. */
 export function exactFaceFee(amount: number, spread = 0.02): number {
   if (!Number.isFinite(amount) || amount <= 0) return 0
-  return Number((amount * spread).toFixed(2))
+  const minor = Math.round(amount * 100)
+  return Math.ceil(minor * spread) / 100
 }
 
 export function formatMoneyPrecise(

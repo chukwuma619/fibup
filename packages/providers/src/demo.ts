@@ -110,7 +110,13 @@ function electricityDelivery(
   const digits = pick(input.seed, DIGITS, 20, "meter")
   const meterToken = digits.match(/.{1,4}/g)?.join("-") ?? digits
   const kwh =
-    input.currency === "NGN" ? (input.amount / 209.5).toFixed(1) : null
+    input.currency === "NGN"
+      ? (input.amount / 209.5).toFixed(1)
+      : input.currency === "GHS"
+        ? (input.amount / 1.8).toFixed(1)
+        : input.currency === "KES"
+          ? (input.amount / 26.0).toFixed(1)
+          : null
   return {
     providerRef,
     deliverySummary: `${formatFace(input.amount, input.currency)} ${input.brand} token generated for meter ${input.recipient}`,

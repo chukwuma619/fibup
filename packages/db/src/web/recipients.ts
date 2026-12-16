@@ -35,15 +35,15 @@ export async function createSavedRecipient(
   if (!isFiatCurrency(input.currency)) {
     throw new OrderConflict("currency must be NGN, GHS, KES, GBP, EUR, or USD")
   }
-  const defaultAmount =
-    input.defaultAmount !== undefined ? input.defaultAmount : null
+  const defaultAmountMinor =
+    input.defaultAmountMinor !== undefined ? input.defaultAmountMinor : null
   if (
-    defaultAmount !== null &&
-    (!Number.isSafeInteger(defaultAmount) ||
-      defaultAmount <= 0 ||
-      defaultAmount > 1_000_000)
+    defaultAmountMinor !== null &&
+    (!Number.isSafeInteger(defaultAmountMinor) ||
+      defaultAmountMinor <= 0 ||
+      defaultAmountMinor > 100_000_000)
   ) {
-    throw new OrderConflict("defaultAmount must be a positive whole number")
+    throw new OrderConflict("defaultAmountMinor must be a positive integer")
   }
   const now = input.now ?? new Date()
   const rows = await getDb()
@@ -56,9 +56,24 @@ export async function createSavedRecipient(
       recipient: target.recipient,
       variationCode: target.variationCode ?? null,
       currency: input.currency,
-      defaultAmount,
+      defaultAmountMinor,
       createdAt: now,
       updatedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: [
+        savedRecipients.userId,
+        savedRecipients.product,
+        savedRecipients.network,
+        savedRecipients.recipient,
+      ],
+      set: {
+        label,
+        variationCode: target.variationCode ?? null,
+        currency: input.currency,
+        defaultAmountMinor,
+        updatedAt: now,
+      },
     })
     .returning()
   return toSavedRecipient(

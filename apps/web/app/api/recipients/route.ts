@@ -1,4 +1,5 @@
 import { createSavedRecipient, listSavedRecipients } from "@workspace/db/web"
+import { toMinorUnits } from "@workspace/pricing"
 import { type Network, type Product } from "@workspace/providers"
 
 import {
@@ -40,12 +41,12 @@ export async function POST(request: Request): Promise<Response> {
     const body = await readJsonObject(request)
     const currency = requireCurrency(String(body.currency ?? ""))
     const rawAmount = body.defaultAmount
-    const defaultAmount =
+    const defaultAmountMinor =
       rawAmount === undefined ||
       rawAmount === null ||
       (typeof rawAmount === "string" && rawAmount.trim().length === 0)
         ? undefined
-        : Number(rawAmount)
+        : toMinorUnits(Number(rawAmount))
 
     const created = await createSavedRecipient({
       userId: session.user.id,
@@ -56,7 +57,7 @@ export async function POST(request: Request): Promise<Response> {
       variationCode:
         typeof body.variationCode === "string" ? body.variationCode : undefined,
       currency,
-      defaultAmount,
+      defaultAmountMinor,
     })
     return Response.json(
       { recipient: serializeSavedRecipient(created) },

@@ -4,19 +4,19 @@ import {
   freshPriceTick,
   getPayRequestBySlug,
   latestPriceTick,
+  priceSourcesFromTick,
 } from "@workspace/db/web"
-import { lockQuote } from "@workspace/pricing"
+import { fromMinorUnits, lockMinorQuote } from "@workspace/pricing"
 
 import { PayLinkCheckout } from "@/components/pay/pay-link-checkout"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
-  formatMoney,
+  formatMoneyPrecise,
   isCountry,
   isCurrency,
   isLanguage,
   localePath,
-  toNgn,
 } from "@/lib/markets"
 import {
   formatShannonsToCkb,
@@ -44,8 +44,8 @@ export async function generateMetadata({
     return { title: "Family Request Not Found" }
   }
   const req = found.request
-  const face = formatMoney(
-    req.amount,
+  const face = formatMoneyPrecise(
+    fromMinorUnits(req.amountMinor),
     isCurrency(req.currency) ? req.currency : "NGN",
     language
   )
@@ -111,26 +111,19 @@ export default async function PaySlugPage({
   }
 
   let quoteCkb: string | null = null
-  let ngnPerCkb: number | null = null
-  let usdPerCkb: number | null = null
+  let fiatPerCkb: number | null = null
   if (tick !== null) {
     try {
-      const amountNgn = toNgn(found.request.amount, found.request.currency, {
-        ngnPerCkb: tick.coingeckoNgn,
-        usdPerCkb: tick.coingeckoUsd,
-      })
-      const locked = lockQuote({
-        amountNgn,
-        tick: {
-          coingeckoUsd: tick.coingeckoUsd,
-          coingeckoNgn: tick.coingeckoNgn,
-          binanceCkbUsdt: tick.binanceCkbUsdt,
-          fetchedAt: tick.fetchedAt,
-        },
+      const reqCurrency = isCurrency(found.request.currency)
+        ? found.request.currency
+        : "NGN"
+      const locked = lockMinorQuote({
+        amountMinor: found.request.amountMinor,
+        currency: reqCurrency,
+        tick: priceSourcesFromTick(tick),
       })
       quoteCkb = formatShannonsToCkb(locked.amountShannons)
-      ngnPerCkb = locked.ngnPerCkb
-      usdPerCkb = tick.coingeckoUsd
+      fiatPerCkb = locked.fiatPerCkb
     } catch {
       quoteCkb = null
     }
@@ -145,8 +138,7 @@ export default async function PaySlugPage({
       payRequest={serializePayRequest(found.request)}
       latestOrder={sanitizedLatest}
       quoteCkb={quoteCkb}
-      ngnPerCkb={ngnPerCkb}
-      usdPerCkb={usdPerCkb}
+      fiatPerCkb={fiatPerCkb}
     />
   )
 }

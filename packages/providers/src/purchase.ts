@@ -112,9 +112,17 @@ export function normalizeTarget(input: TopupTarget): TopupTarget {
 
 export function normalizeTopup(request: TopupRequest): TopupRequest {
   const target = normalizeTarget(request)
-  if (!Number.isSafeInteger(request.amount) || request.amount <= 0) {
+  const minor = Math.round(request.amount * 100)
+  if (
+    typeof request.amount !== "number" ||
+    !Number.isFinite(request.amount) ||
+    request.amount <= 0 ||
+    Math.abs(request.amount * 100 - minor) > 1e-6 ||
+    !Number.isSafeInteger(minor) ||
+    minor <= 0
+  ) {
     throw new ProviderError(
-      "amount must be a positive whole number in the face currency",
+      "amount must be a positive number with at most 2 decimal places in the face currency",
       "invalid"
     )
   }

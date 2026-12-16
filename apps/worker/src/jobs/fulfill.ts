@@ -12,6 +12,7 @@ import {
   scheduleRequery,
   type WorkerOrder,
 } from "@workspace/db/worker"
+import { fromMinorUnits } from "@workspace/pricing"
 import {
   ProviderError,
   lagosRequestId,
@@ -334,7 +335,7 @@ function topupRequest(order: WorkerOrder, requestId: string): TopupRequest {
     product: order.product,
     network: order.network,
     recipient: order.recipient,
-    amount: order.amount,
+    amount: fromMinorUnits(order.amountMinor),
     currency: order.currency,
     requestId,
   }

@@ -13,7 +13,7 @@ import {
   type SQL,
 } from "drizzle-orm"
 
-import { lockQuote } from "@workspace/pricing"
+import { lockMinorQuote } from "@workspace/pricing"
 import {
   isFiatCurrency,
   normalizeTarget,
@@ -30,6 +30,7 @@ import {
   hashCapabilityToken,
   isUuid,
   newCapabilityToken,
+  priceSourcesFromTick,
   requiredRow,
   toPriceTick,
   toPublicOrder,
@@ -40,7 +41,8 @@ import {
   MAX_OPEN_ANONYMOUS_HOLDS,
   MAX_OPEN_HOLDS_PER_PAYER,
   MAX_OPEN_HOLDS_PER_RECIPIENT,
-  MAX_ORDER_AMOUNT_NGN,
+  MAX_ORDER_AMOUNT_USD,
+  MAX_ORDER_AMOUNT_USD_CENTS,
   OPEN_HOLD_STATUSES,
 } from "../limits.ts"
 import {
@@ -86,23 +88,12 @@ export async function createOrder(
     throw new OrderConflict("currency must be NGN, GHS, KES, GBP, EUR, or USD")
   }
   if (
-    !Number.isSafeInteger(input.amount) ||
-    input.amount <= 0 ||
-    input.amount > MAX_PG_INT ||
-    !Number.isSafeInteger(input.fee) ||
-    input.fee < 0 ||
-    input.fee > MAX_PG_INT
+    !Number.isSafeInteger(input.amountMinor) ||
+    input.amountMinor <= 0 ||
+    input.amountMinor > MAX_PG_INT
   ) {
     throw new OrderConflict(
-      "amount and fee must be whole numbers in the face currency"
-    )
-  }
-  if (input.currency === "NGN" && input.amount !== input.amountNgn) {
-    throw new OrderConflict("NGN order amount must match amountNgn")
-  }
-  if (input.amountNgn > MAX_ORDER_AMOUNT_NGN) {
-    throw new OrderConflict(
-      `amountNgn exceeds the maximum order of ₦${MAX_ORDER_AMOUNT_NGN.toLocaleString("en-NG")}`
+      "amountMinor must be a positive integer in minor currency units"
     )
   }
   const normalizedUserId = input.userId?.trim() || undefined
@@ -139,16 +130,17 @@ export async function createOrder(
     throw new OrderConflict("price tick does not exist")
   }
   const stored = toPriceTick(tick)
-  const quote = lockQuote({
-    amountNgn: input.amountNgn,
-    tick: {
-      coingeckoUsd: stored.coingeckoUsd,
-      coingeckoNgn: stored.coingeckoNgn,
-      binanceCkbUsdt: stored.binanceCkbUsdt,
-      fetchedAt: stored.fetchedAt,
-    },
+  const quote = lockMinorQuote({
+    amountMinor: input.amountMinor,
+    currency: input.currency,
+    tick: priceSourcesFromTick(stored),
     quotedAt,
   })
+  if (quote.amountUsdCents > MAX_ORDER_AMOUNT_USD_CENTS) {
+    throw new OrderConflict(
+      `Order exceeds the maximum amount of $${MAX_ORDER_AMOUNT_USD}`
+    )
+  }
   if (quote.quoteExpiresAt.getTime() <= now.getTime()) {
     throw new OrderConflict("quote has already expired")
   }
@@ -215,12 +207,11 @@ export async function createOrder(
         ${columnIdent(orders.recipient)},
         ${columnIdent(orders.variationCode)},
         ${columnIdent(orders.currency)},
-        ${columnIdent(orders.amount)},
-        ${columnIdent(orders.fee)},
-        ${columnIdent(orders.amountNgn)},
-        ${columnIdent(orders.feeNgn)},
+        ${columnIdent(orders.amountMinor)},
+        ${columnIdent(orders.feeMinor)},
+        ${columnIdent(orders.amountUsdCents)},
         ${columnIdent(orders.spread)},
-        ${columnIdent(orders.ngnPerCkb)},
+        ${columnIdent(orders.fiatPerCkb)},
         ${columnIdent(orders.amountShannons)},
         ${columnIdent(orders.priceTickId)},
         ${columnIdent(orders.quotedAt)},
@@ -239,12 +230,11 @@ export async function createOrder(
         ${target.recipient},
         ${target.variationCode ?? null},
         ${input.currency},
-        ${input.amount},
-        ${input.fee},
-        ${quote.amountNgn},
-        ${quote.feeNgn},
+        ${quote.amountMinor},
+        ${quote.feeMinor},
+        ${quote.amountUsdCents},
         ${quote.spread},
-        ${quote.ngnPerCkb},
+        ${quote.fiatPerCkb},
         ${quote.amountShannons.toString()},
         ${stored.id},
         ${quote.quotedAt},
