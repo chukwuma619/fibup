@@ -12,7 +12,13 @@ const PRODUCT = process.env.AGENT_PRODUCT?.trim() || "airtime"
 const NETWORK = process.env.AGENT_NETWORK?.trim() || "mtn"
 const RECIPIENT = process.env.AGENT_RECIPIENT?.trim() || "08011111111"
 const VARIATION = process.env.AGENT_VARIATION?.trim()
-const AMOUNT_NGN = Number(process.env.AGENT_AMOUNT_NGN?.trim() || "500")
+const CURRENCY = process.env.AGENT_CURRENCY?.trim() || "NGN"
+const AMOUNT = Number(
+  process.env.AGENT_AMOUNT?.trim() ||
+    process.env.AGENT_AMOUNT_NGN?.trim() ||
+    "500"
+)
+const INVOICE_WAIT_TIMEOUT_MS = 30_000
 const BUYER_RPC =
   process.env.AGENT_FIBER_RPC_URL?.trim() ||
   process.env.DEMO_BUYER_FIBER_RPC_URL?.trim()
@@ -42,8 +48,8 @@ async function main(): Promise<void> {
       network: NETWORK,
       recipient: RECIPIENT,
       variationCode: VARIATION || undefined,
-      amount: AMOUNT_NGN,
-      currency: "NGN",
+      amount: AMOUNT,
+      currency: CURRENCY,
     }),
   })
   const payload = (await res.json()) as ChallengePayload & { error?: string }
@@ -63,10 +69,24 @@ async function main(): Promise<void> {
   )
 
   let invoice = payload.invoiceAddress
+  const invoiceDeadline = Date.now() + INVOICE_WAIT_TIMEOUT_MS
   while (!invoice) {
+    if (Date.now() >= invoiceDeadline) {
+      throw new Error("Timed out waiting for worker to mint Fiber hold invoice")
+    }
     console.log("   Waiting 1s for worker to mint Fiber hold invoice…")
     await Bun.sleep(1000)
     const poll = await pollOrder(payload.orderId, payload.accessToken)
+    if (
+      poll.status === 404 ||
+      poll.status === 409 ||
+      poll.status === 410 ||
+      poll.status >= 500
+    ) {
+      throw new Error(
+        `Order ${payload.orderId} ended (${poll.status}) before invoice creation`
+      )
+    }
     invoice = poll.body.order?.invoiceAddress ?? null
   }
   console.log(`   Invoice:  ${invoice}`)

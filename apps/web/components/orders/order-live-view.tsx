@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
-import { operatorLabel } from "@workspace/providers/catalog"
 import {
   AlertTriangleIcon,
   ArrowLeftIcon,
@@ -32,8 +31,17 @@ import {
 import { Separator } from "@/components/ui/separator"
 import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
-import { formatMoney, isCurrency } from "@/lib/markets"
+import type { Dictionary } from "@/lib/i18n/en"
+import {
+  UNITS_PER_USD,
+  exactFaceFee,
+  formatMoney,
+  formatMoneyPrecise,
+  intlLocale,
+  isCurrency,
+} from "@/lib/markets"
 import { formatNgn, type SerializedOrder } from "@/lib/serialize"
+import { brandLabelForOrder } from "@/lib/store-catalog"
 import { cn } from "@/lib/utils"
 
 type OrderLiveViewProps = {
@@ -57,7 +65,7 @@ export function OrderLiveView({
   brand,
   serverNowMs,
 }: OrderLiveViewProps) {
-  const { href, lang } = useLocale()
+  const { dict, href, lang } = useLocale()
   const [order, setOrder] = useState<SerializedOrder>(initialOrder)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
   const [demoBusy, setDemoBusy] = useState(false)
@@ -102,7 +110,7 @@ export function OrderLiveView({
           toast.add({
             type: "success",
             title: "Top-up delivered!",
-            description: `${operatorLabel(parsed.network)} (${parsed.recipient}) confirmed.`,
+            description: `${brandLabelForOrder(parsed.product, parsed.network, parsed.currency)} (${parsed.recipient}) confirmed.`,
           })
         }
         prevStatusRef.current = parsed.status
@@ -157,7 +165,7 @@ export function OrderLiveView({
           toast.add({
             type: "success",
             title: "Top-up delivered!",
-            description: `${operatorLabel(data.order.network)} (${data.order.recipient}) confirmed.`,
+            description: `${brandLabelForOrder(data.order.product, data.order.network, data.order.currency)} (${data.order.recipient}) confirmed.`,
           })
         }
         prevStatusRef.current = data.order.status
@@ -193,7 +201,7 @@ export function OrderLiveView({
     return href(`/?${params.toString()}`)
   }, [href, order])
 
-  const statusMeta = describeOrderStatus(order)
+  const statusMeta = describeOrderStatus(order, dict)
   const showInvoiceCard =
     order.status === "creating_invoice" ||
     (order.status === "awaiting_payment" && order.fiberStatus !== "Received")
@@ -210,7 +218,7 @@ export function OrderLiveView({
             className="rounded-full"
           >
             <ArrowLeftIcon data-icon="inline-start" />
-            Back to Store
+            {dict.backToStore}
           </Button>
           <button
             type="button"
@@ -265,11 +273,21 @@ export function OrderLiveView({
               </div>
               <div className="text-xs text-muted-foreground">
                 {isCurrency(order.currency)
-                  ? `${formatMoney(order.amount, order.currency, lang)} + ${formatMoney(order.fee, order.currency, lang)} fee · `
+                  ? `${formatMoney(order.amount, order.currency, lang)} + ${formatMoneyPrecise(
+                      order.currency === "NGN"
+                        ? order.feeNgn
+                        : exactFaceFee(order.amount, order.spread),
+                      order.currency,
+                      lang
+                    )} fee · `
                   : `${formatNgn(order.amountNgn)} + ${formatNgn(order.feeNgn)} fee · `}
                 {brand && brand.trim() !== ""
                   ? brand
-                  : operatorLabel(order.network)}{" "}
+                  : brandLabelForOrder(
+                      order.product,
+                      order.network,
+                      order.currency
+                    )}{" "}
                 ({order.recipient})
               </div>
             </div>
@@ -342,7 +360,9 @@ export function OrderLiveView({
                       Payment is held safely in flight. Delivery executes in{" "}
                       {formatSeconds(deliverRemainingSec)} (scheduled for{" "}
                       <time dateTime={order.deliverAt} suppressHydrationWarning>
-                        {new Date(order.deliverAt).toLocaleTimeString()}
+                        {new Date(order.deliverAt).toLocaleTimeString(
+                          intlLocale(lang)
+                        )}
                       </time>
                       ).
                     </>
@@ -354,7 +374,9 @@ export function OrderLiveView({
                     Pay before quote expiry to lock held funds until scheduled
                     delivery at{" "}
                     <time dateTime={order.deliverAt} suppressHydrationWarning>
-                      {new Date(order.deliverAt).toLocaleTimeString()}
+                      {new Date(order.deliverAt).toLocaleTimeString(
+                        intlLocale(lang)
+                      )}
                     </time>
                     .
                   </>
@@ -407,14 +429,18 @@ export function OrderLiveView({
                       ) : (
                         <CopyIcon data-icon="inline-start" />
                       )}
-                      {copiedKey === "invoice" ? "Copied" : "Copy Invoice"}
+                      {copiedKey === "invoice" ? dict.copied : dict.copyInvoice}
                     </Button>
 
                     {demoBuyerEnabled && (
                       <Button
                         type="button"
                         variant="secondary"
-                        disabled={demoBusy || order.demoPayStatus !== "none"}
+                        disabled={
+                          demoBusy ||
+                          order.demoPayStatus !== "none" ||
+                          quoteRemainingSec === 0
+                        }
                         onClick={triggerDemoPay}
                         className="fibup-press rounded-full px-5"
                       >
@@ -424,7 +450,7 @@ export function OrderLiveView({
                           <WalletIcon data-icon="inline-start" />
                         )}
                         {order.demoPayStatus === "none"
-                          ? "Pay with Hosted Demo Wallet"
+                          ? dict.payDemoWallet
                           : order.demoPayStatus === "requested"
                             ? "Demo Payment Queued…"
                             : order.demoPayStatus === "sent"
@@ -666,7 +692,7 @@ export function OrderLiveView({
             className="fibup-press rounded-full px-5"
           >
             <RefreshCwIcon data-icon="inline-start" />
-            Repeat This Top-Up
+            {dict.repeatTopUp}
           </Button>
           <Button
             variant="ghost"
@@ -674,11 +700,22 @@ export function OrderLiveView({
             nativeButton={false}
             className="rounded-full px-4"
           >
-            View All Orders
+            {dict.viewAllOrders}
           </Button>
         </div>
         <span className="font-mono text-xs text-muted-foreground">
-          Quote rate: 1 CKB = ₦{order.ngnPerCkb.toFixed(4)}
+          Quote rate: 1 CKB ={" "}
+          {isCurrency(order.currency) && order.currency !== "NGN"
+            ? new Intl.NumberFormat(intlLocale(lang), {
+                style: "currency",
+                currency: order.currency,
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 6,
+              }).format(
+                (order.ngnPerCkb / UNITS_PER_USD.NGN) *
+                  UNITS_PER_USD[order.currency]
+              )
+            : `₦${order.ngnPerCkb.toFixed(4)}`}
         </span>
       </div>
     </main>
@@ -745,7 +782,10 @@ function TrackStep({
   )
 }
 
-function describeOrderStatus(order: SerializedOrder): {
+function describeOrderStatus(
+  order: SerializedOrder,
+  dict: Dictionary
+): {
   label: string
   headline: string
   detail: string
@@ -754,7 +794,7 @@ function describeOrderStatus(order: SerializedOrder): {
   switch (order.status) {
     case "creating_invoice":
       return {
-        label: "Preparing Invoice",
+        label: dict.statusPreparing,
         headline: "Creating Fiber hold invoice…",
         detail:
           "Preimage generated safely inside worker; requesting invoice from Fiber node.",
@@ -763,7 +803,7 @@ function describeOrderStatus(order: SerializedOrder): {
     case "awaiting_payment":
       if (order.fiberStatus === "Received") {
         return {
-          label: "Payment Held",
+          label: dict.statusHeld,
           headline: "Payment held in flight — awaiting delivery",
           detail: order.deliverAt
             ? "Funds are locked in HTLC until your scheduled delivery window."
@@ -772,7 +812,7 @@ function describeOrderStatus(order: SerializedOrder): {
         }
       }
       return {
-        label: "Awaiting Payment",
+        label: dict.statusAwaitingPayment,
         headline: "Pay the Fiber hold invoice",
         detail:
           "Your funds stay held in flight until top-up delivery succeeds.",
@@ -780,7 +820,7 @@ function describeOrderStatus(order: SerializedOrder): {
       }
     case "purchasing":
       return {
-        label: "Delivering",
+        label: dict.statusDelivering,
         headline: "Purchasing top-up from provider…",
         detail:
           "Payment is safely held. Settling only once delivery is confirmed.",
@@ -788,14 +828,14 @@ function describeOrderStatus(order: SerializedOrder): {
       }
     case "settling":
       return {
-        label: "Settling",
+        label: dict.statusSettling,
         headline: "Delivery confirmed — revealing preimage…",
         detail: "Completing Fiber invoice settlement with cryptographic proof.",
         variant: "default",
       }
     case "delivered":
       return {
-        label: "Delivered & Settled",
+        label: dict.statusDelivered,
         headline: "Top-up delivered and settled!",
         detail: "Check the cryptographic receipt proof below.",
         variant: "default",
@@ -803,7 +843,7 @@ function describeOrderStatus(order: SerializedOrder): {
     case "reconciling":
       if (order.providerStatus === "failed") {
         return {
-          label: "Needs follow-up",
+          label: dict.statusConfirming,
           headline: "Payment captured — provider did not complete the top-up",
           detail:
             "Fibup will make this good from its float. Your CKB payment has settled.",
@@ -811,7 +851,7 @@ function describeOrderStatus(order: SerializedOrder): {
         }
       }
       return {
-        label: "Confirming delivery",
+        label: dict.statusConfirming,
         headline: "Payment captured — confirming the top-up",
         detail:
           "The provider accepted the order and has not finished. Fibup settled the invoice and will attach the reference when it arrives.",
@@ -819,21 +859,21 @@ function describeOrderStatus(order: SerializedOrder): {
       }
     case "refunding":
       return {
-        label: "Auto-Refunding",
+        label: dict.statusRefunding,
         headline: "Delivery failed — cancelling hold invoice…",
         detail: "Releasing your held HTLC back to your Fiber wallet.",
         variant: "destructive",
       }
     case "refunded":
       return {
-        label: "Auto-Refunded",
+        label: dict.statusRefunded,
         headline: "Hold invoice cancelled & CKB refunded",
         detail: "No funds were captured. You can retry with one click.",
         variant: "destructive",
       }
     case "expired":
       return {
-        label: "Expired",
+        label: dict.statusExpired,
         headline: "Unpaid quote expired",
         detail: "The 10-minute quote window elapsed before payment arrived.",
         variant: "outline",

@@ -1,3 +1,4 @@
+import { DEFAULT_USD_TO_NGN } from "@workspace/providers/catalog"
 import { FIAT_CURRENCIES, type FiatCurrency } from "@workspace/providers/types"
 
 /**
@@ -26,7 +27,7 @@ export type LocaleSource = "manual" | "browser" | "accept-language"
 /** Local currency units per 1 USD. NGN is only the fallback when a live tick is missing. */
 export const UNITS_PER_USD: Record<CurrencyCode, number> = {
   USD: 1,
-  NGN: 1580,
+  NGN: DEFAULT_USD_TO_NGN,
   GHS: 15.4,
   KES: 129,
   GBP: 0.79,
@@ -82,7 +83,7 @@ export function currencyForCountry(country: CountryCode): CurrencyCode {
   }
 }
 
-export function defaultLanguage(country: CountryCode): LanguageCode {
+function defaultLanguage(country: CountryCode): LanguageCode {
   switch (country) {
     case "fr":
       return "fr"
@@ -98,7 +99,7 @@ export function defaultLanguage(country: CountryCode): LanguageCode {
   }
 }
 
-export function defaultCountryForLanguage(lang: LanguageCode): CountryCode {
+function defaultCountryForLanguage(lang: LanguageCode): CountryCode {
   switch (lang) {
     case "fr":
       return "fr"
@@ -175,9 +176,7 @@ export function intlLocale(lang: LanguageCode): string {
 
 type LanguageTag = { language: string; region?: string }
 
-export function parseLanguageTags(
-  header: string | null | undefined
-): LanguageTag[] {
+function parseLanguageTags(header: string | null | undefined): LanguageTag[] {
   if (!header) return []
   const tags: LanguageTag[] = []
   for (const part of header.split(",")) {
@@ -194,7 +193,7 @@ export function parseLanguageTags(
   return tags
 }
 
-export function resolveFromLanguageTags(tags: LanguageTag[]): {
+function resolveFromLanguageTags(tags: LanguageTag[]): {
   country: CountryCode
   lang: LanguageCode
 } {
@@ -411,10 +410,31 @@ export function toNgn(
   return Math.max(1, Math.round(usd * ngnPerUsd))
 }
 
-/** Fee in the face currency. Naira keeps a ₦10 floor; other currencies floor at 1. */
+/** Fee in the face currency for DB integer storage (flat 2% spread matching lockQuote). */
 export function faceFee(amount: number, currency: CurrencyCode): number {
   if (!Number.isFinite(amount) || amount <= 0) return 0
-  return Math.max(currency === "NGN" ? 10 : 1, Math.round(amount * 0.02))
+  if (currency === "NGN") return Math.ceil(amount * 0.02)
+  return Math.round(amount * 0.02)
+}
+
+/** Exact 2% fee rounded to 2 decimal places for display consistency. */
+export function exactFaceFee(amount: number, spread = 0.02): number {
+  if (!Number.isFinite(amount) || amount <= 0) return 0
+  return Number((amount * spread).toFixed(2))
+}
+
+export function formatMoneyPrecise(
+  amount: number,
+  currency: CurrencyCode,
+  lang: LanguageCode
+): string {
+  const isWhole = Math.abs(amount - Math.round(amount)) < 1e-6
+  return new Intl.NumberFormat(intlLocale(lang), {
+    style: "currency",
+    currency,
+    minimumFractionDigits: isWhole ? 0 : 2,
+    maximumFractionDigits: 2,
+  }).format(isWhole ? Math.round(amount) : amount)
 }
 
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 365

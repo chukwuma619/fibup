@@ -5,6 +5,10 @@ import QRCode from "qrcode"
 
 import { Skeleton } from "@/components/ui/skeleton"
 
+type QrResult =
+  | { value: string; status: "ok"; svg: string }
+  | { value: string; status: "error" }
+
 export function InvoiceQrCode({
   value,
   label = "Fiber hold invoice QR code",
@@ -12,7 +16,7 @@ export function InvoiceQrCode({
   value: string
   label?: string
 }) {
-  const [svg, setSvg] = useState<string | null>(null)
+  const [result, setResult] = useState<QrResult | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -24,23 +28,40 @@ export function InvoiceQrCode({
         dark: "#111814",
         light: "#ffffff",
       },
-    }).then((markup) => {
-      if (!cancelled) setSvg(markup)
     })
+      .then((markup) => {
+        if (!cancelled) setResult({ value, status: "ok", svg: markup })
+      })
+      .catch(() => {
+        if (!cancelled) setResult({ value, status: "error" })
+      })
     return () => {
       cancelled = true
     }
   }, [value])
 
-  if (svg === null) {
+  if (result === null || result.value !== value) {
     return <Skeleton className="size-52 rounded-2xl" />
+  }
+
+  if (result.status === "error") {
+    return (
+      <div
+        role="img"
+        aria-label={label}
+        className="flex size-52 items-center justify-center rounded-2xl border border-dashed bg-muted/40 p-4 text-center text-xs text-muted-foreground"
+      >
+        QR unavailable — copy the invoice string to pay.
+      </div>
+    )
   }
 
   return (
     <div
+      role="img"
       aria-label={label}
       className="flex size-52 items-center justify-center overflow-hidden rounded-2xl border bg-white p-2.5 shadow-xs [&>svg]:size-full"
-      dangerouslySetInnerHTML={{ __html: svg }}
+      dangerouslySetInnerHTML={{ __html: result.svg }}
     />
   )
 }

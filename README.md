@@ -8,7 +8,7 @@ You pay from your own Fiber wallet — [Fiber Studio](https://getfiberstudio.com
 
 Most crypto top-up checkouts settle immediately and then issue store credit or manual refunds if a biller fails. Fibup uses Fiber **hold invoices** so payment finality follows delivery finality:
 
-1. **Quote.** Pick a country, product, recipient, and amount across the storefront (`NG`/`NGN`, `GH`/`GHS`, `KE`/`KES`, `GB`/`GBP`, `FR`/`EUR`, plus global `USD` eSIMs and gift cards). `apps/worker` polls CoinGecko `nervos-network` (with a Demo API key) cross-checked against Binance `CKBUSDT` (`<=5%` divergence gate, 60s refresh, 7-day tick cache) and writes verified ticks to Postgres. `apps/web` applies a 2% spread (minimum `₦10` on `NGN` or `1` unit on `GHS`/`KES`/`GBP`/`EUR`/`USD`) and locks the commercial quote for 10 minutes. Testnet CKB (`Fibt`) has no market price; quotes use the mainnet spot rate and are labelled as such.
+1. **Quote.** Pick a country, product, recipient, and amount across the storefront (`NG`/`NGN`, `GH`/`GHS`, `KE`/`KES`, `GB`/`GBP`, `FR`/`EUR`, plus global `USD` eSIMs and gift cards). `apps/worker` polls CoinGecko `nervos-network` (free public API, optional Demo API key) cross-checked against Binance `CKBUSDT` (`<=5%` divergence gate, 60s refresh, 7-day tick cache) and writes verified ticks to Postgres. `apps/web` applies a 2% spread on the quoted amount and locks the commercial quote for 10 minutes. Testnet CKB (`Fibt`) has no market price; quotes use the mainnet spot rate and are labelled as such.
 2. **Hold invoice.** `apps/worker` generates a random 32-byte preimage, encrypts it at rest with AES-256-GCM (`order.id` AAD), and creates a Fiber invoice with only the `payment_hash` (no `payment_preimage`). The node accepts and holds the incoming HTLC (`Received`) without being able to settle until the worker supplies the preimage.
 3. **Pay.** Copy or scan the invoice from your Fiber wallet (or trigger the optional hosted testnet demo buyer node). While held, the payment appears **Inflight** in the wallet.
 4. **Delivery.** Once `get_invoice` reports `Received` (and `deliver_at` is reached for scheduled top-ups), `apps/worker` checks that `quote_expires_at` has not passed, stamps a single `Africa/Lagos` `request_id`, and calls `MockProvider.purchase`.
@@ -82,7 +82,7 @@ Receiving payments requires inbound liquidity on the Fibup node (channels with r
 - **Recipient verification & scheduled delivery:** Pre-checkout meter/smartcard lookup via `POST /api/verify-recipient` (`MockProvider.verifyRecipient`) and scheduled holds (`+2m`, `+15m`, `+30m`).
 - **Pay-for-me links (`/pay`, `/pay/[slug]`):** Shareable family request links with WhatsApp sharing and dynamic OpenGraph preview images.
 - **Saved recipients & one-tap reorder:** Stored in Postgres via `/api/recipients` and accessible on `/orders` and `/shop/[slug]`.
-- **Hosted testnet demo wallet (optional):** When `DEMO_BUYER_ENABLED=true` and `DEMO_BUYER_FIBER_RPC_URL` is configured, `apps/web` sets a rate-limited `demo_pay_requested` flag and `apps/worker` previews routing (`send_payment` `dry_run`) and sends capped faucet `Fibt` (`Demo Buyer fnn → Studio LSP → Fibup Merchant fnn`).
+- **Hosted testnet demo wallet (optional):** When `DEMO_BUYER_ENABLED=true` on `apps/web` and `DEMO_BUYER_FIBER_RPC_URL` is configured on `apps/worker`, `apps/web` sets a rate-limited `demo_pay_requested` flag and `apps/worker` previews routing (`send_payment` `dry_run`) and sends capped faucet `Fibt` (`Demo Buyer fnn → Studio LSP → Fibup Merchant fnn`).
 - **HTTP 402 agent API (`/api/402/topup`, `/agents`):** API-keyless `402 Payment Required` endpoint with bearer-token polling (`GET /api/402/orders/[id]`), an interactive `/agents` inspector, and `bun run agent-402`.
 
 ## User flows and authentication
@@ -126,6 +126,7 @@ Bun workspaces + Turborepo monorepo with shared ESLint (`eslint.config.js`) and 
 ```bash
 bun install
 
+bun run db:migrate   # apply Drizzle migrations and provision fibup_web / fibup_worker roles
 bun run dev          # turbo dev (starts apps/web)
 bun run build
 bun run lint
@@ -143,7 +144,7 @@ bun test apps/worker
 
 ### Docker Compose & local nodes
 
-`infra/docker-compose.yml` defines `postgres`, `prepare` (generates `.local/fnn/ckb/key` on first run), `fnn` (`nervos/fiber:0.10.1`), `worker`, `web`, and an optional `caddy` reverse proxy (`--profile proxy`).
+`infra/docker-compose.yml` defines `postgres`, `migrate` (applies Drizzle migrations and provisions `fibup_web`/`fibup_worker` roles), `prepare` (generates `.local/fnn/ckb/key` on first run), `fnn` (`nervos/fiber:0.10.1`), `worker`, `web`, and an optional `caddy` reverse proxy (`--profile proxy`).
 
 - `postgres` sits on the `app` network and binds `127.0.0.1:5432`.
 - `fnn` exposes peer port `8228` publicly and binds JSON-RPC to `172.31.210.10:8227` on the private `fiber` network (`http://fnn:8227` for `worker`) and `127.0.0.1:8227` on localhost.
@@ -152,7 +153,7 @@ bun test apps/worker
 
 ```bash
 cp .env.example .env
-# Populate required secrets (FIBER_SECRET_KEY_PASSWORD, APP_SECRET, COINGECKO_API_KEY, BETTER_AUTH_SECRET)
+# Populate required secrets (FIBER_SECRET_KEY_PASSWORD, APP_SECRET, BETTER_AUTH_SECRET)
 
 bun run fnn          # start only the Fiber node for local dev
 bun run worker       # run the worker locally
@@ -186,6 +187,7 @@ WEB_DATABASE_PASSWORD=fibup_web
 WORKER_DATABASE_PASSWORD=fibup_worker
 DATABASE_URL=postgres://fibup_web:fibup_web@localhost:5432/fibup
 WORKER_DATABASE_URL=postgres://fibup_worker:fibup_worker@localhost:5432/fibup
+# POSTGRES_DATA_DIR=../.local/postgres
 ```
 
 Fiber node & worker (`fnn`, `apps/worker`, and `hold-spike`):
@@ -194,8 +196,9 @@ Fiber node & worker (`fnn`, `apps/worker`, and `hold-spike`):
 FIBER_SECRET_KEY_PASSWORD=           # Required by fnn container; encrypts .local/fnn/ckb/key
 FIBER_DATA_DIR=../.local/fnn         # Optional override relative to infra/
 FIBER_ANNOUNCED_ADDRS=               # Optional VPS public address, e.g. /ip4/203.0.113.10/tcp/8228
+# FIBER_SPIKE_AMOUNT_SHANNONS=100000000
 APP_SECRET=                          # 32-byte hex; encrypts preimages with AES-256-GCM
-COINGECKO_API_KEY=                   # CoinGecko Demo API key (x-cg-demo-api-key)
+# COINGECKO_API_KEY=                 # Optional CoinGecko Demo API key (omit for free public endpoint)
 FIBER_RPC_URL=http://127.0.0.1:8227  # Compose worker defaults to http://fnn:8227
 DEMO_BUYER_FIBER_RPC_URL=            # Optional capped testnet buyer fnn node (worker-only)
 DEMO_BUYER_MAX_SHANNONS=5000000000
@@ -222,7 +225,7 @@ FIBUP_DOMAIN=:80                     # Domain for Caddy when running --profile p
   - Electricity: `1111111111111` (prepaid success with 20-digit meter token) and `1010101010101` (postpaid success); other numbers fail.
   - Cable TV: `1212121212` (smartcard success); other numbers fail.
   - eSIM & gift cards: any valid email returns a mock activation QR/code or voucher code.
-- **Optional hosted demo buyer:** Routes disposable testnet faucet `Fibt` through `Demo Buyer fnn → Studio LSP → Fibup Merchant fnn` when enabled via `DEMO_BUYER_ENABLED=true` and `DEMO_BUYER_FIBER_RPC_URL`.
+- **Optional hosted demo buyer:** Routes disposable testnet faucet `Fibt` through `Demo Buyer fnn → Studio LSP → Fibup Merchant fnn` when enabled via `DEMO_BUYER_ENABLED=true` on `apps/web` and `DEMO_BUYER_FIBER_RPC_URL` on `apps/worker`.
 - **Trust model:** Fibup acts as the merchant oracle deciding `settle_invoice` vs. `cancel_invoice` based on the fulfillment result while buyers pay from their own wallets.
 
 ## Documentation

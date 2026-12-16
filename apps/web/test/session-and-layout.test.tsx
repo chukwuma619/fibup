@@ -49,17 +49,20 @@ mock.module("@/app/globals.css", () => ({}))
 mock.module("../app/globals.css", () => ({}))
 
 mock.module("@/lib/auth", () => ({
-  auth: {
+  getAuth: () => ({
     api: {
       getSession: async () => {
         getSessionCallCount += 1
         return currentSession
       },
     },
-  },
+  }),
 }))
 
+const actualDbWeb = await import("@workspace/db/web")
+
 mock.module("@workspace/db/web", () => ({
+  ...actualDbWeb,
   countOrdersForUser: async (userId: string) => {
     countOrdersCallCount += 1
     if (countOrdersShouldThrow) {

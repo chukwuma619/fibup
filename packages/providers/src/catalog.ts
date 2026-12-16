@@ -28,8 +28,13 @@ export type OperatorOption = {
 export type VariationOption = {
   code: string
   label: string
+  sublabel?: string
   amountNgn?: number
+  tag?: string
+  usdFace?: number
 }
+
+export const DEFAULT_USD_TO_NGN = 1580
 
 export type SandboxPreset = {
   id: string
@@ -176,58 +181,221 @@ export const OPERATORS_BY_PRODUCT: Record<Product, readonly OperatorOption[]> =
 
 export const DATA_VARIATIONS: Record<string, readonly VariationOption[]> = {
   mtn: [
-    { code: "mtn-10mb-100", label: "100MB Daily — ₦100", amountNgn: 100 },
-    { code: "mtn-20hrs-1000", label: "1.5GB 30-Day — ₦1,000", amountNgn: 1000 },
-    { code: "mtn-3gb-1500", label: "3GB 30-Day — ₦1,500", amountNgn: 1500 },
-    { code: "mtn-data-3000", label: "10GB Monthly — ₦3,000", amountNgn: 3000 },
+    {
+      code: "mtn-10mb-100",
+      label: "100MB Daily",
+      sublabel: "1 Day",
+      amountNgn: 100,
+    },
+    {
+      code: "mtn-20hrs-1000",
+      label: "1.5GB Monthly",
+      sublabel: "30 Days",
+      amountNgn: 1000,
+    },
+    {
+      code: "mtn-3gb-1500",
+      label: "3GB Monthly",
+      sublabel: "30 Days",
+      amountNgn: 1500,
+    },
+    {
+      code: "mtn-data-3000",
+      label: "10GB Monthly",
+      sublabel: "30 Days",
+      amountNgn: 3000,
+      tag: "Best value",
+    },
+    {
+      code: "mtn-20gb-5500",
+      label: "20GB Monthly",
+      sublabel: "30 Days",
+      amountNgn: 5500,
+    },
   ],
   airtel: [
-    { code: "airt-500", label: "750MB 14-Day — ₦500", amountNgn: 500 },
-    { code: "airt-1000", label: "1.5GB 30-Day — ₦1,000", amountNgn: 1000 },
-    { code: "airt-1500", label: "3GB 30-Day — ₦1,500", amountNgn: 1500 },
-    { code: "airt-3000", label: "10GB Monthly — ₦3,000", amountNgn: 3000 },
+    {
+      code: "airt-500",
+      label: "750MB Smart",
+      sublabel: "14 Days",
+      amountNgn: 500,
+    },
+    {
+      code: "airt-1000",
+      label: "1.5GB Monthly",
+      sublabel: "30 Days",
+      amountNgn: 1000,
+    },
+    {
+      code: "airt-1500",
+      label: "3GB Monthly",
+      sublabel: "30 Days",
+      amountNgn: 1500,
+    },
+    {
+      code: "airt-3000",
+      label: "10GB Monthly",
+      sublabel: "30 Days",
+      amountNgn: 3000,
+      tag: "Popular",
+    },
+    {
+      code: "airt-5000",
+      label: "20GB Monthly",
+      sublabel: "30 Days",
+      amountNgn: 5000,
+    },
   ],
   glo: [
-    { code: "glo500", label: "1.35GB 14-Day — ₦500", amountNgn: 500 },
-    { code: "glo1000", label: "2.9GB 30-Day — ₦1,000", amountNgn: 1000 },
-    { code: "glo2000", label: "5.8GB 30-Day — ₦2,000", amountNgn: 2000 },
+    {
+      code: "glo500",
+      label: "1.35GB Data",
+      sublabel: "14 Days",
+      amountNgn: 500,
+    },
+    {
+      code: "glo1000",
+      label: "2.9GB Data",
+      sublabel: "30 Days",
+      amountNgn: 1000,
+    },
+    {
+      code: "glo2000",
+      label: "5.8GB Data",
+      sublabel: "30 Days",
+      amountNgn: 2000,
+      tag: "Best value",
+    },
+    {
+      code: "glo4000",
+      label: "14GB Data",
+      sublabel: "30 Days",
+      amountNgn: 4000,
+    },
   ],
   etisalat: [
-    { code: "eti-500", label: "650MB 14-Day — ₦500", amountNgn: 500 },
-    { code: "eti-1000", label: "1.5GB 30-Day — ₦1,000", amountNgn: 1000 },
-    { code: "eti-2000", label: "4.5GB 30-Day — ₦2,000", amountNgn: 2000 },
+    {
+      code: "eti-500",
+      label: "650MB Data",
+      sublabel: "14 Days",
+      amountNgn: 500,
+    },
+    {
+      code: "eti-1000",
+      label: "1.5GB Data",
+      sublabel: "30 Days",
+      amountNgn: 1000,
+    },
+    {
+      code: "eti-2000",
+      label: "4.5GB Data",
+      sublabel: "30 Days",
+      amountNgn: 2000,
+    },
   ],
 }
 
 export const ELECTRICITY_VARIATIONS: readonly VariationOption[] = [
-  { code: "prepaid", label: "Prepaid Meter (20-digit token)" },
-  { code: "postpaid", label: "Postpaid Bill" },
+  {
+    code: "prepaid",
+    label: "Prepaid Meter",
+    sublabel: "20-digit electricity token",
+  },
+  {
+    code: "postpaid",
+    label: "Postpaid Bill",
+    sublabel: "Monthly meter bill payment",
+  },
 ]
 
 export const TV_VARIATIONS: Record<string, readonly VariationOption[]> = {
   dstv: [
-    { code: "dstv-padi", label: "DStv Padi — ₦3,600", amountNgn: 3600 },
-    { code: "dstv-yanga", label: "DStv Yanga — ₦5,100", amountNgn: 5100 },
-    { code: "dstv-confam", label: "DStv Confam — ₦9,300", amountNgn: 9300 },
-    { code: "dstv79", label: "DStv Compact — ₦15,700", amountNgn: 15700 },
+    {
+      code: "dstv-padi",
+      label: "DStv Padi",
+      sublabel: "1 Month",
+      amountNgn: 3600,
+    },
+    {
+      code: "dstv-yanga",
+      label: "DStv Yanga",
+      sublabel: "1 Month",
+      amountNgn: 5100,
+    },
+    {
+      code: "dstv-confam",
+      label: "DStv Confam",
+      sublabel: "1 Month",
+      amountNgn: 9300,
+      tag: "Popular",
+    },
+    {
+      code: "dstv79",
+      label: "DStv Compact",
+      sublabel: "1 Month",
+      amountNgn: 15700,
+    },
   ],
   gotv: [
-    { code: "gotv-smallie", label: "GOtv Smallie — ₦1,575", amountNgn: 1575 },
-    { code: "gotv-jinja", label: "GOtv Jinja — ₦3,300", amountNgn: 3300 },
-    { code: "gotv-jolli", label: "GOtv Jolli — ₦4,850", amountNgn: 4850 },
-    { code: "gotv-max", label: "GOtv Max — ₦7,200", amountNgn: 7200 },
+    {
+      code: "gotv-smallie",
+      label: "GOtv Smallie",
+      sublabel: "1 Month",
+      amountNgn: 1575,
+    },
+    {
+      code: "gotv-jinja",
+      label: "GOtv Jinja",
+      sublabel: "1 Month",
+      amountNgn: 3300,
+    },
+    {
+      code: "gotv-jolli",
+      label: "GOtv Jolli",
+      sublabel: "1 Month",
+      amountNgn: 4850,
+      tag: "Popular",
+    },
+    {
+      code: "gotv-max",
+      label: "GOtv Max",
+      sublabel: "1 Month",
+      amountNgn: 7200,
+    },
   ],
   startimes: [
-    { code: "nova", label: "StarTimes Nova — ₦1,700", amountNgn: 1700 },
-    { code: "basic", label: "StarTimes Basic — ₦3,300", amountNgn: 3300 },
-    { code: "smart", label: "StarTimes Smart — ₦4,200", amountNgn: 4200 },
+    {
+      code: "nova",
+      label: "StarTimes Nova",
+      sublabel: "1 Month",
+      amountNgn: 1700,
+    },
+    {
+      code: "basic",
+      label: "StarTimes Basic",
+      sublabel: "1 Month",
+      amountNgn: 3300,
+    },
+    {
+      code: "smart",
+      label: "StarTimes Smart",
+      sublabel: "1 Month",
+      amountNgn: 4200,
+    },
   ],
   showmax: [
-    { code: "full", label: "Showmax Pro Mobile — ₦3,200", amountNgn: 3200 },
     {
       code: "mobile_only",
-      label: "Showmax Entertainment — ₦1,600",
+      label: "Showmax Entertainment",
+      sublabel: "1 Month",
       amountNgn: 1600,
+    },
+    {
+      code: "full",
+      label: "Showmax Pro Mobile",
+      sublabel: "1 Month",
+      amountNgn: 3200,
+      tag: "Live Sports",
     },
   ],
 }
@@ -256,8 +424,9 @@ export const SANDBOX_PRESETS: readonly SandboxPreset[] = [
   {
     id: "airtime-pending",
     label: "Pending Timeout",
-    badge: "Deadline Refund",
-    description: "Stays pending until hold deadline, then auto-cancels",
+    badge: "Deadline Capture",
+    description:
+      "Stays pending until hold deadline, then captures & reconciles",
     product: "airtime",
     network: "airtel",
     recipient: SANDBOX_PENDING_PHONE,
@@ -308,41 +477,162 @@ export const SANDBOX_PRESETS: readonly SandboxPreset[] = [
   },
 ] as const
 
-const ESIM_VARIATIONS: Record<string, readonly VariationOption[]> = {
+export const ESIM_VARIATIONS: Record<string, readonly VariationOption[]> = {
   "nigeria-esim": [
-    { code: "ng-1gb-7d", label: "1 GB · 7 Days", amountNgn: 4740 },
-    { code: "ng-5gb-30d", label: "5 GB · 30 Days", amountNgn: 18960 },
+    {
+      code: "ng-1gb-7d",
+      label: "1 GB · 7 Days",
+      sublabel: "$3.00",
+      amountNgn: 4740,
+    },
+    {
+      code: "ng-3gb-15d",
+      label: "3 GB · 15 Days",
+      sublabel: "$7.50",
+      amountNgn: 11850,
+    },
+    {
+      code: "ng-5gb-30d",
+      label: "5 GB · 30 Days",
+      sublabel: "$12.00",
+      amountNgn: 18960,
+      tag: "Popular",
+    },
+    {
+      code: "ng-10gb-30d",
+      label: "10 GB · 30 Days",
+      sublabel: "$21.00",
+      amountNgn: 33180,
+    },
+    {
+      code: "ng-20gb-30d",
+      label: "20 GB · 30 Days",
+      sublabel: "$36.00",
+      amountNgn: 56880,
+    },
   ],
   "africa-esim": [
-    { code: "af-1gb-7d", label: "1 GB · 7 Days", amountNgn: 7900 },
-    { code: "af-5gb-30d", label: "5 GB · 30 Days", amountNgn: 30020 },
+    {
+      code: "af-1gb-7d",
+      label: "1 GB · 7 Days",
+      sublabel: "$5.00",
+      amountNgn: 7900,
+    },
+    {
+      code: "af-3gb-15d",
+      label: "3 GB · 15 Days",
+      sublabel: "$12.00",
+      amountNgn: 18960,
+    },
+    {
+      code: "af-5gb-30d",
+      label: "5 GB · 30 Days",
+      sublabel: "$19.00",
+      amountNgn: 30020,
+      tag: "Popular",
+    },
+    {
+      code: "af-10gb-30d",
+      label: "10 GB · 30 Days",
+      sublabel: "$34.00",
+      amountNgn: 53720,
+    },
   ],
   "global-esim": [
-    { code: "gl-1gb-7d", label: "1 GB · 7 Days", amountNgn: 11060 },
-    { code: "gl-5gb-30d", label: "5 GB · 30 Days", amountNgn: 37920 },
+    {
+      code: "gl-1gb-7d",
+      label: "1 GB · 7 Days",
+      sublabel: "$7.00",
+      amountNgn: 11060,
+    },
+    {
+      code: "gl-3gb-15d",
+      label: "3 GB · 15 Days",
+      sublabel: "$16.00",
+      amountNgn: 25280,
+    },
+    {
+      code: "gl-5gb-30d",
+      label: "5 GB · 30 Days",
+      sublabel: "$24.00",
+      amountNgn: 37920,
+      tag: "Best value",
+    },
+    {
+      code: "gl-10gb-30d",
+      label: "10 GB · 30 Days",
+      sublabel: "$42.00",
+      amountNgn: 66360,
+    },
+    {
+      code: "gl-20gb-30d",
+      label: "20 GB · 30 Days",
+      sublabel: "$68.00",
+      amountNgn: 107440,
+    },
   ],
   "europe-esim": [
-    { code: "eu-3gb-15d", label: "3 GB · 15 Days", amountNgn: 10270 },
-    { code: "eu-10gb-30d", label: "10 GB · 30 Days", amountNgn: 26860 },
+    {
+      code: "eu-3gb-15d",
+      label: "3 GB · 15 Days",
+      sublabel: "$6.50",
+      amountNgn: 10270,
+    },
+    {
+      code: "eu-5gb-30d",
+      label: "5 GB · 30 Days",
+      sublabel: "$10.00",
+      amountNgn: 15800,
+    },
+    {
+      code: "eu-10gb-30d",
+      label: "10 GB · 30 Days",
+      sublabel: "$17.00",
+      amountNgn: 26860,
+      tag: "Popular",
+    },
+    {
+      code: "eu-20gb-30d",
+      label: "20 GB · 30 Days",
+      sublabel: "$28.00",
+      amountNgn: 44240,
+    },
   ],
 }
 
-const GIFT_CARD_VARIATIONS: Record<string, readonly VariationOption[]> = {
-  jumia: [
-    { code: "ngn-5000", label: "₦5,000", amountNgn: 5000 },
-    { code: "ngn-10000", label: "₦10,000", amountNgn: 10000 },
-  ],
-  shoprite: [
-    { code: "ngn-5000", label: "₦5,000", amountNgn: 5000 },
-    { code: "ngn-10000", label: "₦10,000", amountNgn: 10000 },
-  ],
+function usdGiftVariations(
+  faces: readonly number[]
+): readonly VariationOption[] {
+  return faces.map((usdFace) => ({
+    code: `usd-${usdFace}`,
+    label: `$${usdFace}`,
+    amountNgn: usdFace * DEFAULT_USD_TO_NGN,
+    usdFace,
+  }))
 }
 
-const USD_GIFT_VARIATIONS: readonly VariationOption[] = [
-  { code: "usd-10", label: "$10", amountNgn: 15800 },
-  { code: "usd-25", label: "$25", amountNgn: 39500 },
-  { code: "usd-50", label: "$50", amountNgn: 79000 },
+const USD_GIFT_VARIATIONS = usdGiftVariations([5, 10, 25, 50, 100])
+const USD_STREAMING_GIFT_VARIATIONS = usdGiftVariations([15, 25, 50, 100])
+const NGN_VOUCHER_VARIATIONS: readonly VariationOption[] = [
+  { code: "ngn-5000", label: "₦5,000", amountNgn: 5000 },
+  { code: "ngn-10000", label: "₦10,000", amountNgn: 10000 },
+  { code: "ngn-25000", label: "₦25,000", amountNgn: 25000 },
+  { code: "ngn-50000", label: "₦50,000", amountNgn: 50000 },
 ]
+
+export const GIFT_CARD_VARIATIONS: Record<string, readonly VariationOption[]> =
+  {
+    apple: USD_GIFT_VARIATIONS,
+    amazon: USD_GIFT_VARIATIONS,
+    steam: USD_GIFT_VARIATIONS,
+    playstation: USD_GIFT_VARIATIONS.slice(1),
+    netflix: USD_STREAMING_GIFT_VARIATIONS,
+    spotify: usdGiftVariations([10, 30, 60]),
+    "google-play": USD_GIFT_VARIATIONS,
+    uber: USD_STREAMING_GIFT_VARIATIONS,
+    jumia: NGN_VOUCHER_VARIATIONS,
+    shoprite: NGN_VOUCHER_VARIATIONS,
+  }
 
 export function variationsForSelection(
   product: Product,

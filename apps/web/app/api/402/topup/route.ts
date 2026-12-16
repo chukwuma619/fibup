@@ -36,9 +36,11 @@ export async function POST(request: Request): Promise<Response> {
       "X-Order-Id": serialized.id,
     })
     if (serialized.invoiceAddress !== null) {
+      const fiberNetwork =
+        process.env.FIBER_CURRENCY === "Fibb" ? "mainnet" : "testnet"
       headers.set(
         "WWW-Authenticate",
-        `Fiber invoice="${serialized.invoiceAddress}", amount="${serialized.amountShannons}", asset="CKB", network="testnet", order="${serialized.id}"`
+        `Fiber invoice="${serialized.invoiceAddress}", amount="${serialized.amountShannons}", asset="CKB", network="${fiberNetwork}", order="${serialized.id}"`
       )
     }
 
