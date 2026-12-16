@@ -1,7 +1,7 @@
-import { eq } from "drizzle-orm"
+import { and, eq } from "drizzle-orm"
 
 import { getDb } from "../client.ts"
-import { orders, payRequests, savedRecipients } from "../schema/index.ts"
+import { orders, payRequests, savedRecipients, user } from "../schema/index.ts"
 
 export async function migrateAnonymousUserData(
   fromUserId: string,
@@ -10,6 +10,13 @@ export async function migrateAnonymousUserData(
   if (!fromUserId || !toUserId || fromUserId === toUserId) return
   const now = new Date()
   await getDb().transaction(async (tx) => {
+    const anonRows = await tx
+      .select({ id: user.id })
+      .from(user)
+      .where(and(eq(user.id, fromUserId), eq(user.isAnonymous, true)))
+      .limit(1)
+    if (anonRows.length === 0) return
+
     await tx
       .update(orders)
       .set({ userId: toUserId, updatedAt: now })

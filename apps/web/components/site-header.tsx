@@ -44,6 +44,7 @@ export function SiteHeader({
   function handleHeaderSearch(e: React.FormEvent) {
     e.preventDefault()
     const trimmed = headerQuery.trim()
+    setHeaderQuery("")
     router.push(
       href(trimmed ? `/?q=${encodeURIComponent(trimmed)}#catalog` : "/#catalog")
     )
@@ -68,6 +69,7 @@ export function SiteHeader({
             >
               <Link
                 href={href("/")}
+                aria-current={onStore ? "page" : undefined}
                 className={cn(
                   "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors",
                   onStore
@@ -80,6 +82,7 @@ export function SiteHeader({
               </Link>
               <Link
                 href={href("/pay")}
+                aria-current={onPay ? "page" : undefined}
                 className={cn(
                   "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors",
                   onPay
@@ -92,6 +95,7 @@ export function SiteHeader({
               </Link>
               <Link
                 href={href("/orders")}
+                aria-current={onOrders ? "page" : undefined}
                 className={cn(
                   "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors",
                   onOrders
@@ -112,6 +116,7 @@ export function SiteHeader({
               </Link>
               <Link
                 href={href("/agents")}
+                aria-current={onAgents ? "page" : undefined}
                 className={cn(
                   "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors",
                   onAgents
@@ -175,6 +180,7 @@ export function SiteHeader({
         >
           <Link
             href={href("/")}
+            aria-current={onStore ? "page" : undefined}
             className={cn(
               "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors",
               onStore
@@ -186,6 +192,7 @@ export function SiteHeader({
           </Link>
           <Link
             href={href("/pay")}
+            aria-current={onPay ? "page" : undefined}
             className={cn(
               "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors",
               onPay
@@ -197,6 +204,7 @@ export function SiteHeader({
           </Link>
           <Link
             href={href("/orders")}
+            aria-current={onOrders ? "page" : undefined}
             className={cn(
               "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors",
               onOrders
@@ -213,6 +221,7 @@ export function SiteHeader({
           </Link>
           <Link
             href={href("/agents")}
+            aria-current={onAgents ? "page" : undefined}
             className={cn(
               "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors",
               onAgents

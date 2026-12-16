@@ -171,7 +171,7 @@ describe("web checkout query ceilings", () => {
     }
   })
 
-  test("POST /api/pay-requests/[slug]/order executes at most 8 SQL queries via LEFT JOIN and rejects active holds", async () => {
+  test("POST /api/pay-requests/[slug]/order executes at most 10 SQL queries via LEFT JOIN and rejects active holds", async () => {
     const now = new Date()
     const tick = await seedMarket(now)
 
@@ -227,8 +227,12 @@ describe("web checkout query ceilings", () => {
       expect(body.capabilityToken.length).toBeGreaterThan(10)
       expect(body.orderUrl).toContain(`/orders/${body.order.id}?token=`)
 
-      expect(trace.queries.length).toBeLessThanOrEqual(8)
-      expect(trace.queries.length).toBe(8)
+      // 1 LEFT JOIN pay_requests lookup + 2 parallel quote/liquidity reads +
+      // 6 tx queries (FOR UPDATE pay_requests, latestOrder status check,
+      // advisory lock, COUNT(*) FILTER capacity check, INSERT...RETURNING,
+      // UPDATE pay_requests) + 1 pg_notify = 10 SQL queries.
+      expect(trace.queries.length).toBeLessThanOrEqual(10)
+      expect(trace.queries.length).toBe(10)
       expect(trace.peakConcurrency).toBe(2)
       expect(trace.queries[0]).toMatch(/left join "orders"/i)
 

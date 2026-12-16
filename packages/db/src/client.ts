@@ -7,6 +7,7 @@ export type Database = PostgresJsDatabase<typeof schema>
 
 let singleton: Database | undefined
 let clientSingleton: Sql | undefined
+const clientsByDb = new WeakMap<Database, Sql>()
 
 export function createDb(databaseUrl: string): Database {
   if (!databaseUrl) {
@@ -18,6 +19,7 @@ export function createDb(databaseUrl: string): Database {
   // function. postgres.js 4 then rejects raw Date parameters. Stringify them
   // after Drizzle installs that override.
   stringifyDateParameters(client)
+  clientsByDb.set(database, client)
   clientSingleton = client
   return database
 }
@@ -48,7 +50,7 @@ export function getDb(): Database {
 
 export function setDb(database: Database): void {
   singleton = database
-  clientSingleton = undefined
+  clientSingleton = clientsByDb.get(database)
 }
 
 export async function closeDb(): Promise<void> {

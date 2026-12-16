@@ -30,6 +30,7 @@ export {
   type InboundLiquiditySummary,
   type InvoiceSnapshot,
   type NewInvoiceParams,
+  type UdtTypeScriptFilter,
 } from "./rpc.ts"
 export {
   FIBER_CURRENCIES,

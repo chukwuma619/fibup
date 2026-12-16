@@ -23,7 +23,8 @@ export function proxy(request: NextRequest) {
   if (
     pathname.startsWith("/api") ||
     pathname.startsWith("/_next") ||
-    pathname === "/favicon.ico"
+    pathname === "/favicon.ico" ||
+    pathname.includes("/opengraph-image")
   ) {
     return NextResponse.next()
   }
@@ -46,7 +47,7 @@ export function proxy(request: NextRequest) {
   })
 
   let country: CountryCode = resolved.country
-  let lang: LanguageCode = resolved.lang
+  const lang: LanguageCode = resolved.lang
   let rest = pathname
 
   if (isCountry(head)) {
@@ -55,7 +56,6 @@ export function proxy(request: NextRequest) {
       .slice(2)
       .filter((segment) => segment.length > 0)
     rest = restSegments.length > 0 ? `/${restSegments.join("/")}` : "/"
-    if (!isLanguage(second)) lang = resolved.lang
   }
 
   const url = request.nextUrl.clone()
@@ -73,6 +73,7 @@ function withLocaleCookies(
     path: "/",
     maxAge: 60 * 60 * 24 * 365,
     sameSite: "lax" as const,
+    secure: process.env.NODE_ENV === "production",
   }
   response.cookies.set(COUNTRY_COOKIE, country, options)
   response.cookies.set(LANGUAGE_COOKIE, lang, options)

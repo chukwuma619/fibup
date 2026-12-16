@@ -17,13 +17,16 @@ export type TopupTarget = {
 }
 
 export function normalizeTarget(input: TopupTarget): TopupTarget {
-  if (!isProduct(input.product)) {
+  if (typeof input !== "object" || input === null) {
+    throw new ProviderError("topup target must be an object", "invalid")
+  }
+  if (typeof input.product !== "string" || !isProduct(input.product)) {
     throw new ProviderError(
       "product must be airtime, data, esim, gift-card, electricity, or tv",
       "invalid"
     )
   }
-  if (!isNetwork(input.network)) {
+  if (typeof input.network !== "string" || !isNetwork(input.network)) {
     throw new ProviderError("network is not supported", "invalid")
   }
   if (!isNetworkForProduct(input.product, input.network)) {
@@ -32,7 +35,16 @@ export function normalizeTarget(input: TopupTarget): TopupTarget {
       "invalid"
     )
   }
+  if (typeof input.recipient !== "string") {
+    throw new ProviderError("recipient must be a string", "invalid")
+  }
   const recipient = normalizeRecipient(input.product, input.recipient)
+  if (
+    input.variationCode !== undefined &&
+    typeof input.variationCode !== "string"
+  ) {
+    throw new ProviderError("variationCode must be a string", "invalid")
+  }
   const variation = input.variationCode?.trim() ?? ""
   switch (input.product) {
     case "airtime":
@@ -123,7 +135,12 @@ export function normalizeTopup(request: TopupRequest): TopupRequest {
 function normalizeRecipient(product: Product, recipient: string): string {
   const trimmed = recipient.trim()
   if (product === "esim" || product === "gift-card") {
-    if (trimmed.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+    if (
+      trimmed.length > 254 ||
+      /[\0\s]/.test(trimmed) ||
+      !/^[^\s@]+@[^\s@.]+\.[^\s@]+$/.test(trimmed) ||
+      trimmed.includes("..")
+    ) {
       throw new ProviderError("recipient must be an email address", "invalid")
     }
     return trimmed.toLowerCase()
@@ -132,27 +149,6 @@ function normalizeRecipient(product: Product, recipient: string): string {
     throw new ProviderError("recipient must be 10 to 16 digits", "invalid")
   }
   return trimmed
-}
-
-export function serviceId(request: TopupRequest): string {
-  switch (request.product) {
-    case "airtime":
-      return request.network
-    case "data":
-      return `${request.network}-data`
-    case "esim":
-    case "gift-card":
-    case "electricity":
-    case "tv":
-      return request.network
-    default: {
-      const exhaustive: never = request.product
-      throw new ProviderError(
-        `unsupported product: ${String(exhaustive)}`,
-        "invalid"
-      )
-    }
-  }
 }
 
 export function sameTopup(left: TopupRequest, right: TopupRequest): boolean {

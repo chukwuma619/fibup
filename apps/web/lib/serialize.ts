@@ -101,6 +101,28 @@ export type SerializedPayRequest = {
   createdAt: string
 }
 
+export type PublicPayRequestOrderSummary = {
+  id: string
+  status: PublicOrder["status"]
+  providerStatus: PublicOrder["providerStatus"]
+  providerRef: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export function serializePayRequestOrderSummary(
+  order: PublicOrder
+): PublicPayRequestOrderSummary {
+  return {
+    id: order.id,
+    status: order.status,
+    providerStatus: order.providerStatus,
+    providerRef: order.providerRef,
+    createdAt: order.createdAt.toISOString(),
+    updatedAt: order.updatedAt.toISOString(),
+  }
+}
+
 export function formatShannonsToCkb(shannons: bigint | string): string {
   const value = typeof shannons === "bigint" ? shannons : BigInt(shannons)
   const whole = value / SHANNONS_PER_CKB

@@ -32,11 +32,16 @@ export async function createInvoices(ctx: JobContext): Promise<void> {
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "invoice creation failed"
-      await releaseInvoiceClaim(order.id, {
-        error: message,
-        nextCheckAt: new Date(ctx.now.getTime() + INVOICE_RETRY_MS),
-        now: ctx.now,
-      })
+      try {
+        await releaseInvoiceClaim(order.id, {
+          error: message,
+          nextCheckAt: new Date(ctx.now.getTime() + INVOICE_RETRY_MS),
+          now: ctx.now,
+          claimedAt: order.invoiceClaimedAt ?? undefined,
+        })
+      } catch {
+        // Non-fatal: stale claim expires automatically after CLAIM_STALE_MS.
+      }
       ctx.result.failures.push({
         orderId: order.id,
         message,
@@ -50,69 +55,77 @@ async function createInvoice(
   order: WorkerOrder
 ): Promise<boolean> {
   const preimage = await preimageFor(ctx, order)
-  if (order.invoiceAddress !== null) return false
-  const hash = order.paymentHash ?? paymentHash(preimage, order.hashAlgorithm)
   try {
-    const created = await newHoldInvoice(ctx.fiber, {
-      amountShannons: order.amountShannons,
-      preimage,
-      currency: ctx.currency,
-      hashAlgorithm: order.hashAlgorithm,
-      description: `Fibup ${order.product}`,
-    })
-    if (created.paymentHash !== hash) {
-      throw new Error("node payment hash does not match the stored preimage")
-    }
-    const attached = await attachInvoice(order.id, {
-      invoiceAddress: created.invoiceAddress,
-      now: ctx.now,
-    })
-    return attached !== null
-  } catch (error) {
-    if (!invoiceExists(error)) throw error
-    const existing = await ctx.fiber.getInvoice(hash)
-    if (
-      existing.amountShannons !== order.amountShannons ||
-      existing.currency !== ctx.currency
-    ) {
-      throw new Error(
-        "existing node invoice does not match order amount or currency",
-        { cause: error }
-      )
-    }
-    const attached = await attachInvoice(order.id, {
-      invoiceAddress: existing.invoiceAddress,
-      now: ctx.now,
-    })
-    if (attached === null) return false
-    if (existing.status === "Received") {
-      await recordFiberStatus(attached.id, {
-        status: "Received",
-        holdDeadlineAt: receivedDeadline(
-          attached.deliverAt,
-          ctx.now,
-          ctx.holdWindowMs
-        ),
+    if (order.invoiceAddress !== null) return false
+    const hash = order.paymentHash ?? paymentHash(preimage, order.hashAlgorithm)
+    try {
+      const created = await newHoldInvoice(ctx.fiber, {
+        amountShannons: order.amountShannons,
+        preimage,
+        currency: ctx.currency,
+        hashAlgorithm: order.hashAlgorithm,
+        description: `Fibup ${order.product}`,
+      })
+      if (created.paymentHash !== hash) {
+        throw new Error("node payment hash does not match the stored preimage")
+      }
+      const attached = await attachInvoice(order.id, {
+        invoiceAddress: created.invoiceAddress,
         now: ctx.now,
       })
-    } else if (
-      existing.status === "Cancelled" ||
-      existing.status === "Expired"
-    ) {
-      await recordFiberStatus(attached.id, {
-        status: existing.status,
+      return attached !== null
+    } catch (error) {
+      if (!invoiceExists(error)) throw error
+      const existing = await ctx.fiber.getInvoice(hash)
+      if (
+        existing.paymentHash !== hash ||
+        existing.amountShannons !== order.amountShannons ||
+        existing.currency !== ctx.currency
+      ) {
+        throw new Error(
+          "existing node invoice does not match order hash, amount, or currency",
+          { cause: error }
+        )
+      }
+      if (existing.status === "Paid") {
+        await recordOrderError(order.id, {
+          error: "existing node invoice is already Paid",
+          now: ctx.now,
+        })
+        throw new Error("existing node invoice is already Paid", {
+          cause: error,
+        })
+      }
+      const attached = await attachInvoice(order.id, {
+        invoiceAddress: existing.invoiceAddress,
         now: ctx.now,
       })
-      await sealUnpaidOrder(attached.id, ctx.now)
-      return false
-    } else if (existing.status === "Paid") {
-      await recordOrderError(attached.id, {
-        error: "existing node invoice is already Paid",
-        now: ctx.now,
-      })
-      throw new Error("existing node invoice is already Paid", { cause: error })
+      if (attached === null) return false
+      if (existing.status === "Received") {
+        await recordFiberStatus(attached.id, {
+          status: "Received",
+          holdDeadlineAt: receivedDeadline(
+            attached.deliverAt,
+            ctx.now,
+            ctx.holdWindowMs
+          ),
+          now: ctx.now,
+        })
+      } else if (
+        existing.status === "Cancelled" ||
+        existing.status === "Expired"
+      ) {
+        await recordFiberStatus(attached.id, {
+          status: existing.status,
+          now: ctx.now,
+        })
+        await sealUnpaidOrder(attached.id, ctx.now)
+        return false
+      }
+      return true
     }
-    return true
+  } finally {
+    preimage.fill(0)
   }
 }
 

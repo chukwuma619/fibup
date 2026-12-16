@@ -1,7 +1,11 @@
-import { ACTIVE_HOLD_STATUSES } from "@workspace/db/limits"
-import { attachOrderToPayRequest, getPayRequestBySlug } from "@workspace/db/web"
+import { OPEN_HOLD_STATUSES } from "@workspace/db/limits"
+import { getPayRequestBySlug } from "@workspace/db/web"
 
-import { errorResponse, placeTopupOrder } from "@/lib/orders-api"
+import {
+  NO_STORE_HEADERS,
+  errorResponse,
+  placeTopupOrder,
+} from "@/lib/orders-api"
 import { getServerSession } from "@/lib/session"
 
 export const dynamic = "force-dynamic"
@@ -17,23 +21,26 @@ export async function POST(
       getServerSession(),
     ])
     if (found === null) {
-      return Response.json({ error: "Pay request not found" }, { status: 404 })
+      return Response.json(
+        { error: "Pay request not found" },
+        { status: 404, headers: NO_STORE_HEADERS }
+      )
     }
     if (found.request.fulfilledAt !== null) {
       return Response.json(
         { error: "This family request has already been fulfilled" },
-        { status: 409 }
+        { status: 409, headers: NO_STORE_HEADERS }
       )
     }
     if (
       found.latestOrder !== null &&
-      (ACTIVE_HOLD_STATUSES as readonly string[]).includes(
+      (OPEN_HOLD_STATUSES as readonly string[]).includes(
         found.latestOrder.status
       )
     ) {
       return Response.json(
         { error: "A payment for this family request is already in progress" },
-        { status: 409 }
+        { status: 409, headers: NO_STORE_HEADERS }
       )
     }
     const created = await placeTopupOrder({
@@ -46,14 +53,13 @@ export async function POST(
       payRequestId: found.request.id,
       userId: session?.user.id,
     })
-    await attachOrderToPayRequest(found.request.id, created.order.id)
     return Response.json(
       {
         order: created.serialized,
         capabilityToken: created.capabilityToken,
         orderUrl: `/orders/${created.order.id}?token=${encodeURIComponent(created.capabilityToken)}`,
       },
-      { status: 201 }
+      { status: 201, headers: NO_STORE_HEADERS }
     )
   } catch (error) {
     return errorResponse(error)

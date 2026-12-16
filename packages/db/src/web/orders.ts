@@ -1,4 +1,15 @@
-import { and, count, desc, eq, gte, isNotNull, isNull, sql } from "drizzle-orm"
+import {
+  and,
+  count,
+  desc,
+  eq,
+  gt,
+  gte,
+  isNotNull,
+  isNull,
+  or,
+  sql,
+} from "drizzle-orm"
 
 import { lockQuote } from "@workspace/pricing"
 import {
@@ -27,8 +38,14 @@ import {
   MAX_OPEN_HOLDS_PER_PAYER,
   MAX_OPEN_HOLDS_PER_RECIPIENT,
   MAX_ORDER_AMOUNT_NGN,
+  OPEN_HOLD_STATUSES,
 } from "../limits.ts"
-import { orders, priceTicks, type FiberAsset } from "../schema/index.ts"
+import {
+  orders,
+  payRequests,
+  priceTicks,
+  type FiberAsset,
+} from "../schema/index.ts"
 import type { Database } from "../client.ts"
 import type { NewOrder, PriceTick, PublicOrder } from "../types.ts"
 
@@ -63,6 +80,7 @@ function firstReturnedRow<T>(result: unknown): T | undefined {
 }
 const DEMO_PAY_WINDOW_MS = 10 * 60 * 1_000
 const DEMO_PAY_MAX_PER_WINDOW = 15
+const MAX_PG_INT = 2_147_483_647
 
 export async function createOrder(
   input: NewOrder
@@ -76,18 +94,24 @@ export async function createOrder(
   if (
     !Number.isSafeInteger(input.amount) ||
     input.amount <= 0 ||
+    input.amount > MAX_PG_INT ||
     !Number.isSafeInteger(input.fee) ||
-    input.fee < 0
+    input.fee < 0 ||
+    input.fee > MAX_PG_INT
   ) {
     throw new OrderConflict(
       "amount and fee must be whole numbers in the face currency"
     )
+  }
+  if (input.currency === "NGN" && input.amount !== input.amountNgn) {
+    throw new OrderConflict("NGN order amount must match amountNgn")
   }
   if (input.amountNgn > MAX_ORDER_AMOUNT_NGN) {
     throw new OrderConflict(
       `amountNgn exceeds the maximum order of ₦${MAX_ORDER_AMOUNT_NGN.toLocaleString("en-NG")}`
     )
   }
+  const normalizedUserId = input.userId?.trim() || undefined
   const now = input.now ?? new Date()
   const quotedAt = input.quotedAt ?? now
   if (quotedAt.getTime() > now.getTime()) {
@@ -148,12 +172,49 @@ export async function createOrder(
   // column as DEFAULT, and Postgres then rejects the statement because the
   // website role cannot write Fiber secret columns.
   const row = await getDb().transaction(async (tx) => {
+    if (input.payRequestId !== undefined) {
+      const locked = await tx
+        .select({
+          id: payRequests.id,
+          fulfilledAt: payRequests.fulfilledAt,
+          latestOrderId: payRequests.latestOrderId,
+        })
+        .from(payRequests)
+        .where(eq(payRequests.id, input.payRequestId))
+        .for("update")
+        .limit(1)
+      const payRequest = locked[0]
+      if (payRequest === undefined) {
+        throw new OrderConflict("pay request does not exist")
+      }
+      if (payRequest.fulfilledAt !== null) {
+        throw new OrderConflict(
+          "This family request has already been fulfilled"
+        )
+      }
+      if (payRequest.latestOrderId !== null) {
+        const existingOrders = await tx
+          .select({ status: orders.status })
+          .from(orders)
+          .where(eq(orders.id, payRequest.latestOrderId))
+          .limit(1)
+        const existingStatus = existingOrders[0]?.status
+        if (
+          existingStatus !== undefined &&
+          (OPEN_HOLD_STATUSES as readonly string[]).includes(existingStatus)
+        ) {
+          throw new OrderConflict(
+            "A payment for this family request is already in progress"
+          )
+        }
+      }
+    }
     await lockHoldBuckets(tx, {
-      userId: input.userId,
+      userId: normalizedUserId,
       recipient: target.recipient,
     })
     await assertOpenHoldCapacity(tx, {
-      userId: input.userId,
+      userId: normalizedUserId,
       recipient: target.recipient,
     })
     const inserted = await tx.execute<PublicOrderRow>(sql`
@@ -183,7 +244,7 @@ export async function createOrder(
         ${columnIdent(orders.updatedAt)}
       ) values (
         ${hashCapabilityToken(capabilityToken)},
-        ${input.userId ?? null},
+        ${normalizedUserId ?? null},
         ${input.payRequestId ?? null},
         ${deliverAt},
         ${asset},
@@ -208,16 +269,27 @@ export async function createOrder(
       )
       returning ${returningPublicOrderColumns}
     `)
-    return firstReturnedRow<PublicOrderRow>(inserted)
+    const created = firstReturnedRow<PublicOrderRow>(inserted)
+    if (created !== undefined && input.payRequestId !== undefined) {
+      await tx
+        .update(payRequests)
+        .set({ latestOrderId: created.id, updatedAt: now })
+        .where(eq(payRequests.id, input.payRequestId))
+    }
+    return created
   })
   if (row === undefined) {
     throw new OrderConflict("order insert returned no row")
   }
-  await notifyOrderEvent({
-    orderId: row.id,
-    status: row.status,
-    kind: "created",
-  })
+  try {
+    await notifyOrderEvent({
+      orderId: row.id,
+      status: row.status,
+      kind: "created",
+    })
+  } catch {
+    // Non-fatal: worker fallback polling picks up newly created orders.
+  }
   return { order: toPublicOrder(row), capabilityToken }
 }
 
@@ -288,14 +360,33 @@ export type RequestDemoPayResult =
   | { ok: true; order: PublicOrder }
   | { ok: false; status: 404 | 409 | 429; message: string }
 
+export type RequestDemoPayOptions = {
+  now?: Date
+  maxShannons?: bigint
+}
+
 export async function requestDemoPay(
   id: string,
   auth: { capabilityToken?: string | null; userId?: string | null },
-  now: Date = new Date()
+  nowOrOptions: Date | RequestDemoPayOptions = new Date()
 ): Promise<RequestDemoPayResult> {
+  const now =
+    nowOrOptions instanceof Date
+      ? nowOrOptions
+      : (nowOrOptions.now ?? new Date())
+  const maxShannons =
+    nowOrOptions instanceof Date ? undefined : nowOrOptions.maxShannons
+
   const order = await readOrderAuthorized(id, auth)
   if (order === null) {
     return { ok: false, status: 404, message: "Order not found" }
+  }
+  if (order.fiberStatus === "Received") {
+    return {
+      ok: false,
+      status: 409,
+      message: "Payment is already held in flight",
+    }
   }
   if (order.status !== "awaiting_payment" || order.invoiceAddress === null) {
     return {
@@ -307,6 +398,20 @@ export async function requestDemoPay(
   if (order.quoteExpiresAt.getTime() <= now.getTime()) {
     return { ok: false, status: 409, message: "Quote has expired" }
   }
+  if (maxShannons !== undefined && order.amountShannons > maxShannons) {
+    return {
+      ok: false,
+      status: 409,
+      message: `Order exceeds hosted demo wallet cap of ${maxShannons} shannons`,
+    }
+  }
+  if (order.demoPayStatus === "failed") {
+    return {
+      ok: false,
+      status: 409,
+      message: order.demoPayError ?? "Demo payment failed",
+    }
+  }
   if (order.demoPayStatus !== "none") {
     return {
       ok: true,
@@ -315,7 +420,7 @@ export async function requestDemoPay(
   }
 
   const windowStart = new Date(now.getTime() - DEMO_PAY_WINDOW_MS)
-  const bucketUserId = order.userId ?? auth.userId?.trim() ?? null
+  const bucketUserId = order.userId
 
   const outcome = await getDb().transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(904201)`)
@@ -370,7 +475,10 @@ export async function requestDemoPay(
         and(
           eq(orders.id, id),
           eq(orders.status, "awaiting_payment"),
-          eq(orders.demoPayStatus, "none")
+          eq(orders.demoPayStatus, "none"),
+          isNotNull(orders.invoiceAddress),
+          gt(orders.quoteExpiresAt, now),
+          or(isNull(orders.fiberStatus), eq(orders.fiberStatus, "Open"))
         )
       )
       .returning(publicOrderColumns)
@@ -383,14 +491,28 @@ export async function requestDemoPay(
   const row = outcome.row
   if (row === undefined) {
     const refreshed = await readOrderAuthorized(id, auth)
-    if (refreshed !== null) return { ok: true, order: refreshed }
-    return { ok: false, status: 409, message: "Could not queue demo payment" }
+    if (
+      refreshed !== null &&
+      (refreshed.demoPayStatus === "requested" ||
+        refreshed.demoPayStatus === "sent")
+    ) {
+      return { ok: true, order: refreshed }
+    }
+    return {
+      ok: false,
+      status: 409,
+      message: "Invoice is no longer eligible for demo payment",
+    }
   }
-  await notifyOrderEvent({
-    orderId: row.id,
-    status: row.status,
-    kind: "updated",
-  })
+  try {
+    await notifyOrderEvent({
+      orderId: row.id,
+      status: row.status,
+      kind: "updated",
+    })
+  } catch {
+    // Non-fatal: worker polling picks up requested demo payments.
+  }
   return { ok: true, order: toPublicOrder(row) }
 }
 

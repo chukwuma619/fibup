@@ -28,6 +28,7 @@ export {
   getWorkerOrder,
   getWorkerOrderByRequestId,
   listAwaitingDryRun,
+  listAwaitingPaymentDue,
   listByStatus,
   listDuePurchasing,
   listDueReconciliation,

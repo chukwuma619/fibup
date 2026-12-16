@@ -27,6 +27,7 @@ export {
   readOrderAuthorized,
   readPublicOrderById,
   requestDemoPay,
+  type RequestDemoPayOptions,
   type RequestDemoPayResult,
 } from "./orders.ts"
 export {

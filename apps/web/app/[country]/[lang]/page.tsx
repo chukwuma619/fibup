@@ -3,7 +3,7 @@ import { redirect } from "next/navigation"
 import { Storefront } from "@/components/shop/storefront"
 import { isCountry, isLanguage, localePath } from "@/lib/markets"
 import {
-  resolveSlugFromLegacyQuery,
+  resolveMarketRouteForOrder,
   type StoreCategory,
 } from "@/lib/store-catalog"
 
@@ -45,12 +45,15 @@ export default async function HomePage({
   const country = isCountry(route.country) ? route.country : "ng"
   const lang = isLanguage(route.lang) ? route.lang : "en"
 
-  const legacySlug = resolveSlugFromLegacyQuery(
-    query.product,
-    query.network,
+  const legacyRoute = resolveMarketRouteForOrder(
+    {
+      product: query.product,
+      network: query.network,
+      currency: query.currency,
+    },
     country
   )
-  if (legacySlug) {
+  if (legacyRoute) {
     const params = new URLSearchParams()
     if (query.recipient) params.set("recipient", query.recipient)
     if (query.amount) params.set("amount", query.amount)
@@ -60,9 +63,9 @@ export default async function HomePage({
     const qs = params.toString()
     redirect(
       localePath(
-        country,
+        legacyRoute.country,
         lang,
-        qs ? `/shop/${legacySlug}?${qs}` : `/shop/${legacySlug}`
+        qs ? `/shop/${legacyRoute.slug}?${qs}` : `/shop/${legacyRoute.slug}`
       )
     )
   }
