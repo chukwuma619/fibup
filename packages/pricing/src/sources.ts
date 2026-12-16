@@ -12,32 +12,30 @@ const DEFAULT_PRICE_TIMEOUT_MS = 8_000
 
 export type PriceFetch = (url: string, init?: RequestInit) => Promise<Response>
 
-export async function fetchVerifiedTick(input: {
-  apiKey: string
-  fetchImpl?: PriceFetch
-  now?: Date
-  timeoutMs?: number
-}): Promise<VerifiedTick> {
-  const apiKey = input.apiKey.trim()
-  if (apiKey.length === 0) {
-    throw new PriceError("CoinGecko API key is required", "invalid")
-  }
+export async function fetchVerifiedTick(
+  input: {
+    apiKey?: string
+    fetchImpl?: PriceFetch
+    now?: Date
+    timeoutMs?: number
+  } = {}
+): Promise<VerifiedTick> {
+  const apiKey = input.apiKey?.trim() ?? ""
   const fetchImpl = input.fetchImpl ?? fetch
   const now = input.now ?? new Date()
   const timeoutMs = input.timeoutMs ?? DEFAULT_PRICE_TIMEOUT_MS
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) {
     throw new PriceError("timeoutMs must be a positive integer", "invalid")
   }
+  const geckoInit: RequestInit =
+    apiKey.length > 0
+      ? {
+          headers: { "x-cg-demo-api-key": apiKey },
+          signal: AbortSignal.timeout(timeoutMs),
+        }
+      : { signal: AbortSignal.timeout(timeoutMs) }
   const [geckoResponse, binanceResponse] = await Promise.all([
-    fetchSource(
-      fetchImpl,
-      COINGECKO_PRICE_URL,
-      {
-        headers: { "x-cg-demo-api-key": apiKey },
-        signal: AbortSignal.timeout(timeoutMs),
-      },
-      "CoinGecko"
-    ),
+    fetchSource(fetchImpl, COINGECKO_PRICE_URL, geckoInit, "CoinGecko"),
     fetchSource(
       fetchImpl,
       BINANCE_CKBUSDT_URL,

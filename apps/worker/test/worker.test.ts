@@ -29,6 +29,8 @@ import {
   type TopupResult,
 } from "@workspace/providers"
 
+import { readWorkerConfig } from "../src/config.ts"
+import { refreshPrice, resetPricePollBackoff } from "../src/jobs/prices.ts"
 import { REQUERY_BASE_MS } from "../src/lib/backoff.ts"
 import { runOnce } from "../src/runner.ts"
 import {
@@ -51,6 +53,7 @@ afterAll(async () => {
 })
 
 beforeEach(async () => {
+  resetPricePollBackoff()
   await database.reset()
 })
 
@@ -656,12 +659,21 @@ describe("worker money-safety", () => {
     expect(delivered?.providerToken).toBe(issued.token)
   })
 
-  test("caps order amount, open holds per payer, and open holds per recipient", async () => {
-    await getDb().insert(user).values({
-      id: "payer-1",
-      name: "Payer",
-      email: "payer@example.com",
-    })
+  test("caps order amount, open holds per payer, and isolates recipients across payers", async () => {
+    await getDb()
+      .insert(user)
+      .values([
+        {
+          id: "payer-1",
+          name: "Payer 1",
+          email: "payer1@example.com",
+        },
+        {
+          id: "payer-2",
+          name: "Payer 2",
+          email: "payer2@example.com",
+        },
+      ])
     await expect(
       placeOrder("08011111111", QUOTED_AT, "mock", { amountNgn: 200_001 })
     ).rejects.toBeInstanceOf(OrderConflict)
@@ -671,10 +683,153 @@ describe("worker money-safety", () => {
       placeOrder("08011111111", QUOTED_AT, "mock", { userId: "payer-1" })
     ).rejects.toThrow(/already has an open payment/)
 
+    // A second independent payer can use the same sandbox number without locking out.
+    const other = await placeOrder("08011111111", QUOTED_AT, "mock", {
+      userId: "payer-2",
+    })
+    expect(other.recipient).toBe("08011111111")
+
     await placeOrder("08022222222", QUOTED_AT, "mock", { userId: "payer-1" })
     await placeOrder("08033333333", QUOTED_AT, "mock", { userId: "payer-1" })
     await expect(
       placeOrder("08044444444", QUOTED_AT, "mock", { userId: "payer-1" })
     ).rejects.toThrow(/3 open payments/)
+  })
+
+  test("reconciling orders do not block new holds and explicit failures at deadline refund even from purchasing", async () => {
+    const node = new FiberNode()
+    let calls = 0
+    const timeoutThenFail: Provider = {
+      name: "mock",
+      async purchase() {
+        calls += 1
+        throw new ProviderError("timed out", "timeout")
+      },
+      async requery(requestId) {
+        return { status: "failed", requestId, ref: "late-explicit-fail" }
+      },
+    }
+    const order = await placeOrder("08011111111")
+    await runOnce({
+      appSecret: APP_SECRET,
+      fiber: node.client(),
+      providers: { mock: timeoutThenFail },
+      now: QUOTED_AT,
+    })
+    const open = await getWorkerOrder(order.id)
+    node.setStatus(open!.paymentHash!, "Received")
+    await runOnce({
+      appSecret: APP_SECRET,
+      fiber: node.client(),
+      providers: { mock: timeoutThenFail },
+      now: QUOTED_AT,
+    })
+    const pending = await getWorkerOrder(order.id)
+    expect(pending?.status).toBe("purchasing")
+    expect(calls).toBe(1)
+
+    const atDeadline = await runOnce({
+      appSecret: APP_SECRET,
+      fiber: node.client(),
+      providers: { mock: timeoutThenFail },
+      now: pending!.holdDeadlineAt!,
+    })
+    expect(atDeadline.refunded).toBe(1)
+    expect((await getWorkerOrder(order.id))?.status).toBe("refunded")
+
+    // Reconciling status no longer locks out recipient/payer hold capacity.
+    await getDb().insert(user).values({
+      id: "payer-reconcile",
+      name: "Reconcile Payer",
+      email: "reconcile@example.com",
+    })
+    const pendingProvider: Provider = {
+      name: "mock",
+      async purchase(req) {
+        return {
+          status: "pending",
+          requestId: req.requestId,
+          ref: req.requestId,
+        }
+      },
+      async requery(requestId) {
+        return { status: "pending", requestId, ref: requestId }
+      },
+    }
+    const captured = await placeOrder("201000000000", QUOTED_AT, "mock", {
+      userId: "payer-reconcile",
+    })
+    await runOnce({
+      appSecret: APP_SECRET,
+      fiber: node.client(),
+      providers: { mock: pendingProvider },
+      now: QUOTED_AT,
+    })
+    const capturedOpen = await getWorkerOrder(captured.id)
+    node.setStatus(capturedOpen!.paymentHash!, "Received")
+    await runOnce({
+      appSecret: APP_SECRET,
+      fiber: node.client(),
+      providers: { mock: pendingProvider },
+      now: QUOTED_AT,
+    })
+    const heldCaptured = await getWorkerOrder(captured.id)
+    await runOnce({
+      appSecret: APP_SECRET,
+      fiber: node.client(),
+      providers: { mock: pendingProvider },
+      now: heldCaptured!.holdDeadlineAt!,
+    })
+    expect((await getWorkerOrder(captured.id))?.status).toBe("reconciling")
+
+    const nextOrder = await placeOrder("201000000000", QUOTED_AT, "mock", {
+      userId: "payer-reconcile",
+    })
+    expect(nextOrder.recipient).toBe("201000000000")
+  })
+
+  test("readWorkerConfig allows omitting COINGECKO_API_KEY and refreshPrice backs off after failed polls", async () => {
+    const config = readWorkerConfig({
+      DATABASE_URL: "postgres://fibup_worker:fibup_worker@localhost:5432/fibup",
+      APP_SECRET: "0".repeat(64),
+    })
+    expect(config.coinGeckoApiKey).toBeUndefined()
+
+    let calls = 0
+    let fail = true
+    const fetchImpl = async (url: string) => {
+      if (url.includes("coingecko.com")) {
+        calls += 1
+        if (fail) {
+          return new Response("throttled", { status: 429 })
+        }
+        return new Response(
+          JSON.stringify({ "nervos-network": { usd: 0.002, ngn: 3.0 } }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        )
+      }
+      return new Response(
+        JSON.stringify({ symbol: "CKBUSDT", price: "0.00201" }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      )
+    }
+
+    const t0 = new Date("2026-12-16T00:00:00.000Z")
+    const first = await refreshPrice({ fetchImpl, now: t0 })
+    expect(first.status).toBe("stale")
+    expect(first.error).toContain("429")
+    expect(calls).toBe(1)
+
+    const t2s = new Date(t0.getTime() + 2_000)
+    const duringCooldown = await refreshPrice({ fetchImpl, now: t2s })
+    expect(duringCooldown.status).toBe("stale")
+    expect(duringCooldown.error).toBeUndefined()
+    expect(calls).toBe(1)
+
+    fail = false
+    const t60s = new Date(t0.getTime() + 60_000)
+    const recovered = await refreshPrice({ fetchImpl, now: t60s })
+    expect(recovered.status).toBe("stored")
+    expect(calls).toBe(2)
   })
 })

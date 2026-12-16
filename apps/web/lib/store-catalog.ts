@@ -16,7 +16,7 @@ import {
   UNITS_PER_USD,
   convertMoney,
   currencyForCountry,
-  faceFee,
+  exactFaceFee,
   intlLocale,
   toNgn,
   type CountryCode,
@@ -86,11 +86,11 @@ export const USD_TO_NGN = 1580
 export const DEFAULT_NGN_PER_CKB = 16.5
 
 const USD_GIFT_DENOMINATIONS: readonly GiftDenomination[] = [
-  { code: "usd-5", label: "$5", amountNgn: 5 * USD_TO_NGN, usdFace: 5 },
-  { code: "usd-10", label: "$10", amountNgn: 10 * USD_TO_NGN, usdFace: 10 },
-  { code: "usd-25", label: "$25", amountNgn: 25 * USD_TO_NGN, usdFace: 25 },
-  { code: "usd-50", label: "$50", amountNgn: 50 * USD_TO_NGN, usdFace: 50 },
-  { code: "usd-100", label: "$100", amountNgn: 100 * USD_TO_NGN, usdFace: 100 },
+  { code: "usd-5", label: "$5", amountNgn: 5, usdFace: 5 },
+  { code: "usd-10", label: "$10", amountNgn: 10, usdFace: 10 },
+  { code: "usd-25", label: "$25", amountNgn: 25, usdFace: 25 },
+  { code: "usd-50", label: "$50", amountNgn: 50, usdFace: 50 },
+  { code: "usd-100", label: "$100", amountNgn: 100, usdFace: 100 },
 ]
 
 const NGN_VOUCHER_DENOMINATIONS: readonly GiftDenomination[] = [
@@ -358,6 +358,7 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     category: "esim",
     subCategory: "esim",
     country: "25+ Countries",
+    currency: "USD",
     image: "/brands/esim-africa.svg",
     description:
       "Seamless roaming across Nigeria, Ghana, Kenya, South Africa, Egypt, Morocco, and 20+ African destinations.",
@@ -368,27 +369,27 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
       {
         code: "af-1gb-7d",
         label: "1 GB · 7 Days",
-        sublabel: "$5.00",
-        amountNgn: 7900,
+        sublabel: "$5",
+        amountNgn: 5,
       },
       {
         code: "af-3gb-15d",
         label: "3 GB · 15 Days",
-        sublabel: "$12.00",
-        amountNgn: 18960,
+        sublabel: "$12",
+        amountNgn: 12,
       },
       {
         code: "af-5gb-30d",
         label: "5 GB · 30 Days",
-        sublabel: "$19.00",
-        amountNgn: 30020,
+        sublabel: "$19",
+        amountNgn: 19,
         tag: "Popular",
       },
       {
         code: "af-10gb-30d",
         label: "10 GB · 30 Days",
-        sublabel: "$34.00",
-        amountNgn: 53720,
+        sublabel: "$34",
+        amountNgn: 34,
       },
     ],
   },
@@ -399,6 +400,7 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     category: "esim",
     subCategory: "esim",
     country: "140+ Countries",
+    currency: "USD",
     image: "/brands/esim-global.svg",
     badge: "140+ Countries",
     description:
@@ -410,33 +412,33 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
       {
         code: "gl-1gb-7d",
         label: "1 GB · 7 Days",
-        sublabel: "$7.00",
-        amountNgn: 11060,
+        sublabel: "$7",
+        amountNgn: 7,
       },
       {
         code: "gl-3gb-15d",
         label: "3 GB · 15 Days",
-        sublabel: "$16.00",
-        amountNgn: 25280,
+        sublabel: "$16",
+        amountNgn: 16,
       },
       {
         code: "gl-5gb-30d",
         label: "5 GB · 30 Days",
-        sublabel: "$24.00",
-        amountNgn: 37920,
+        sublabel: "$24",
+        amountNgn: 24,
         tag: "Best value",
       },
       {
         code: "gl-10gb-30d",
         label: "10 GB · 30 Days",
-        sublabel: "$42.00",
-        amountNgn: 66360,
+        sublabel: "$42",
+        amountNgn: 42,
       },
       {
         code: "gl-20gb-30d",
         label: "20 GB · 30 Days",
-        sublabel: "$68.00",
-        amountNgn: 107440,
+        sublabel: "$68",
+        amountNgn: 68,
       },
     ],
   },
@@ -447,6 +449,7 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     category: "esim",
     subCategory: "esim",
     country: "38 Countries",
+    currency: "USD",
     image: "/brands/esim-europe.svg",
     description:
       "High-speed 5G coverage across the United Kingdom and 37 European destinations with instant QR setup.",
@@ -457,27 +460,27 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
       {
         code: "eu-3gb-15d",
         label: "3 GB · 15 Days",
-        sublabel: "$6.50",
-        amountNgn: 10270,
+        sublabel: "$7",
+        amountNgn: 7,
       },
       {
         code: "eu-5gb-30d",
         label: "5 GB · 30 Days",
-        sublabel: "$10.00",
-        amountNgn: 15800,
+        sublabel: "$10",
+        amountNgn: 10,
       },
       {
         code: "eu-10gb-30d",
         label: "10 GB · 30 Days",
-        sublabel: "$17.00",
-        amountNgn: 26860,
+        sublabel: "$17",
+        amountNgn: 17,
         tag: "Popular",
       },
       {
         code: "eu-20gb-30d",
         label: "20 GB · 30 Days",
-        sublabel: "$28.00",
-        amountNgn: 44240,
+        sublabel: "$28",
+        amountNgn: 28,
       },
     ],
   },
@@ -490,6 +493,7 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     category: "gift-cards",
     subCategory: "gift-card",
     country: "United States · USD",
+    currency: "USD",
     image: "/brands/apple.svg",
     badge: "Popular",
     description:
@@ -506,6 +510,7 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     category: "gift-cards",
     subCategory: "gift-card",
     country: "United States · USD",
+    currency: "USD",
     image: "/brands/amazon.svg",
     description:
       "Shop millions of products on Amazon.com with instant digital claim code delivery.",
@@ -521,6 +526,7 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     category: "gift-cards",
     subCategory: "gift-card",
     country: "Global · USD",
+    currency: "USD",
     image: "/brands/steam.svg",
     badge: "Popular",
     description:
@@ -537,6 +543,7 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     category: "gift-cards",
     subCategory: "gift-card",
     country: "United States · USD",
+    currency: "USD",
     image: "/brands/playstation.svg",
     description:
       "Top up your PlayStation Network wallet for PS5/PS4 games, add-ons, and PS Plus.",
@@ -552,18 +559,19 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     category: "gift-cards",
     subCategory: "gift-card",
     country: "Global · USD",
+    currency: "USD",
     image: "/brands/netflix.svg",
     description:
       "Pay for your Netflix subscription or send a digital streaming gift code to friends.",
     deliveryMethod: "Instant digital voucher code",
     denominations: [
-      { code: "usd-15", label: "$15", amountNgn: 15 * USD_TO_NGN, usdFace: 15 },
-      { code: "usd-25", label: "$25", amountNgn: 25 * USD_TO_NGN, usdFace: 25 },
-      { code: "usd-50", label: "$50", amountNgn: 50 * USD_TO_NGN, usdFace: 50 },
+      { code: "usd-15", label: "$15", amountNgn: 15, usdFace: 15 },
+      { code: "usd-25", label: "$25", amountNgn: 25, usdFace: 25 },
+      { code: "usd-50", label: "$50", amountNgn: 50, usdFace: 50 },
       {
         code: "usd-100",
         label: "$100",
-        amountNgn: 100 * USD_TO_NGN,
+        amountNgn: 100,
         usdFace: 100,
       },
     ],
@@ -577,14 +585,15 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     category: "gift-cards",
     subCategory: "gift-card",
     country: "United States · USD",
+    currency: "USD",
     image: "/brands/spotify.svg",
     description:
       "Enjoy ad-free music and podcasts on Spotify Premium with an instant gift PIN.",
     deliveryMethod: "Instant digital voucher code",
     denominations: [
-      { code: "usd-10", label: "$10", amountNgn: 10 * USD_TO_NGN, usdFace: 10 },
-      { code: "usd-30", label: "$30", amountNgn: 30 * USD_TO_NGN, usdFace: 30 },
-      { code: "usd-60", label: "$60", amountNgn: 60 * USD_TO_NGN, usdFace: 60 },
+      { code: "usd-10", label: "$10", amountNgn: 10, usdFace: 10 },
+      { code: "usd-30", label: "$30", amountNgn: 30, usdFace: 30 },
+      { code: "usd-60", label: "$60", amountNgn: 60, usdFace: 60 },
     ],
     backendProduct: "gift-card",
     backendNetwork: "spotify",
@@ -596,6 +605,7 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     category: "gift-cards",
     subCategory: "gift-card",
     country: "United States · USD",
+    currency: "USD",
     image: "/brands/google-play.svg",
     description:
       "Apps, games, movies, and Google One storage with instant digital code delivery.",
@@ -611,18 +621,19 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     category: "gift-cards",
     subCategory: "gift-card",
     country: "United States · USD",
+    currency: "USD",
     image: "/brands/uber.svg",
     description:
       "Redeem for Uber rides and Uber Eats orders in supported cities worldwide.",
     deliveryMethod: "Instant digital voucher code",
     denominations: [
-      { code: "usd-15", label: "$15", amountNgn: 15 * USD_TO_NGN, usdFace: 15 },
-      { code: "usd-25", label: "$25", amountNgn: 25 * USD_TO_NGN, usdFace: 25 },
-      { code: "usd-50", label: "$50", amountNgn: 50 * USD_TO_NGN, usdFace: 50 },
+      { code: "usd-15", label: "$15", amountNgn: 15, usdFace: 15 },
+      { code: "usd-25", label: "$25", amountNgn: 25, usdFace: 25 },
+      { code: "usd-50", label: "$50", amountNgn: 50, usdFace: 50 },
       {
         code: "usd-100",
         label: "$100",
-        amountNgn: 100 * USD_TO_NGN,
+        amountNgn: 100,
         usdFace: 100,
       },
     ],
@@ -677,7 +688,7 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     deliveryMethod: "Instant 20-digit meter token",
     quickAmountsNgn: ELECTRICITY_AMOUNTS,
     minAmountNgn: 500,
-    maxAmountNgn: 500000,
+    maxAmountNgn: 200000,
     plans: ELECTRICITY_PLANS,
     backendProduct: "electricity",
     backendNetwork: "ikeja-electric",
@@ -695,7 +706,7 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     deliveryMethod: "Instant 20-digit meter token",
     quickAmountsNgn: ELECTRICITY_AMOUNTS,
     minAmountNgn: 500,
-    maxAmountNgn: 500000,
+    maxAmountNgn: 200000,
     plans: ELECTRICITY_PLANS,
     backendProduct: "electricity",
     backendNetwork: "eko-electric",
@@ -713,7 +724,7 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     deliveryMethod: "Instant 20-digit meter token",
     quickAmountsNgn: ELECTRICITY_AMOUNTS,
     minAmountNgn: 500,
-    maxAmountNgn: 500000,
+    maxAmountNgn: 200000,
     plans: ELECTRICITY_PLANS,
     backendProduct: "electricity",
     backendNetwork: "abuja-electric",
@@ -953,30 +964,73 @@ export function getProductBySlug(slug: string): StoreProduct | undefined {
 
 export function resolveSlugFromLegacyQuery(
   product?: string,
-  network?: string
+  network?: string,
+  country?: CountryCode
 ): string | null {
   if (!product && !network) return null
+  const pool = country ? productsForCountry(country) : STORE_PRODUCTS
+  const matchesProduct = (item: StoreProduct) => {
+    if (!product) return true
+    if (product === "airtime" || product === "data") {
+      return item.subCategory === "telco"
+    }
+    return item.subCategory === product
+  }
   if (network) {
-    const byNetwork = STORE_PRODUCTS.find(
-      (item) => item.backendNetwork === network
+    const scoped = pool.find(
+      (item) => item.backendNetwork === network && matchesProduct(item)
     )
-    if (byNetwork) return byNetwork.slug
+    if (scoped) return scoped.slug
+    const fallback = STORE_PRODUCTS.find(
+      (item) => item.backendNetwork === network && matchesProduct(item)
+    )
+    if (fallback) return fallback.slug
   }
   switch (product) {
     case "airtime":
     case "data":
-      return "mtn-nigeria"
+      return (
+        pool.find((item) => item.subCategory === "telco")?.slug ?? "mtn-nigeria"
+      )
     case "electricity":
-      return "ikeja-electric"
+      return (
+        pool.find((item) => item.subCategory === "electricity")?.slug ??
+        "ikeja-electric"
+      )
     case "tv":
-      return "dstv"
+      return pool.find((item) => item.subCategory === "tv")?.slug ?? "dstv"
     case "esim":
-      return "esim-nigeria"
+      return (
+        pool.find((item) => item.subCategory === "esim")?.slug ?? "nigeria-esim"
+      )
     case "gift-card":
-      return "amazon"
+      return "amazon-gift-card"
     default:
       return null
   }
+}
+
+export function brandLabelForOrder(
+  product: Product,
+  network: Network,
+  currency?: string
+): string {
+  const expectedSub =
+    product === "airtime" || product === "data" ? "telco" : product
+  if (currency) {
+    const match = STORE_PRODUCTS.find(
+      (item) =>
+        productCurrency(item) === currency &&
+        item.backendNetwork === network &&
+        item.subCategory === expectedSub
+    )
+    if (match) return match.name
+  }
+  const fallback = STORE_PRODUCTS.find(
+    (item) =>
+      item.backendNetwork === network && item.subCategory === expectedSub
+  )
+  return fallback?.name ?? network
 }
 
 const MTN_PREFIXES = new Set([
@@ -1140,6 +1194,22 @@ export function validateNigerianPhone(raw: string): boolean {
   return digits.length === 10
 }
 
+const SHANNONS_PER_CKB = 100_000_000n
+const RATE_SCALE = 100_000_000n
+
+function ceilingDiv(numerator: bigint, denominator: bigint): bigint {
+  return (numerator + denominator - 1n) / denominator
+}
+
+function formatCkbFromShannons(shannons: bigint): string {
+  const whole = shannons / SHANNONS_PER_CKB
+  const frac = (shannons % SHANNONS_PER_CKB).toString().padStart(8, "0")
+  const trimmed = frac.slice(0, 4).replace(/0+$/, "")
+  return trimmed.length > 0
+    ? `${whole.toLocaleString("en-US")}.${trimmed}`
+    : whole.toLocaleString("en-US")
+}
+
 export function calculateQuote(
   amount: number,
   currency: CurrencyCode,
@@ -1148,26 +1218,29 @@ export function calculateQuote(
   const ngnPerCkb = rates.ngnPerCkb > 0 ? rates.ngnPerCkb : DEFAULT_NGN_PER_CKB
   const usdPerCkb =
     rates.usdPerCkb > 0 ? rates.usdPerCkb : ngnPerCkb / UNITS_PER_USD.NGN
-  const fee = faceFee(amount, currency)
-  const total = amount + fee
   const principalNgn = toNgn(amount, currency, { ngnPerCkb, usdPerCkb })
-  const totalNgn = toNgn(total, currency, { ngnPerCkb, usdPerCkb })
-  const amountCkbNum = totalNgn / ngnPerCkb
+  const feeNgn = Math.ceil(principalNgn * 0.02)
+  const totalNgn = principalNgn + feeNgn
+  const scaledRate = BigInt(Math.max(1, Math.round(ngnPerCkb * 1e8)))
+  const amountShannons = ceilingDiv(
+    BigInt(totalNgn) * SHANNONS_PER_CKB * RATE_SCALE,
+    scaledRate
+  )
+  const fee = currency === "NGN" ? feeNgn : exactFaceFee(amount)
+  const total = Number((amount + fee).toFixed(2))
   return {
     amount,
     fee,
     total,
     currency,
     amountNgn: principalNgn,
-    feeNgn: Math.max(0, totalNgn - principalNgn),
+    feeNgn,
     totalNgn,
     ngnPerCkb,
     usdPerCkb,
     fiatPerCkb:
       currency === "NGN" ? ngnPerCkb : usdPerCkb * UNITS_PER_USD[currency],
-    amountCkb: amountCkbNum.toLocaleString("en-US", {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }),
+    amountShannons: amountShannons.toString(),
+    amountCkb: formatCkbFromShannons(amountShannons),
   }
 }

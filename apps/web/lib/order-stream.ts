@@ -2,10 +2,15 @@ import { listenOrderEvents, type OrderEvent } from "@workspace/db/events"
 
 type Listener = (event: OrderEvent) => void
 
+const RECONNECT_BASE_MS = 2_000
+const RECONNECT_MAX_MS = 30_000
+
 class OrderEventHub {
   private readonly subscribers = new Map<string, Set<Listener>>()
   private connection: { close: () => Promise<void> } | null = null
   private connecting: Promise<void> | null = null
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null
+  private reconnectAttempt = 0
 
   subscribe(orderId: string, listener: Listener): () => void {
     let set = this.subscribers.get(orderId)
@@ -21,6 +26,10 @@ class OrderEventHub {
       current.delete(listener)
       if (current.size === 0) {
         this.subscribers.delete(orderId)
+      }
+      if (this.subscribers.size === 0 && this.reconnectTimer !== null) {
+        clearTimeout(this.reconnectTimer)
+        this.reconnectTimer = null
       }
     }
   }
@@ -61,9 +70,11 @@ class OrderEventHub {
     )
       .then((conn) => {
         this.connection = conn
+        this.reconnectAttempt = 0
       })
       .catch(() => {
         this.connection = null
+        this.scheduleReconnect()
       })
       .finally(() => {
         this.connecting = null
@@ -77,6 +88,22 @@ class OrderEventHub {
     if (conn !== null) {
       await conn.close().catch(() => undefined)
     }
+    this.scheduleReconnect()
+  }
+
+  private scheduleReconnect(): void {
+    if (this.subscribers.size === 0 || this.reconnectTimer !== null) return
+    const delay = Math.min(
+      RECONNECT_MAX_MS,
+      RECONNECT_BASE_MS * 2 ** Math.min(this.reconnectAttempt, 4)
+    )
+    this.reconnectAttempt += 1
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null
+      if (this.subscribers.size > 0) {
+        void this.ensureConnected()
+      }
+    }, delay)
   }
 }
 

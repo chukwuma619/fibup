@@ -7,22 +7,34 @@ import {
 
 import type { JobContext } from "../types.ts"
 
+const DRY_RUN_RETRY_COOLDOWN_MS = 60_000
+const MAX_COOLDOWN_ENTRIES = 500
+const dryRunRetryAfter = new Map<string, number>()
+
 export async function processDemoBuyer(ctx: JobContext): Promise<void> {
   const buyer = ctx.demoBuyerFiber
   if (buyer === undefined) return
 
+  const nowMs = ctx.now.getTime()
   const awaitingDryRun = await listAwaitingDryRun()
   for (const order of awaitingDryRun) {
     if (order.invoiceAddress === null) continue
+    const retryAt = dryRunRetryAfter.get(order.id)
+    if (retryAt !== undefined && nowMs < retryAt) continue
     try {
       const preview = await buyer.dryRunPayment(order.invoiceAddress)
+      dryRunRetryAfter.delete(order.id)
       await recordDemoDryRun(order.id, {
         feeShannons: preview.feeShannons,
         hops: preview.hopCount,
         now: ctx.now,
       })
     } catch {
-      // Routing preview is best-effort; invoice can still be paid directly.
+      if (dryRunRetryAfter.size >= MAX_COOLDOWN_ENTRIES) {
+        const oldest = dryRunRetryAfter.keys().next().value
+        if (oldest !== undefined) dryRunRetryAfter.delete(oldest)
+      }
+      dryRunRetryAfter.set(order.id, nowMs + DRY_RUN_RETRY_COOLDOWN_MS)
     }
   }
 

@@ -160,8 +160,7 @@ async function deadline(ctx: JobContext, order: WorkerOrder): Promise<void> {
   }
   if (
     finalOutcome.kind === "result" &&
-    finalOutcome.result.status === "failed" &&
-    order.providerStatus !== "purchasing"
+    finalOutcome.result.status === "failed"
   ) {
     await refundFailed(ctx, order, finalOutcome.result.ref)
     return

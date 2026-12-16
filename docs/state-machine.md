@@ -18,9 +18,10 @@ stateDiagram-v2
   purchasing --> refunding: Provider failed or invalid error
   purchasing --> reconciling: Hold deadline hit while vend still pending
   settling --> delivered: settle_invoice(preimage) -> Fiber Paid
-  settling --> refunded: Fiber already cancelled hold before settle
+  settling --> settling: Fiber expired/cancelled before settle (manual reconciliation)
   refunding --> refunded: cancel_invoice -> Fiber Cancelled
   reconciling --> reconciling: settle_invoice(preimage) -> Paid; requerying requestId
+  reconciling --> delivered: Late provider confirmation
 ```
 
 ## Worker Pass & Transition Rules

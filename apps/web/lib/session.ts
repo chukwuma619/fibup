@@ -1,12 +1,12 @@
 import { headers } from "next/headers"
 
-import { auth, type Session } from "./auth"
+import { getAuth, type Session } from "./auth"
 
 export type ServerUser = Session["user"]
 
 export async function getServerSession(): Promise<Session | null> {
   try {
-    return await auth.api.getSession({
+    return await getAuth().api.getSession({
       headers: await headers(),
     })
   } catch {

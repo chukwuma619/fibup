@@ -53,6 +53,7 @@ import { localPhoneDigits } from "@/lib/market-catalog"
 import {
   convertMoney,
   formatMoney,
+  formatMoneyPrecise,
   intlLocale,
   UNITS_PER_USD,
   type CountryCode,
@@ -104,6 +105,10 @@ export function ProductCheckout({
   const nativeCurrency = productCurrency(product)
   const money = (amount: number, currency: CurrencyCode = nativeCurrency) =>
     formatMoney(amount, currency, lang)
+  const moneyPrecise = (
+    amount: number,
+    currency: CurrencyCode = nativeCurrency
+  ) => formatMoneyPrecise(amount, currency, lang)
 
   const [savedRecipients, setSavedRecipients] = useState<
     SerializedSavedRecipient[]
@@ -125,7 +130,10 @@ export function ProductCheckout({
     product.plans?.find((p) => p.code === prefill.variation) ??
     product.plans?.[0]
 
-  const initialDenom = product.denominations?.[1] ?? product.denominations?.[0]
+  const initialDenom =
+    product.denominations?.find((d) => d.code === prefill.variation) ??
+    product.denominations?.[1] ??
+    product.denominations?.[0]
 
   const [selectedPlanCode, setSelectedPlanCode] = useState<string>(() => {
     if (product.subCategory === "telco") return initialDataPlan?.code ?? ""
@@ -535,17 +543,15 @@ export function ProductCheckout({
           {quote && (
             <div className="hidden flex-col gap-3 rounded-2xl border border-border/70 bg-card p-5 text-xs tabular-nums lg:flex">
               <div className="flex items-center justify-between">
-                <span className="text-muted-foreground">Face value</span>
+                <span className="text-muted-foreground">{dict.faceValue}</span>
                 <span className="font-medium text-foreground">
                   {money(quote.amount)}
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-muted-foreground">
-                  Fiber hold spread (2%)
-                </span>
+                <span className="text-muted-foreground">{dict.holdSpread}</span>
                 <span className="font-medium text-foreground">
-                  {money(quote.fee)}
+                  {moneyPrecise(quote.fee)}
                 </span>
               </div>
               {deliverInMinutes > 0 && (
@@ -559,14 +565,14 @@ export function ProductCheckout({
               <Separator />
               <div className="flex items-baseline justify-between gap-2">
                 <span className="text-sm font-semibold text-foreground">
-                  Total in Fiber CKB
+                  {dict.totalInCkb}
                 </span>
                 <div className="text-right">
                   <div className="font-mono text-lg font-bold text-foreground">
                     {quote.amountCkb} CKB
                   </div>
                   <div className="text-[11px] text-muted-foreground">
-                    {money(quote.total)}
+                    {moneyPrecise(quote.total)}
                     {displayCurrency !== nativeCurrency
                       ? ` · ${new Intl.NumberFormat(intlLocale(lang), {
                           style: "currency",
@@ -665,10 +671,10 @@ export function ProductCheckout({
                       value="airtime"
                       className="rounded-full px-5"
                     >
-                      Airtime
+                      {dict.airtimeTab}
                     </ToggleGroupItem>
                     <ToggleGroupItem value="data" className="rounded-full px-5">
-                      Data Bundle
+                      {dict.dataTab}
                     </ToggleGroupItem>
                   </ToggleGroup>
                 </Field>
@@ -921,7 +927,7 @@ export function ProductCheckout({
                       className="rounded-full"
                     >
                       <BookmarkPlusIcon data-icon="inline-start" />
-                      Save
+                      {dict.saveContact}
                     </Button>
                   )}
                 </div>
@@ -985,7 +991,7 @@ export function ProductCheckout({
                         disabled={!recipientValid || verifying}
                       >
                         {verifying && <Spinner data-icon="inline-start" />}
-                        Verify
+                        {dict.verifyRecipient}
                       </InputGroupButton>
                     </InputGroupAddon>
                   )}
@@ -1006,7 +1012,9 @@ export function ProductCheckout({
                           }}
                           className="rounded-full border border-border/70 bg-muted/40 px-2.5 py-0.5 font-mono transition-colors hover:bg-muted hover:text-foreground"
                         >
-                          Success ({SANDBOX_SUCCESS_PHONE})
+                          {country === "ng"
+                            ? `Success (${SANDBOX_SUCCESS_PHONE})`
+                            : `Sandbox success (${SANDBOX_SUCCESS_PHONE})`}
                         </button>
                         <button
                           type="button"
@@ -1016,7 +1024,9 @@ export function ProductCheckout({
                           }}
                           className="rounded-full border border-border/70 bg-muted/40 px-2.5 py-0.5 font-mono transition-colors hover:bg-muted hover:text-foreground"
                         >
-                          Auto-refund (08099999999)
+                          {country === "ng"
+                            ? "Auto-refund (08099999999)"
+                            : "Sandbox refund (08099999999)"}
                         </button>
                         {country === "ng" && (
                           <button
@@ -1127,6 +1137,7 @@ export function ProductCheckout({
               {showSaveBox && (
                 <div className="fibup-enter flex items-center gap-2 rounded-2xl border bg-muted/40 p-2.5">
                   <Input
+                    aria-label="Contact name"
                     placeholder="Name (e.g. Mom's MTN)"
                     value={saveLabel}
                     onChange={(e) => setSaveLabel(e.target.value)}
@@ -1212,7 +1223,7 @@ export function ProductCheckout({
               <div className="flex items-center justify-between rounded-2xl border border-border/70 bg-card px-4 py-3 text-xs text-muted-foreground tabular-nums lg:hidden">
                 <span>{fill(dict.ckbRate, { rate: formattedCkbRate })}</span>
                 <span className="font-mono font-semibold text-foreground">
-                  {quote.amountCkb} CKB ({money(quote.total)})
+                  {quote.amountCkb} CKB ({moneyPrecise(quote.total)})
                 </span>
               </div>
             )}
@@ -1248,7 +1259,7 @@ export function ProductCheckout({
                   className="fibup-press h-12 rounded-full px-6 text-sm"
                 >
                   <UsersIcon data-icon="inline-start" />
-                  Ask family to pay
+                  {dict.askFamilyPay}
                 </Button>
               )}
             </div>

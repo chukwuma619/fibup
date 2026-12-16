@@ -1,4 +1,10 @@
+import { existsSync, readFileSync } from "node:fs"
+import { dirname, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
+
 import type { NextConfig } from "next"
+
+loadRepoEnv()
 
 const nextConfig: NextConfig = {
   output: "standalone",
@@ -25,3 +31,24 @@ const nextConfig: NextConfig = {
 }
 
 export default nextConfig
+
+function loadRepoEnv(): void {
+  const path = resolve(dirname(fileURLToPath(import.meta.url)), "../../.env")
+  if (!existsSync(path)) return
+  for (const line of readFileSync(path, "utf8").split("\n")) {
+    const trimmed = line.trim()
+    if (trimmed.length === 0 || trimmed.startsWith("#")) continue
+    const eq = trimmed.indexOf("=")
+    if (eq <= 0) continue
+    const key = trimmed.slice(0, eq).trim()
+    if (Object.hasOwn(process.env, key)) continue
+    let value = trimmed.slice(eq + 1).trim()
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1)
+    }
+    process.env[key] = value
+  }
+}

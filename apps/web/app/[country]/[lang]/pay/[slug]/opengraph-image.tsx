@@ -1,8 +1,10 @@
 import { ImageResponse } from "next/og"
 import { getPayRequestBySlug } from "@workspace/db/web"
-import { operatorLabel } from "@workspace/providers/catalog"
 
 import { formatMoney, isCurrency, isLanguage } from "@/lib/markets"
+import { brandLabelForOrder } from "@/lib/store-catalog"
+
+export const alt = "Fibup Pay-for-Me Request"
 
 export const size = {
   width: 1200,
@@ -11,6 +13,18 @@ export const size = {
 
 export const contentType = "image/png"
 
+function maskRecipient(raw: string): string {
+  const trimmed = raw.trim()
+  const atIndex = trimmed.indexOf("@")
+  if (atIndex > 0) {
+    const local = trimmed.slice(0, atIndex)
+    const domain = trimmed.slice(atIndex)
+    return `${local.slice(0, 2)}***${domain}`
+  }
+  if (trimmed.length <= 6) return "***"
+  return `${trimmed.slice(0, 4)}***${trimmed.slice(-4)}`
+}
+
 export default async function PayRequestOgImage({
   params,
 }: {
@@ -18,7 +32,12 @@ export default async function PayRequestOgImage({
 }) {
   const { slug, lang } = await params
   const language = isLanguage(lang) ? lang : "en"
-  const found = await getPayRequestBySlug(slug)
+  let found: Awaited<ReturnType<typeof getPayRequestBySlug>>
+  try {
+    found = await getPayRequestBySlug(slug)
+  } catch {
+    found = null
+  }
   const req = found?.request
 
   return new ImageResponse(
@@ -42,33 +61,40 @@ export default async function PayRequestOgImage({
           justifyContent: "space-between",
         }}
       >
-        <div style={{ fontSize: 30, fontWeight: 700, color: "#34d399" }}>
+        <div
+          style={{
+            display: "flex",
+            fontSize: 30,
+            fontWeight: 700,
+            color: "#34d399",
+          }}
+        >
           Fibup · Pay-for-Me over Fiber
         </div>
-        <div style={{ fontSize: 22, color: "#9ca3af" }}>
+        <div style={{ display: "flex", fontSize: 22, color: "#9ca3af" }}>
           Pay-on-Delivery · Auto-Refund Guarantee
         </div>
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
-        <div style={{ fontSize: 56, fontWeight: 700 }}>
+        <div style={{ display: "flex", fontSize: 56, fontWeight: 700 }}>
           {req
             ? `${req.requesterName} needs ${formatMoney(req.amount, isCurrency(req.currency) ? req.currency : "NGN", language)}`
             : "Fibup Family Top-Up Request"}
         </div>
-        <div style={{ fontSize: 32, color: "#d1fae5" }}>
+        <div style={{ display: "flex", fontSize: 32, color: "#d1fae5" }}>
           {req
-            ? `${operatorLabel(req.network)} · ${req.product.toUpperCase()} · ${req.recipient}`
+            ? `${brandLabelForOrder(req.product, req.network, req.currency)} · ${req.product.toUpperCase()} · ${maskRecipient(req.recipient)}`
             : "Airtime, Data, Electricity & TV"}
         </div>
         {req?.note ? (
-          <div style={{ fontSize: 26, color: "#9ca3af" }}>
-            &ldquo;{req.note}&rdquo;
+          <div style={{ display: "flex", fontSize: 26, color: "#9ca3af" }}>
+            {`“${req.note}”`}
           </div>
         ) : null}
       </div>
 
-      <div style={{ fontSize: 22, color: "#6ee7b7" }}>
+      <div style={{ display: "flex", fontSize: 22, color: "#6ee7b7" }}>
         Fiber hold invoice settles only after delivery confirms · Preimage proof
         on receipt
       </div>

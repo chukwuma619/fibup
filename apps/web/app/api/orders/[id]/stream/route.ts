@@ -26,21 +26,32 @@ export async function GET(
 
   const encoder = new TextEncoder()
   const hub = getOrderEventHub()
+  let cleanup = () => {}
 
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       let closed = false
       let lastStamp = ""
-      let unsubscribe = () => {}
 
       const closeStream = () => {
         if (closed) return
         closed = true
-        unsubscribe()
+        cleanup()
         try {
           controller.close()
         } catch {
           // Stream may already be closed by peer abort.
+        }
+      }
+
+      const enqueueSafe = (chunk: string): boolean => {
+        if (closed) return false
+        try {
+          controller.enqueue(encoder.encode(chunk))
+          return true
+        } catch {
+          closeStream()
+          return false
         }
       }
 
@@ -53,9 +64,11 @@ export async function GET(
           return TERMINAL_STATUSES.has(payload.status)
         }
         lastStamp = stamp
-        controller.enqueue(
-          encoder.encode(`event: order\ndata: ${JSON.stringify(payload)}\n\n`)
-        )
+        if (
+          !enqueueSafe(`event: order\ndata: ${JSON.stringify(payload)}\n\n`)
+        ) {
+          return true
+        }
         if (TERMINAL_STATUSES.has(payload.status)) {
           closeStream()
           return true
@@ -91,17 +104,20 @@ export async function GET(
       }, 4_000)
       const pingTimer = setInterval(() => {
         if (!closed) {
-          controller.enqueue(encoder.encode(": keepalive\n\n"))
+          enqueueSafe(": keepalive\n\n")
         }
       }, 15_000)
 
-      unsubscribe = () => {
+      cleanup = () => {
         unsubHub()
         clearInterval(pollTimer)
         clearInterval(pingTimer)
       }
 
       request.signal.addEventListener("abort", closeStream, { once: true })
+    },
+    cancel() {
+      cleanup()
     },
   })
 

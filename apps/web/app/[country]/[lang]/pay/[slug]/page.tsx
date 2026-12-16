@@ -1,8 +1,11 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { freshPriceTick, getPayRequestBySlug } from "@workspace/db/web"
+import {
+  freshPriceTick,
+  getPayRequestBySlug,
+  latestPriceTick,
+} from "@workspace/db/web"
 import { lockQuote } from "@workspace/pricing"
-import { operatorLabel } from "@workspace/providers/catalog"
 
 import { PayLinkCheckout } from "@/components/pay/pay-link-checkout"
 import { Button } from "@/components/ui/button"
@@ -20,6 +23,7 @@ import {
   serializeOrder,
   serializePayRequest,
 } from "@/lib/serialize"
+import { brandLabelForOrder } from "@/lib/store-catalog"
 
 export const dynamic = "force-dynamic"
 
@@ -30,7 +34,12 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug, lang } = await params
   const language = isLanguage(lang) ? lang : "en"
-  const found = await getPayRequestBySlug(slug)
+  let found: Awaited<ReturnType<typeof getPayRequestBySlug>>
+  try {
+    found = await getPayRequestBySlug(slug)
+  } catch {
+    found = null
+  }
   if (found === null) {
     return { title: "Family Request Not Found" }
   }
@@ -40,10 +49,11 @@ export async function generateMetadata({
     isCurrency(req.currency) ? req.currency : "NGN",
     language
   )
-  const title = `${req.requesterName} requests ${face} ${operatorLabel(req.network)} ${req.product}`
+  const brand = brandLabelForOrder(req.product, req.network, req.currency)
+  const title = `${req.requesterName} requests ${face} ${brand} ${req.product}`
   const description =
     req.note ||
-    `Cover ${face} (${operatorLabel(req.network)}) paid in CKB over Nervos Fiber hold invoices — auto-refunds if delivery fails.`
+    `Cover ${face} (${brand}) paid in CKB over Nervos Fiber hold invoices — auto-refunds if delivery fails.`
 
   return {
     title,
@@ -64,10 +74,21 @@ export default async function PaySlugPage({
   const { country: cParam, lang: lParam, slug } = await params
   const country = isCountry(cParam) ? cParam : "ng"
   const lang = isLanguage(lParam) ? lParam : "en"
-  const [found, tick] = await Promise.all([
-    getPayRequestBySlug(slug),
-    freshPriceTick(new Date()),
-  ])
+  let found: Awaited<ReturnType<typeof getPayRequestBySlug>>
+  let tick: Awaited<ReturnType<typeof freshPriceTick>> = null
+  try {
+    const now = new Date()
+    const [reqFound, fresh, latest] = await Promise.all([
+      getPayRequestBySlug(slug),
+      freshPriceTick(now),
+      latestPriceTick(),
+    ])
+    found = reqFound
+    tick = fresh ?? latest
+  } catch {
+    found = null
+  }
+
   if (found === null) {
     return (
       <main className="mx-auto max-w-lg px-4 py-16">
@@ -91,30 +112,41 @@ export default async function PaySlugPage({
 
   let quoteCkb: string | null = null
   let ngnPerCkb: number | null = null
+  let usdPerCkb: number | null = null
   if (tick !== null) {
-    const amountNgn = toNgn(found.request.amount, found.request.currency, {
-      ngnPerCkb: tick.coingeckoNgn,
-      usdPerCkb: tick.coingeckoUsd,
-    })
-    const locked = lockQuote({
-      amountNgn,
-      tick: {
-        coingeckoUsd: tick.coingeckoUsd,
-        coingeckoNgn: tick.coingeckoNgn,
-        binanceCkbUsdt: tick.binanceCkbUsdt,
-        fetchedAt: tick.fetchedAt,
-      },
-    })
-    quoteCkb = formatShannonsToCkb(locked.amountShannons)
-    ngnPerCkb = locked.ngnPerCkb
+    try {
+      const amountNgn = toNgn(found.request.amount, found.request.currency, {
+        ngnPerCkb: tick.coingeckoNgn,
+        usdPerCkb: tick.coingeckoUsd,
+      })
+      const locked = lockQuote({
+        amountNgn,
+        tick: {
+          coingeckoUsd: tick.coingeckoUsd,
+          coingeckoNgn: tick.coingeckoNgn,
+          binanceCkbUsdt: tick.binanceCkbUsdt,
+          fetchedAt: tick.fetchedAt,
+        },
+      })
+      quoteCkb = formatShannonsToCkb(locked.amountShannons)
+      ngnPerCkb = locked.ngnPerCkb
+      usdPerCkb = tick.coingeckoUsd
+    } catch {
+      quoteCkb = null
+    }
   }
+
+  const sanitizedLatest = found.latestOrder
+    ? { ...serializeOrder(found.latestOrder), providerToken: null }
+    : null
 
   return (
     <PayLinkCheckout
       payRequest={serializePayRequest(found.request)}
-      latestOrder={found.latestOrder ? serializeOrder(found.latestOrder) : null}
+      latestOrder={sanitizedLatest}
       quoteCkb={quoteCkb}
       ngnPerCkb={ngnPerCkb}
+      usdPerCkb={usdPerCkb}
     />
   )
 }

@@ -32,13 +32,15 @@ import {
   toPublicOrder,
 } from "../mappers.ts"
 import {
+  ACTIVE_HOLD_STATUSES,
+  DEMO_PAY_MAX_PER_PAYER,
   MAX_OPEN_ANONYMOUS_HOLDS,
   MAX_OPEN_HOLDS_PER_PAYER,
   MAX_OPEN_HOLDS_PER_RECIPIENT,
   MAX_ORDER_AMOUNT_NGN,
-  OPEN_HOLD_STATUSES,
 } from "../limits.ts"
 import { orders, priceTicks, type FiberAsset } from "../schema/index.ts"
+import type { Database } from "../client.ts"
 import type { NewOrder, PublicOrder } from "../types.ts"
 
 export const MAX_SCHEDULE_LEAD_MS = 50 * 60 * 1_000
@@ -135,68 +137,73 @@ export async function createOrder(
     throw new OrderConflict("quote has already expired")
   }
 
-  await assertOpenHoldCapacity({
-    userId: input.userId,
-    recipient: target.recipient,
-  })
-
   const capabilityToken = newCapabilityToken()
   // Name only the columns fibup_web may insert. Drizzle's insert lists every
   // column as DEFAULT, and Postgres then rejects the statement because the
   // website role cannot write Fiber secret columns.
-  const inserted = await getDb().execute<{ id: string }>(sql`
-    insert into ${orders} (
-      ${columnIdent(orders.capabilityTokenHash)},
-      ${columnIdent(orders.userId)},
-      ${columnIdent(orders.payRequestId)},
-      ${columnIdent(orders.deliverAt)},
-      ${columnIdent(orders.asset)},
-      ${columnIdent(orders.product)},
-      ${columnIdent(orders.network)},
-      ${columnIdent(orders.recipient)},
-      ${columnIdent(orders.variationCode)},
-      ${columnIdent(orders.currency)},
-      ${columnIdent(orders.amount)},
-      ${columnIdent(orders.fee)},
-      ${columnIdent(orders.amountNgn)},
-      ${columnIdent(orders.feeNgn)},
-      ${columnIdent(orders.spread)},
-      ${columnIdent(orders.ngnPerCkb)},
-      ${columnIdent(orders.amountShannons)},
-      ${columnIdent(orders.priceTickId)},
-      ${columnIdent(orders.quotedAt)},
-      ${columnIdent(orders.quoteExpiresAt)},
-      ${columnIdent(orders.provider)},
-      ${columnIdent(orders.createdAt)},
-      ${columnIdent(orders.updatedAt)}
-    ) values (
-      ${hashCapabilityToken(capabilityToken)},
-      ${input.userId ?? null},
-      ${input.payRequestId ?? null},
-      ${deliverAt},
-      ${asset},
-      ${target.product},
-      ${target.network},
-      ${target.recipient},
-      ${target.variationCode ?? null},
-      ${input.currency},
-      ${input.amount},
-      ${input.fee},
-      ${quote.amountNgn},
-      ${quote.feeNgn},
-      ${quote.spread},
-      ${quote.ngnPerCkb},
-      ${quote.amountShannons.toString()},
-      ${stored.id},
-      ${quote.quotedAt},
-      ${quote.quoteExpiresAt},
-      ${provider},
-      ${now},
-      ${now}
-    )
-    returning ${columnIdent(orders.id)}
-  `)
-  const insertedId = insertedOrderId(inserted)
+  const insertedId = await getDb().transaction(async (tx) => {
+    await lockHoldBuckets(tx, {
+      userId: input.userId,
+      recipient: target.recipient,
+    })
+    await assertOpenHoldCapacity(tx, {
+      userId: input.userId,
+      recipient: target.recipient,
+    })
+    const inserted = await tx.execute<{ id: string }>(sql`
+      insert into ${orders} (
+        ${columnIdent(orders.capabilityTokenHash)},
+        ${columnIdent(orders.userId)},
+        ${columnIdent(orders.payRequestId)},
+        ${columnIdent(orders.deliverAt)},
+        ${columnIdent(orders.asset)},
+        ${columnIdent(orders.product)},
+        ${columnIdent(orders.network)},
+        ${columnIdent(orders.recipient)},
+        ${columnIdent(orders.variationCode)},
+        ${columnIdent(orders.currency)},
+        ${columnIdent(orders.amount)},
+        ${columnIdent(orders.fee)},
+        ${columnIdent(orders.amountNgn)},
+        ${columnIdent(orders.feeNgn)},
+        ${columnIdent(orders.spread)},
+        ${columnIdent(orders.ngnPerCkb)},
+        ${columnIdent(orders.amountShannons)},
+        ${columnIdent(orders.priceTickId)},
+        ${columnIdent(orders.quotedAt)},
+        ${columnIdent(orders.quoteExpiresAt)},
+        ${columnIdent(orders.provider)},
+        ${columnIdent(orders.createdAt)},
+        ${columnIdent(orders.updatedAt)}
+      ) values (
+        ${hashCapabilityToken(capabilityToken)},
+        ${input.userId ?? null},
+        ${input.payRequestId ?? null},
+        ${deliverAt},
+        ${asset},
+        ${target.product},
+        ${target.network},
+        ${target.recipient},
+        ${target.variationCode ?? null},
+        ${input.currency},
+        ${input.amount},
+        ${input.fee},
+        ${quote.amountNgn},
+        ${quote.feeNgn},
+        ${quote.spread},
+        ${quote.ngnPerCkb},
+        ${quote.amountShannons.toString()},
+        ${stored.id},
+        ${quote.quotedAt},
+        ${quote.quoteExpiresAt},
+        ${provider},
+        ${now},
+        ${now}
+      )
+      returning ${columnIdent(orders.id)}
+    `)
+    return insertedOrderId(inserted)
+  })
   if (insertedId === undefined) {
     throw new OrderConflict("order insert returned no row")
   }
@@ -299,41 +306,72 @@ export async function requestDemoPay(
   }
 
   const windowStart = new Date(now.getTime() - DEMO_PAY_WINDOW_MS)
-  const counts = await getDb()
-    .select({ value: count() })
-    .from(orders)
-    .where(
-      and(
-        isNotNull(orders.demoPayRequestedAt),
-        gte(orders.demoPayRequestedAt, windowStart)
-      )
-    )
-  if (Number(counts[0]?.value ?? 0) >= DEMO_PAY_MAX_PER_WINDOW) {
-    return {
-      ok: false,
-      status: 429,
-      message:
-        "Demo buyer wallet is busy (rate limit reached). Pay with Fiber Studio or try again in a few minutes.",
-    }
-  }
+  const bucketUserId = order.userId ?? auth.userId?.trim() ?? null
 
-  const updated = await getDb()
-    .update(orders)
-    .set({
-      demoPayStatus: "requested",
-      demoPayRequestedAt: now,
-      demoPayError: null,
-      updatedAt: now,
-    })
-    .where(
-      and(
-        eq(orders.id, id),
-        eq(orders.status, "awaiting_payment"),
-        eq(orders.demoPayStatus, "none")
+  const outcome = await getDb().transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(904201)`)
+    const counts = await tx
+      .select({ value: count() })
+      .from(orders)
+      .where(
+        and(
+          isNotNull(orders.demoPayRequestedAt),
+          gte(orders.demoPayRequestedAt, windowStart)
+        )
       )
-    )
-    .returning(publicOrderColumns)
-  const row = updated[0]
+    if (Number(counts[0]?.value ?? 0) >= DEMO_PAY_MAX_PER_WINDOW) {
+      return {
+        ok: false as const,
+        status: 429 as const,
+        message:
+          "Demo buyer wallet is busy (rate limit reached). Pay with Fiber Studio or try again in a few minutes.",
+      }
+    }
+
+    const payerCounts = await tx
+      .select({ value: count() })
+      .from(orders)
+      .where(
+        and(
+          bucketUserId !== null
+            ? eq(orders.userId, bucketUserId)
+            : isNull(orders.userId),
+          isNotNull(orders.demoPayRequestedAt),
+          gte(orders.demoPayRequestedAt, windowStart)
+        )
+      )
+    if (Number(payerCounts[0]?.value ?? 0) >= DEMO_PAY_MAX_PER_PAYER) {
+      return {
+        ok: false as const,
+        status: 429 as const,
+        message:
+          "You have reached the hosted demo wallet limit for now. Pay from your own Fiber wallet or try again in a few minutes.",
+      }
+    }
+
+    const updated = await tx
+      .update(orders)
+      .set({
+        demoPayStatus: "requested",
+        demoPayRequestedAt: now,
+        demoPayError: null,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(orders.id, id),
+          eq(orders.status, "awaiting_payment"),
+          eq(orders.demoPayStatus, "none")
+        )
+      )
+      .returning(publicOrderColumns)
+    return { ok: true as const, row: updated[0] }
+  })
+
+  if (!outcome.ok) {
+    return outcome
+  }
+  const row = outcome.row
   if (row === undefined) {
     const refreshed = await readOrderAuthorized(id, auth)
     if (refreshed !== null) return { ok: true, order: refreshed }
@@ -347,19 +385,44 @@ export async function requestDemoPay(
   return { ok: true, order: toPublicOrder(row) }
 }
 
-async function assertOpenHoldCapacity(input: {
-  userId?: string
-  recipient: string
-}): Promise<void> {
+type DbExecutor = Pick<Database, "select" | "execute">
+
+function lockKey32(value: string): number {
+  let hash = 2166136261
+  for (let i = 0; i < value.length; i += 1) {
+    hash ^= value.charCodeAt(i)
+    hash = Math.imul(hash, 16777619)
+  }
+  return hash | 0
+}
+
+async function lockHoldBuckets(
+  db: DbExecutor,
+  input: { userId?: string; recipient: string }
+): Promise<void> {
+  const payerKey = input.userId?.trim() ? `user:${input.userId.trim()}` : "anon"
+  const recipientKey = `${payerKey}:recipient:${input.recipient}`
+  await db.execute(
+    sql`SELECT pg_advisory_xact_lock(1, ${lockKey32(payerKey)}), pg_advisory_xact_lock(2, ${lockKey32(recipientKey)})`
+  )
+}
+
+async function assertOpenHoldCapacity(
+  db: DbExecutor,
+  input: {
+    userId?: string
+    recipient: string
+  }
+): Promise<void> {
   const payerId = input.userId?.trim() ?? ""
   if (payerId.length > 0) {
-    const payer = await getDb()
+    const payer = await db
       .select({ value: count() })
       .from(orders)
       .where(
         and(
           eq(orders.userId, payerId),
-          inArray(orders.status, [...OPEN_HOLD_STATUSES])
+          inArray(orders.status, [...ACTIVE_HOLD_STATUSES])
         )
       )
     if (Number(payer[0]?.value ?? 0) >= MAX_OPEN_HOLDS_PER_PAYER) {
@@ -368,13 +431,13 @@ async function assertOpenHoldCapacity(input: {
       )
     }
   } else {
-    const anonymous = await getDb()
+    const anonymous = await db
       .select({ value: count() })
       .from(orders)
       .where(
         and(
           isNull(orders.userId),
-          inArray(orders.status, [...OPEN_HOLD_STATUSES])
+          inArray(orders.status, [...ACTIVE_HOLD_STATUSES])
         )
       )
     if (Number(anonymous[0]?.value ?? 0) >= MAX_OPEN_ANONYMOUS_HOLDS) {
@@ -384,13 +447,14 @@ async function assertOpenHoldCapacity(input: {
     }
   }
 
-  const recipient = await getDb()
+  const recipient = await db
     .select({ value: count() })
     .from(orders)
     .where(
       and(
+        payerId.length > 0 ? eq(orders.userId, payerId) : isNull(orders.userId),
         eq(orders.recipient, input.recipient),
-        inArray(orders.status, [...OPEN_HOLD_STATUSES])
+        inArray(orders.status, [...ACTIVE_HOLD_STATUSES])
       )
     )
   if (Number(recipient[0]?.value ?? 0) >= MAX_OPEN_HOLDS_PER_RECIPIENT) {

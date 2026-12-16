@@ -34,6 +34,8 @@ export type MockProviderOptions = {
  * so a real Fiber hold invoice can settle or refund on testnet.
  * A stored purchase is replayed by requery, including timeout and empty body.
  */
+const MAX_CACHED_PURCHASES = 1000
+
 export class MockProvider implements Provider {
   readonly name = "mock" as const
   private readonly purchases = new Map<string, TopupRequest>()
@@ -64,7 +66,7 @@ export class MockProvider implements Provider {
       }
       return this.finish(existing)
     }
-    this.purchases.set(requestId, normalized)
+    this.cachePurchase(requestId, normalized)
     return this.finish(normalized)
   }
 
@@ -75,13 +77,26 @@ export class MockProvider implements Provider {
       const recovered = await this.resolveRequest(id)
       if (recovered !== null) {
         existing = normalizeTopup({ ...recovered, requestId: id })
-        this.purchases.set(id, existing)
+        this.cachePurchase(id, existing)
       }
     }
     if (existing === undefined) {
       throw new ProviderError("request id is unknown", "invalid")
     }
     return this.finish(existing)
+  }
+
+  private cachePurchase(requestId: string, request: TopupRequest): void {
+    if (
+      !this.purchases.has(requestId) &&
+      this.purchases.size >= MAX_CACHED_PURCHASES
+    ) {
+      const oldestKey = this.purchases.keys().next().value
+      if (oldestKey !== undefined) {
+        this.purchases.delete(oldestKey)
+      }
+    }
+    this.purchases.set(requestId, request)
   }
 
   async verifyRecipient(

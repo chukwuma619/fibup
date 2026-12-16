@@ -15,6 +15,8 @@ export async function GET(
   }
   return Response.json({
     payRequest: serializePayRequest(found.request),
-    latestOrder: found.latestOrder ? serializeOrder(found.latestOrder) : null,
+    latestOrder: found.latestOrder
+      ? { ...serializeOrder(found.latestOrder), providerToken: null }
+      : null,
   })
 }

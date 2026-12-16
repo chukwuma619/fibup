@@ -90,9 +90,9 @@ try {
         apiKey: config.coinGeckoApiKey,
         now: new Date(),
       })
-      if (price.status === "stale") {
+      if (price.status === "stale" && price.error !== undefined) {
         console.error(
-          `cached price is too old; quotes stay closed (${price.error ?? "unknown error"})`
+          `cached price is too old; quotes stay closed (${price.error})`
         )
       } else if (price.error !== undefined) {
         console.warn(`price poll failed; using cached tick: ${price.error}`)
