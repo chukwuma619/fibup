@@ -5,7 +5,11 @@ import type {
   PublicOrder,
   SavedRecipient,
 } from "@workspace/db/web"
-import { SHANNONS_PER_CKB } from "@workspace/pricing"
+import {
+  SHANNONS_PER_CKB,
+  fromMinorUnits,
+  type LiveRates,
+} from "@workspace/pricing"
 
 export type SerializedOrder = {
   id: string
@@ -21,8 +25,9 @@ export type SerializedOrder = {
   currency: string
   amount: number
   fee: number
-  amountNgn: number
-  feeNgn: number
+  amountMinor: number
+  feeMinor: number
+  amountUsdCents: number
   spread: number
   fiatPerCkb: number
   amountShannons: string
@@ -56,13 +61,8 @@ export type SerializedOrder = {
 export type SerializedPriceTick = {
   id: string
   coingeckoUsd: number
-  coingeckoNgn: number
-  coingeckoGhs: number
-  coingeckoKes: number
-  coingeckoGbp: number
-  coingeckoEur: number
   binanceCkbUsdt: number
-  impliedBinanceNgn: number
+  rates: LiveRates
   fetchedAt: string
 }
 
@@ -86,6 +86,7 @@ export type SerializedSavedRecipient = {
   variationCode: string | null
   currency: string
   defaultAmount: number | null
+  defaultAmountMinor: number | null
   createdAt: string
 }
 
@@ -100,6 +101,7 @@ export type SerializedPayRequest = {
   variationCode: string | null
   currency: string
   amount: number
+  amountMinor: number
   latestOrderId: string | null
   fulfilledAt: string | null
   createdAt: string
@@ -154,10 +156,11 @@ export function serializeOrder(order: PublicOrder): SerializedOrder {
     recipient: order.recipient,
     variationCode: order.variationCode,
     currency: order.currency,
-    amount: order.amount,
-    fee: order.fee,
-    amountNgn: order.amountNgn,
-    feeNgn: order.feeNgn,
+    amount: fromMinorUnits(order.amountMinor),
+    fee: fromMinorUnits(order.feeMinor),
+    amountMinor: order.amountMinor,
+    feeMinor: order.feeMinor,
+    amountUsdCents: order.amountUsdCents,
     spread: order.spread,
     fiatPerCkb: order.fiatPerCkb,
     amountShannons: order.amountShannons.toString(),
@@ -193,13 +196,8 @@ export function serializePriceTick(tick: PriceTick): SerializedPriceTick {
   return {
     id: tick.id,
     coingeckoUsd: tick.coingeckoUsd,
-    coingeckoNgn: tick.coingeckoNgn,
-    coingeckoGhs: tick.coingeckoGhs,
-    coingeckoKes: tick.coingeckoKes,
-    coingeckoGbp: tick.coingeckoGbp,
-    coingeckoEur: tick.coingeckoEur,
     binanceCkbUsdt: tick.binanceCkbUsdt,
-    impliedBinanceNgn: tick.impliedBinanceNgn,
+    rates: tick.rates,
     fetchedAt: tick.fetchedAt.toISOString(),
   }
 }
@@ -230,7 +228,11 @@ export function serializeSavedRecipient(
     recipient: item.recipient,
     variationCode: item.variationCode,
     currency: item.currency,
-    defaultAmount: item.defaultAmount,
+    defaultAmount:
+      item.defaultAmountMinor !== null
+        ? fromMinorUnits(item.defaultAmountMinor)
+        : null,
+    defaultAmountMinor: item.defaultAmountMinor,
     createdAt: item.createdAt.toISOString(),
   }
 }
@@ -246,7 +248,8 @@ export function serializePayRequest(item: PayRequest): SerializedPayRequest {
     recipient: item.recipient,
     variationCode: item.variationCode,
     currency: item.currency,
-    amount: item.amount,
+    amount: fromMinorUnits(item.amountMinor),
+    amountMinor: item.amountMinor,
     latestOrderId: item.latestOrderId,
     fulfilledAt: item.fulfilledAt?.toISOString() ?? null,
     createdAt: item.createdAt.toISOString(),

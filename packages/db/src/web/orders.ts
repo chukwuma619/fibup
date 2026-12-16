@@ -11,7 +11,7 @@ import {
   sql,
 } from "drizzle-orm"
 
-import { lockCurrencyQuote } from "@workspace/pricing"
+import { lockMinorQuote } from "@workspace/pricing"
 import {
   isFiatCurrency,
   normalizeTarget,
@@ -28,6 +28,7 @@ import {
   hashCapabilityToken,
   isUuid,
   newCapabilityToken,
+  priceSourcesFromTick,
   toPriceTick,
   toPublicOrder,
 } from "../mappers.ts"
@@ -37,7 +38,8 @@ import {
   MAX_OPEN_ANONYMOUS_HOLDS,
   MAX_OPEN_HOLDS_PER_PAYER,
   MAX_OPEN_HOLDS_PER_RECIPIENT,
-  MAX_ORDER_AMOUNT_NGN,
+  MAX_ORDER_AMOUNT_USD,
+  MAX_ORDER_AMOUNT_USD_CENTS,
   OPEN_HOLD_STATUSES,
 } from "../limits.ts"
 import {
@@ -92,23 +94,12 @@ export async function createOrder(
     throw new OrderConflict("currency must be NGN, GHS, KES, GBP, EUR, or USD")
   }
   if (
-    !Number.isSafeInteger(input.amount) ||
-    input.amount <= 0 ||
-    input.amount > MAX_PG_INT ||
-    !Number.isSafeInteger(input.fee) ||
-    input.fee < 0 ||
-    input.fee > MAX_PG_INT
+    !Number.isSafeInteger(input.amountMinor) ||
+    input.amountMinor <= 0 ||
+    input.amountMinor > MAX_PG_INT
   ) {
     throw new OrderConflict(
-      "amount and fee must be whole numbers in the face currency"
-    )
-  }
-  if (input.currency === "NGN" && input.amount !== input.amountNgn) {
-    throw new OrderConflict("NGN order amount must match amountNgn")
-  }
-  if (input.amountNgn > MAX_ORDER_AMOUNT_NGN) {
-    throw new OrderConflict(
-      `amountNgn exceeds the maximum order of ₦${MAX_ORDER_AMOUNT_NGN.toLocaleString("en-NG")}`
+      "amountMinor must be a positive integer in minor currency units"
     )
   }
   const normalizedUserId = input.userId?.trim() || undefined
@@ -153,24 +144,15 @@ export async function createOrder(
     }
     stored = toPriceTick(tick)
   }
-  const quote = lockCurrencyQuote({
-    amount: input.amount,
+  const quote = lockMinorQuote({
+    amountMinor: input.amountMinor,
     currency: input.currency,
-    tick: {
-      coingeckoUsd: stored.coingeckoUsd,
-      coingeckoNgn: stored.coingeckoNgn,
-      coingeckoGhs: stored.coingeckoGhs,
-      coingeckoKes: stored.coingeckoKes,
-      coingeckoGbp: stored.coingeckoGbp,
-      coingeckoEur: stored.coingeckoEur,
-      binanceCkbUsdt: stored.binanceCkbUsdt,
-      fetchedAt: stored.fetchedAt,
-    },
+    tick: priceSourcesFromTick(stored),
     quotedAt,
   })
-  if (quote.amountNgn > MAX_ORDER_AMOUNT_NGN) {
+  if (quote.amountUsdCents > MAX_ORDER_AMOUNT_USD_CENTS) {
     throw new OrderConflict(
-      `amountNgn exceeds the maximum order of ₦${MAX_ORDER_AMOUNT_NGN.toLocaleString("en-NG")}`
+      `Order exceeds the maximum amount of $${MAX_ORDER_AMOUNT_USD}`
     )
   }
   if (quote.quoteExpiresAt.getTime() <= now.getTime()) {
@@ -239,10 +221,9 @@ export async function createOrder(
         ${columnIdent(orders.recipient)},
         ${columnIdent(orders.variationCode)},
         ${columnIdent(orders.currency)},
-        ${columnIdent(orders.amount)},
-        ${columnIdent(orders.fee)},
-        ${columnIdent(orders.amountNgn)},
-        ${columnIdent(orders.feeNgn)},
+        ${columnIdent(orders.amountMinor)},
+        ${columnIdent(orders.feeMinor)},
+        ${columnIdent(orders.amountUsdCents)},
         ${columnIdent(orders.spread)},
         ${columnIdent(orders.fiatPerCkb)},
         ${columnIdent(orders.amountShannons)},
@@ -263,10 +244,9 @@ export async function createOrder(
         ${target.recipient},
         ${target.variationCode ?? null},
         ${input.currency},
-        ${input.amount},
-        ${input.fee},
-        ${quote.amountNgn},
-        ${quote.feeNgn},
+        ${quote.amountMinor},
+        ${quote.feeMinor},
+        ${quote.amountUsdCents},
         ${quote.spread},
         ${quote.fiatPerCkb},
         ${quote.amountShannons.toString()},

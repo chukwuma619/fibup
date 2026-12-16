@@ -12,6 +12,7 @@ import {
   type CommercialQuote,
   type CurrencyQuote,
   type LiveRates,
+  type MinorCurrencyQuote,
   type PriceSources,
   type PricingCurrency,
   type VerifiedTick,
@@ -257,6 +258,79 @@ export function lockCurrencyQuote(input: {
   }
 }
 
+/** Convert a major-unit currency amount (at most 2 decimal places) to integer minor units (kobo, pesewas, cents, pence). */
+export function toMinorUnits(major: number): number {
+  if (typeof major !== "number" || !Number.isFinite(major) || major <= 0) {
+    throw new PriceError("amount must be a positive finite number", "invalid")
+  }
+  const scaled = major * 100
+  const minor = Math.round(scaled)
+  if (Math.abs(scaled - minor) > 1e-6) {
+    throw new PriceError("amount must have at most 2 decimal places", "invalid")
+  }
+  if (!Number.isSafeInteger(minor) || minor <= 0) {
+    throw new PriceError("amount is outside the supported range", "invalid")
+  }
+  return minor
+}
+
+/** Convert integer minor units back to a major-unit number. */
+export function fromMinorUnits(minor: number): number {
+  if (!Number.isSafeInteger(minor) || minor < 0) {
+    throw new PriceError(
+      "minor amount must be a non-negative integer",
+      "invalid"
+    )
+  }
+  return minor / 100
+}
+
+/** Lock a commercial quote in exact integer minor units (no float fee drift). */
+export function lockMinorQuote(input: {
+  amountMinor: number
+  currency: PricingCurrency
+  tick: PriceSources
+  quotedAt?: Date
+  spread?: number
+}): MinorCurrencyQuote {
+  const tick = verifyTick(input.tick)
+  const quotedAt = validDate(input.quotedAt ?? new Date(), "quotedAt")
+  assertTickFresh(tick.fetchedAt, quotedAt)
+  const spread = input.spread ?? QUOTE_SPREAD
+  const bps = spreadBasisPoints(spread)
+  const principalMinor = BigInt(positiveMinor(input.amountMinor))
+  const feeMinorBig = ceilingDiv(
+    principalMinor * BigInt(bps),
+    BigInt(BPS_DENOMINATOR)
+  )
+  const totalMinor = principalMinor + feeMinorBig
+  const fiatPerCkb = rateForCurrency(tick, input.currency)
+  const scaledFiatRate = scaleRate(fiatPerCkb, `${input.currency}PerCkb`)
+  const amountShannons = ceilingDiv(
+    totalMinor * SHANNONS_PER_CKB * RATE_SCALE,
+    100n * scaledFiatRate
+  )
+  const amountUsdCents =
+    input.currency === "USD"
+      ? input.amountMinor
+      : Math.max(
+          1,
+          Math.round(input.amountMinor * (tick.coingeckoUsd / fiatPerCkb))
+        )
+  return {
+    currency: input.currency,
+    amountMinor: input.amountMinor,
+    feeMinor: Number(feeMinorBig),
+    amountUsdCents,
+    fiatPerCkb,
+    spread: bps / BPS_DENOMINATOR,
+    usdPerCkb: tick.coingeckoUsd,
+    amountShannons,
+    quotedAt,
+    quoteExpiresAt: new Date(quotedAt.getTime() + QUOTE_TTL_MS),
+  }
+}
+
 /** True once a stored tick is old enough that the worker should poll again. */
 export function shouldRefetchPrice(fetchedAt: Date, now: Date): boolean {
   const age =
@@ -299,6 +373,13 @@ function scaleRate(value: number, label: string): bigint {
     throw new PriceError(`${label} is outside the supported range`, "invalid")
   }
   return BigInt(scaled)
+}
+
+function positiveMinor(amountMinor: number): number {
+  if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) {
+    throw new PriceError("amountMinor must be a positive integer", "invalid")
+  }
+  return amountMinor
 }
 
 function wholeNaira(amountNgn: number): number {

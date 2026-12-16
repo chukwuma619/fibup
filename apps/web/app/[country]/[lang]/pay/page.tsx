@@ -1,7 +1,7 @@
 import { freshPriceTick, latestPriceTick } from "@workspace/db/web"
 
 import { CreatePayRequest } from "@/components/pay/create-pay-request"
-import { defaultLiveRates, ratesFromTick, type LiveRates } from "@/lib/markets"
+import { defaultLiveRates, type LiveRates } from "@/lib/markets"
 
 export const dynamic = "force-dynamic"
 
@@ -21,7 +21,7 @@ export default async function PayCreatorPage({
   let rates: LiveRates = defaultLiveRates()
   try {
     const tick = (await freshPriceTick(new Date())) ?? (await latestPriceTick())
-    if (tick) rates = ratesFromTick(tick)
+    if (tick) rates = tick.rates
   } catch {
     // Database may not be running in frontend-only mode; keep fallback rates.
   }

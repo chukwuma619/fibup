@@ -1,8 +1,4 @@
-import {
-  FALLBACK_UNITS_PER_USD,
-  ratesFromTick,
-  type LiveRates,
-} from "@workspace/pricing"
+import { FALLBACK_UNITS_PER_USD, type LiveRates } from "@workspace/pricing"
 import { FIAT_CURRENCIES, type FiatCurrency } from "@workspace/providers/types"
 
 /**
@@ -32,7 +28,7 @@ export type LocaleSource = "manual" | "browser" | "accept-language"
 export const UNITS_PER_USD: Record<CurrencyCode, number> =
   FALLBACK_UNITS_PER_USD
 
-export { ratesFromTick, type LiveRates }
+export { type LiveRates }
 
 export function defaultLiveRates(ngnPerCkb = 16.5): LiveRates {
   const usdPerCkb = ngnPerCkb / FALLBACK_UNITS_PER_USD.NGN
@@ -415,33 +411,31 @@ export function convertMoney(
   return usd * UNITS_PER_USD[to]
 }
 
-export function toNgn(
-  amount: number,
+export function toUsdCents(
+  amountMinor: number,
   currency: CurrencyCode,
   rates: LiveRates
 ): number {
-  if (!Number.isFinite(amount) || amount <= 0) return 0
-  if (currency === "NGN") return Math.round(amount)
+  if (!Number.isFinite(amountMinor) || amountMinor <= 0) return 0
+  if (currency === "USD") return Math.round(amountMinor)
   const fiatRate = rates[currency]
-  const ngnRate = rates.NGN
-  if (!Number.isFinite(fiatRate) || fiatRate <= 0) {
-    const usd = amount / UNITS_PER_USD[currency]
-    return Math.max(1, Math.round(usd * UNITS_PER_USD.NGN))
+  const usdRate = rates.USD
+  if (
+    !Number.isFinite(fiatRate) ||
+    fiatRate <= 0 ||
+    !Number.isFinite(usdRate) ||
+    usdRate <= 0
+  ) {
+    return Math.max(1, Math.round(amountMinor / UNITS_PER_USD[currency]))
   }
-  return Math.max(1, Math.round(amount * (ngnRate / fiatRate)))
+  return Math.max(1, Math.round(amountMinor * (usdRate / fiatRate)))
 }
 
-/** Fee in the face currency for DB integer storage (flat 2% spread matching lockQuote). */
-export function faceFee(amount: number, currency: CurrencyCode): number {
-  if (!Number.isFinite(amount) || amount <= 0) return 0
-  if (currency === "NGN") return Math.ceil(amount * 0.02)
-  return Math.round(amount * 0.02)
-}
-
-/** Exact 2% fee rounded to 2 decimal places for display consistency. */
+/** Exact 2% fee rounded up to whole minor units, returned in major units. */
 export function exactFaceFee(amount: number, spread = 0.02): number {
   if (!Number.isFinite(amount) || amount <= 0) return 0
-  return Number((amount * spread).toFixed(2))
+  const minor = Math.round(amount * 100)
+  return Math.ceil(minor * spread) / 100
 }
 
 export function formatMoneyPrecise(

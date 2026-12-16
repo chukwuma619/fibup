@@ -1,7 +1,8 @@
 import { ImageResponse } from "next/og"
+import { fromMinorUnits } from "@workspace/pricing"
 import { getPayRequestBySlug } from "@workspace/db/web"
 
-import { formatMoney, isCurrency, isLanguage } from "@/lib/markets"
+import { formatMoneyPrecise, isCurrency, isLanguage } from "@/lib/markets"
 import { brandLabelForOrder, productDisplayName } from "@/lib/store-catalog"
 
 export const alt = "Fibup Pay-for-Me Request"
@@ -85,7 +86,7 @@ export default async function PayRequestOgImage({
       <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
         <div style={{ display: "flex", fontSize: 56, fontWeight: 700 }}>
           {req
-            ? `${req.requesterName} needs ${formatMoney(req.amount, isCurrency(req.currency) ? req.currency : "NGN", language)}`
+            ? `${req.requesterName} needs ${formatMoneyPrecise(fromMinorUnits(req.amountMinor), isCurrency(req.currency) ? req.currency : "NGN", language)}`
             : "Fibup Family Top-Up Request"}
         </div>
         <div style={{ display: "flex", fontSize: 32, color: "#d1fae5" }}>

@@ -145,9 +145,7 @@ describe("checkout query consolidation", () => {
         network: "mtn",
         recipient: "08011111111",
         currency: "NGN",
-        amount: 1000,
-        fee: 0,
-        amountNgn: 1000,
+        amountMinor: 100_000,
         priceTickId: tick.id,
         priceTick: tick,
         provider: "mock",
@@ -186,9 +184,7 @@ describe("checkout query consolidation", () => {
         network: "mtn",
         recipient: "08011111112",
         currency: "NGN",
-        amount: 1000,
-        fee: 0,
-        amountNgn: 1000,
+        amountMinor: 100_000,
         priceTickId: tick.id,
         provider: "mock",
         quotedAt: now,
@@ -207,9 +203,7 @@ describe("checkout query consolidation", () => {
         network: "mtn",
         recipient: "08011111113",
         currency: "NGN",
-        amount: 1000,
-        fee: 0,
-        amountNgn: 1000,
+        amountMinor: 100_000,
         priceTickId: "00000000-0000-4000-8000-000000000001",
         provider: "mock",
         quotedAt: now,
@@ -229,9 +223,7 @@ describe("checkout query consolidation", () => {
         network: "mtn",
         recipient: `0802000000${i}`,
         currency: "NGN",
-        amount: 500,
-        fee: 0,
-        amountNgn: 500,
+        amountMinor: 50_000,
         priceTickId: tick.id,
         priceTick: tick,
         provider: "mock",
@@ -248,9 +240,7 @@ describe("checkout query consolidation", () => {
         network: "mtn",
         recipient: "08020000000",
         currency: "NGN",
-        amount: 500,
-        fee: 0,
-        amountNgn: 500,
+        amountMinor: 50_000,
         priceTickId: tick.id,
         priceTick: tick,
         provider: "mock",
@@ -270,9 +260,7 @@ describe("checkout query consolidation", () => {
       network: "mtn",
       recipient: "08020000000",
       currency: "NGN",
-      amount: 500,
-      fee: 0,
-      amountNgn: 500,
+      amountMinor: 50_000,
       priceTickId: tick.id,
       priceTick: tick,
       provider: "mock",
@@ -288,9 +276,7 @@ describe("checkout query consolidation", () => {
         network: "mtn",
         recipient: "08020000000",
         currency: "NGN",
-        amount: 500,
-        fee: 0,
-        amountNgn: 500,
+        amountMinor: 50_000,
         priceTickId: tick.id,
         priceTick: tick,
         provider: "mock",
@@ -309,9 +295,7 @@ describe("checkout query consolidation", () => {
         network: "mtn",
         recipient: `080300000${String(i).padStart(2, "0")}`,
         currency: "NGN",
-        amount: 500,
-        fee: 0,
-        amountNgn: 500,
+        amountMinor: 50_000,
         priceTickId: tick.id,
         priceTick: tick,
         provider: "mock",
@@ -326,9 +310,7 @@ describe("checkout query consolidation", () => {
         network: "mtn",
         recipient: "08030000000",
         currency: "NGN",
-        amount: 500,
-        fee: 0,
-        amountNgn: 500,
+        amountMinor: 50_000,
         priceTickId: tick.id,
         priceTick: tick,
         provider: "mock",
@@ -349,7 +331,7 @@ describe("checkout query consolidation", () => {
       network: "mtn",
       recipient: "08044444444",
       currency: "NGN",
-      amount: 1000,
+      amountMinor: 100_000,
       now,
     })
     const { order } = await createOrder({
@@ -357,9 +339,7 @@ describe("checkout query consolidation", () => {
       network: "mtn",
       recipient: "08044444444",
       currency: "NGN",
-      amount: 1000,
-      fee: 0,
-      amountNgn: 1000,
+      amountMinor: 100_000,
       priceTickId: tick.id,
       priceTick: tick,
       payRequestId: req.id,
@@ -413,10 +393,9 @@ describe("checkout query consolidation", () => {
           network: "mtn" as const,
           recipient: `0805${String(i).padStart(7, "0")}`,
           currency: "NGN" as const,
-          amount: 1000,
-          fee: 0,
-          amountNgn: 1000,
-          feeNgn: 0,
+          amountMinor: 100_000,
+          feeMinor: 0,
+          amountUsdCents: 63,
           spread: 0.02,
           fiatPerCkb: 6.4,
           amountShannons: 16_000_000_000n,
@@ -526,7 +505,7 @@ describe("checkout query consolidation", () => {
       GRANT USAGE ON SCHEMA public TO fibup_web;
       GRANT SELECT ON TABLE price_ticks, node_liquidity TO fibup_web;
       GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE pay_requests, saved_recipients TO fibup_web;
-      REVOKE ALL ON TABLE orders FROM fibup_web;
+      REVOKE ALL ON TABLE orders, order_secrets FROM fibup_web;
       GRANT SELECT (${readable}) ON orders TO fibup_web;
       GRANT INSERT (${insertable}) ON orders TO fibup_web;
       GRANT UPDATE (${updatable}) ON orders TO fibup_web;
@@ -539,9 +518,7 @@ describe("checkout query consolidation", () => {
         network: "mtn",
         recipient: "08099999999",
         currency: "NGN",
-        amount: 1000,
-        fee: 0,
-        amountNgn: 1000,
+        amountMinor: 100_000,
         priceTickId: tick.id,
         priceTick: tick,
         provider: "mock",
@@ -552,10 +529,12 @@ describe("checkout query consolidation", () => {
       expect(order.recipient).toBe("08099999999")
       expect(capabilityToken.length).toBeGreaterThan(10)
 
-      // Confirm secret column remains denied under fibup_web.
+      // Confirm secret table remains denied under fibup_web.
       let denied = false
       try {
-        await db.client.query("SELECT preimage_ciphertext FROM orders LIMIT 1")
+        await db.client.query(
+          "SELECT preimage_ciphertext FROM order_secrets LIMIT 1"
+        )
       } catch (error) {
         if (
           typeof error === "object" &&
@@ -577,9 +556,7 @@ describe("checkout query consolidation", () => {
           network: "mtn",
           recipient: "08099999999",
           currency: "NGN",
-          amount: 1000,
-          fee: 0,
-          amountNgn: 1000,
+          amountMinor: 100_000,
           priceTickId: tick.id,
           priceTick: tick,
           provider: "mock",

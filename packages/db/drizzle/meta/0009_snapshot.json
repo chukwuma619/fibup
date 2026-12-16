@@ -1,5 +1,5 @@
 {
-  "id": "2ea9342b-e4ff-4bb2-8b02-9eb1908527ba",
+  "id": "b30ffd43-ce33-4a76-b8ed-b2d3f6058132",
   "prevId": "03eac7c1-9624-437d-9819-60abcdea0810",
   "version": "7",
   "dialect": "postgresql",
@@ -555,6 +555,63 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.order_secrets": {
+      "name": "order_secrets",
+      "schema": "",
+      "columns": {
+        "order_id": {
+          "name": "order_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "preimage_ciphertext": {
+          "name": "preimage_ciphertext",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "preimage_nonce": {
+          "name": "preimage_nonce",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "preimage_tag": {
+          "name": "preimage_tag",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "invoice_claimed_at": {
+          "name": "invoice_claimed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "order_secrets_order_id_orders_id_fk": {
+          "name": "order_secrets_order_id_orders_id_fk",
+          "tableFrom": "order_secrets",
+          "tableTo": "orders",
+          "columnsFrom": [
+            "order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.orders": {
       "name": "orders",
       "schema": "",
@@ -615,8 +672,7 @@
         },
         "network": {
           "name": "network",
-          "type": "mobile_network",
-          "typeSchema": "public",
+          "type": "text",
           "primaryKey": false,
           "notNull": true
         },
@@ -659,6 +715,24 @@
         },
         "fee_ngn": {
           "name": "fee_ngn",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount_minor": {
+          "name": "amount_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "fee_minor": {
+          "name": "fee_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount_usd_cents": {
+          "name": "amount_usd_cents",
           "type": "integer",
           "primaryKey": false,
           "notNull": true
@@ -928,6 +1002,69 @@
           "method": "btree",
           "with": {}
         },
+        "orders_user_status_idx": {
+          "name": "orders_user_status_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "orders_user_created_at_idx": {
+          "name": "orders_user_created_at_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "orders_recipient_status_idx": {
+          "name": "orders_recipient_status_idx",
+          "columns": [
+            {
+              "expression": "recipient",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "orders_pay_request_id_idx": {
           "name": "orders_pay_request_id_idx",
           "columns": [
@@ -948,6 +1085,27 @@
           "columns": [
             {
               "expression": "demo_pay_status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "orders_demo_pay_requested_at_idx": {
+          "name": "orders_demo_pay_requested_at_idx",
+          "columns": [
+            {
+              "expression": "demo_pay_status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "demo_pay_requested_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -1029,38 +1187,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "orders_open_hold_recipient_idx": {
-          "name": "orders_open_hold_recipient_idx",
-          "columns": [
-            {
-              "expression": "recipient",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"orders\".\"status\" in ('creating_invoice', 'awaiting_payment', 'purchasing', 'settling', 'refunding', 'reconciling')",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "orders_open_hold_user_id_idx": {
-          "name": "orders_open_hold_user_id_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"orders\".\"status\" in ('creating_invoice', 'awaiting_payment', 'purchasing', 'settling', 'refunding', 'reconciling')",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -1070,6 +1196,19 @@
           "tableTo": "user",
           "columnsFrom": [
             "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "orders_pay_request_id_pay_requests_id_fk": {
+          "name": "orders_pay_request_id_pay_requests_id_fk",
+          "tableFrom": "orders",
+          "tableTo": "pay_requests",
+          "columnsFrom": [
+            "pay_request_id"
           ],
           "columnsTo": [
             "id"
@@ -1094,7 +1233,221 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "orders_amount_minor_pos": {
+          "name": "orders_amount_minor_pos",
+          "value": "\"orders\".\"amount_minor\" > 0"
+        },
+        "orders_fee_minor_nonneg": {
+          "name": "orders_fee_minor_nonneg",
+          "value": "\"orders\".\"fee_minor\" >= 0"
+        },
+        "orders_amount_usd_cents_pos": {
+          "name": "orders_amount_usd_cents_pos",
+          "value": "\"orders\".\"amount_usd_cents\" > 0"
+        },
+        "orders_amount_shannons_pos": {
+          "name": "orders_amount_shannons_pos",
+          "value": "\"orders\".\"amount_shannons\" > 0"
+        },
+        "orders_fiat_per_ckb_pos": {
+          "name": "orders_fiat_per_ckb_pos",
+          "value": "\"orders\".\"fiat_per_ckb\" > 0"
+        },
+        "orders_spread_bounds": {
+          "name": "orders_spread_bounds",
+          "value": "\"orders\".\"spread\" >= 0 AND \"orders\".\"spread\" < 1"
+        },
+        "orders_quote_window": {
+          "name": "orders_quote_window",
+          "value": "\"orders\".\"quote_expires_at\" > \"orders\".\"quoted_at\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.pay_requests": {
+      "name": "pay_requests",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "slug": {
+          "name": "slug",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "creator_user_id": {
+          "name": "creator_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "requester_name": {
+          "name": "requester_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "product": {
+          "name": "product",
+          "type": "topup_product",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "network": {
+          "name": "network",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recipient": {
+          "name": "recipient",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "variation_code": {
+          "name": "variation_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "currency": {
+          "name": "currency",
+          "type": "fiat_currency",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount": {
+          "name": "amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount_minor": {
+          "name": "amount_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "latest_order_id": {
+          "name": "latest_order_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "fulfilled_at": {
+          "name": "fulfilled_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "pay_requests_creator_user_id_idx": {
+          "name": "pay_requests_creator_user_id_idx",
+          "columns": [
+            {
+              "expression": "creator_user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "pay_requests_latest_order_id_idx": {
+          "name": "pay_requests_latest_order_id_idx",
+          "columns": [
+            {
+              "expression": "latest_order_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "pay_requests_creator_user_id_user_id_fk": {
+          "name": "pay_requests_creator_user_id_user_id_fk",
+          "tableFrom": "pay_requests",
+          "tableTo": "user",
+          "columnsFrom": [
+            "creator_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "pay_requests_latest_order_id_orders_id_fk": {
+          "name": "pay_requests_latest_order_id_orders_id_fk",
+          "tableFrom": "pay_requests",
+          "tableTo": "orders",
+          "columnsFrom": [
+            "latest_order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "pay_requests_slug_unique": {
+          "name": "pay_requests_slug_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "slug"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "pay_requests_amount_minor_pos": {
+          "name": "pay_requests_amount_minor_pos",
+          "value": "\"pay_requests\".\"amount_minor\" > 0"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.price_ticks": {
@@ -1156,6 +1509,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "rates": {
+          "name": "rates",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
         "fetched_at": {
           "name": "fetched_at",
           "type": "timestamp with time zone",
@@ -1194,166 +1553,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.pay_requests": {
-      "name": "pay_requests",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "slug": {
-          "name": "slug",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "creator_user_id": {
-          "name": "creator_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "requester_name": {
-          "name": "requester_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "product": {
-          "name": "product",
-          "type": "topup_product",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "network": {
-          "name": "network",
-          "type": "mobile_network",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "recipient": {
-          "name": "recipient",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "variation_code": {
-          "name": "variation_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "currency": {
-          "name": "currency",
-          "type": "fiat_currency",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "amount": {
-          "name": "amount",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "latest_order_id": {
-          "name": "latest_order_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "fulfilled_at": {
-          "name": "fulfilled_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "pay_requests_creator_user_id_idx": {
-          "name": "pay_requests_creator_user_id_idx",
-          "columns": [
-            {
-              "expression": "creator_user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "pay_requests_creator_user_id_user_id_fk": {
-          "name": "pay_requests_creator_user_id_user_id_fk",
-          "tableFrom": "pay_requests",
-          "tableTo": "user",
-          "columnsFrom": [
-            "creator_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "pay_requests_latest_order_id_orders_id_fk": {
-          "name": "pay_requests_latest_order_id_orders_id_fk",
-          "tableFrom": "pay_requests",
-          "tableTo": "orders",
-          "columnsFrom": [
-            "latest_order_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "pay_requests_slug_unique": {
-          "name": "pay_requests_slug_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "slug"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.saved_recipients": {
       "name": "saved_recipients",
       "schema": "",
@@ -1386,8 +1585,7 @@
         },
         "network": {
           "name": "network",
-          "type": "mobile_network",
-          "typeSchema": "public",
+          "type": "text",
           "primaryKey": false,
           "notNull": true
         },
@@ -1412,6 +1610,12 @@
         },
         "default_amount": {
           "name": "default_amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "default_amount_minor": {
+          "name": "default_amount_minor",
           "type": "integer",
           "primaryKey": false,
           "notNull": false
@@ -1446,6 +1650,39 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "saved_recipients_user_target_uniq": {
+          "name": "saved_recipients_user_target_uniq",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "product",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "network",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "recipient",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -1466,7 +1703,12 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "saved_recipients_default_amount_minor_pos": {
+          "name": "saved_recipients_default_amount_minor_pos",
+          "value": "\"saved_recipients\".\"default_amount_minor\" IS NULL OR \"saved_recipients\".\"default_amount_minor\" > 0"
+        }
+      },
       "isRLSEnabled": false
     }
   },

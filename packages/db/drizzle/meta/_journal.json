@@ -68,8 +68,22 @@
     {
       "idx": 9,
       "version": "7",
-      "when": 1797422636425,
-      "tag": "0009_certain_kitty_pryde",
+      "when": 1797422839498,
+      "tag": "0009_red_silhouette",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797422861228,
+      "tag": "0010_curved_naoko",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797424839261,
+      "tag": "0011_volatile_machine_man",
       "breakpoints": true
     }
   ]

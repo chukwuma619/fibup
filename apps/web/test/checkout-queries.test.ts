@@ -181,7 +181,7 @@ describe("web checkout query ceilings", () => {
       network: "mtn",
       recipient: "08011111113",
       currency: "NGN",
-      amount: 1000,
+      amountMinor: 100_000,
       now,
     })
 
@@ -192,9 +192,7 @@ describe("web checkout query ceilings", () => {
       network: "mtn",
       recipient: "08011111114",
       currency: "NGN",
-      amount: 1000,
-      fee: 0,
-      amountNgn: 1000,
+      amountMinor: 100_000,
       priceTickId: tick.id,
       priceTick: tick,
       payRequestId: payRequest.id,

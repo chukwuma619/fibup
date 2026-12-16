@@ -7,8 +7,11 @@ import {
   PriceError,
   QUOTE_TTL_MS,
   fetchVerifiedTick,
+  fromMinorUnits,
   lockCurrencyQuote,
+  lockMinorQuote,
   lockQuote,
+  toMinorUnits,
   verifyTick,
 } from "../src/index.ts"
 
@@ -185,6 +188,63 @@ describe("pricing", () => {
     // 10 * 1.02 / 0.01 = 1_020 CKB
     expect(usd.fiatPerCkb).toBe(0.01)
     expect(usd.amountShannons).toBe(102_000_000_000n)
+  })
+
+  test("toMinorUnits, fromMinorUnits, and lockMinorQuote preserve fractional currencies and USD cents", () => {
+    expect(toMinorUnits(7.5)).toBe(750)
+    expect(toMinorUnits(19.99)).toBe(1999)
+    expect(fromMinorUnits(750)).toBe(7.5)
+    expect(() => toMinorUnits(0)).toThrow(PriceError)
+    expect(() => toMinorUnits(-5)).toThrow(PriceError)
+    expect(() => toMinorUnits(1.234)).toThrow(PriceError)
+
+    const tick = sources(0.01)
+    const quotedAt = new Date(FETCHED_AT.getTime() + 5_000)
+
+    const gbp = lockMinorQuote({
+      amountMinor: toMinorUnits(10),
+      currency: "GBP",
+      tick,
+      quotedAt,
+    })
+    expect(gbp.amountMinor).toBe(1000)
+    expect(gbp.feeMinor).toBe(20)
+    expect(gbp.amountUsdCents).toBe(1266) // 1000 * 0.01 / 0.0079 = 1265.82 -> 1266
+
+    const esim = lockMinorQuote({
+      amountMinor: toMinorUnits(7.5),
+      currency: "USD",
+      tick,
+      quotedAt,
+    })
+    expect(esim.amountMinor).toBe(750)
+    expect(esim.feeMinor).toBe(15)
+    expect(esim.amountUsdCents).toBe(750)
+    expect(esim.amountShannons).toBe(76_500_000_000n) // 7.65 / 0.01 = 765 CKB
+
+    const ngnMinor = lockMinorQuote({
+      amountMinor: toMinorUnits(100),
+      currency: "NGN",
+      tick: {
+        coingeckoUsd: 0.01,
+        coingeckoNgn: 20,
+        binanceCkbUsdt: 0.01,
+        fetchedAt: FETCHED_AT,
+      },
+      quotedAt,
+    })
+    const ngnLegacy = lockQuote({
+      amountNgn: 100,
+      tick: {
+        coingeckoUsd: 0.01,
+        coingeckoNgn: 20,
+        binanceCkbUsdt: 0.01,
+        fetchedAt: FETCHED_AT,
+      },
+      quotedAt,
+    })
+    expect(ngnMinor.amountShannons).toBe(ngnLegacy.amountShannons)
+    expect(ngnMinor.feeMinor).toBe(ngnLegacy.feeNgn * 100)
   })
 
   test("lockQuote tolerates <= 5s clock skew and rejects larger future ticks", () => {

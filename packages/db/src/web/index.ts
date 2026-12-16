@@ -43,5 +43,6 @@ export {
   deleteSavedRecipient,
   listSavedRecipients,
 } from "./recipients.ts"
+export { priceSourcesFromTick } from "../mappers.ts"
 export { freshPriceTick, latestPriceTick } from "./ticks.ts"
 export { migrateAnonymousUserData } from "./users.ts"
