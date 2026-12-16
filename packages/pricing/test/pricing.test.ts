@@ -5,6 +5,7 @@ import {
   MAX_TICK_AGE_MS,
   PriceError,
   QUOTE_TTL_MS,
+  fetchVerifiedTick,
   lockQuote,
   verifyTick,
 } from "../src/index.ts"
@@ -91,5 +92,39 @@ describe("pricing", () => {
         quotedAt: new Date(FETCHED_AT.getTime() - MAX_CLOCK_SKEW_MS - 1),
       })
     ).toThrow("after the quote time")
+  })
+
+  test("fetchVerifiedTick uses keyless public CoinGecko endpoint when apiKey is omitted and sends header when provided", async () => {
+    const seenHeaders: Array<Record<string, string> | undefined> = []
+    const mockFetch = async (url: string, init?: RequestInit) => {
+      if (url.includes("coingecko.com")) {
+        seenHeaders.push(init?.headers as Record<string, string> | undefined)
+        return new Response(
+          JSON.stringify({
+            "nervos-network": { usd: 0.002, ngn: 3.0 },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        )
+      }
+      return new Response(
+        JSON.stringify({ symbol: "CKBUSDT", price: "0.00201" }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      )
+    }
+
+    const publicTick = await fetchVerifiedTick({
+      fetchImpl: mockFetch,
+      now: FETCHED_AT,
+    })
+    expect(publicTick.coingeckoUsd).toBe(0.002)
+    expect(publicTick.ngnPerCkb).toBe(3.0)
+    expect(seenHeaders[0]).toBeUndefined()
+
+    await fetchVerifiedTick({
+      apiKey: "CG-test-key",
+      fetchImpl: mockFetch,
+      now: FETCHED_AT,
+    })
+    expect(seenHeaders[1]?.["x-cg-demo-api-key"]).toBe("CG-test-key")
   })
 })

@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server"
 import {
   COUNTRY_COOKIE,
   LANGUAGE_COOKIE,
+  LOCALE_SOURCE_COOKIE,
   isCountry,
   isLanguage,
   localePath,
@@ -32,6 +33,9 @@ export function proxy(request: NextRequest) {
   const second = segments[2] ?? ""
 
   if (isCountry(head) && isLanguage(second)) {
+    if (request.cookies.get(LOCALE_SOURCE_COOKIE)?.value === "manual") {
+      return NextResponse.next()
+    }
     return withLocaleCookies(NextResponse.next(), head, second)
   }
 

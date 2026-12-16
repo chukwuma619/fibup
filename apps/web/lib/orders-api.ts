@@ -38,10 +38,7 @@ export function activeProvider(): ProviderName {
 }
 
 export function isDemoBuyerEnabled(): boolean {
-  return (
-    process.env.DEMO_BUYER_ENABLED === "true" ||
-    Boolean(process.env.DEMO_BUYER_FIBER_RPC_URL?.trim())
-  )
+  return process.env.DEMO_BUYER_ENABLED === "true"
 }
 
 export function extractAccessToken(request: Request): string | null {

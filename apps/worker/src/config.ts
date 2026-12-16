@@ -26,7 +26,7 @@ export type WorkerConfig = {
   fiberRpcUrl: string
   demoBuyerFiberRpcUrl?: string
   demoBuyerMaxShannons: bigint
-  coinGeckoApiKey: string
+  coinGeckoApiKey?: string
   currency: FiberCurrency
   hashAlgorithm: FiberHashAlgorithm
   pollMs: number
@@ -53,7 +53,7 @@ export function readWorkerConfig(
       DEFAULT_DEMO_BUYER_MAX_SHANNONS,
       "DEMO_BUYER_MAX_SHANNONS"
     ),
-    coinGeckoApiKey: required(env.COINGECKO_API_KEY, "COINGECKO_API_KEY"),
+    coinGeckoApiKey: env.COINGECKO_API_KEY?.trim() || undefined,
     currency: readCurrency(env.FIBER_CURRENCY),
     hashAlgorithm: readHashAlgorithm(env.FIBER_HASH_ALGORITHM),
     pollMs: readPoll(env.WORKER_POLL_MS),

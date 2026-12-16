@@ -424,8 +424,9 @@ export const SANDBOX_PRESETS: readonly SandboxPreset[] = [
   {
     id: "airtime-pending",
     label: "Pending Timeout",
-    badge: "Deadline Refund",
-    description: "Stays pending until hold deadline, then auto-cancels",
+    badge: "Deadline Capture",
+    description:
+      "Stays pending until hold deadline, then captures & reconciles",
     product: "airtime",
     network: "airtel",
     recipient: SANDBOX_PENDING_PHONE,

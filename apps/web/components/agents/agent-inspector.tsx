@@ -24,7 +24,17 @@ import {
 } from "@/components/ui/card"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
+import { toast } from "@/components/ui/toast"
+import { CURRENCY_CODES, type CurrencyCode } from "@/lib/markets"
 
 type ChallengeResponse = {
   status: number
@@ -32,15 +42,72 @@ type ChallengeResponse = {
   body: Record<string, unknown>
 }
 
+const PRODUCT_DEFAULTS = {
+  airtime: {
+    label: "Airtime",
+    network: "mtn",
+    recipient: "08011111111",
+    amount: "500",
+    variationCode: "",
+  },
+  electricity: {
+    label: "Electricity",
+    network: "ikeja-electric",
+    recipient: "1111111111111",
+    amount: "2000",
+    variationCode: "prepaid",
+  },
+  tv: {
+    label: "Cable TV",
+    network: "dstv",
+    recipient: "1212121212",
+    amount: "5100",
+    variationCode: "dstv-yanga",
+  },
+  esim: {
+    label: "eSIM",
+    network: "global-esim",
+    recipient: "agent@example.com",
+    amount: "7",
+    variationCode: "gl-1gb-7d",
+  },
+  "gift-card": {
+    label: "Gift Card",
+    network: "amazon",
+    recipient: "agent@example.com",
+    amount: "10",
+    variationCode: "usd-10",
+  },
+} as const
+
+type InspectorProduct = keyof typeof PRODUCT_DEFAULTS
+
 export function AgentInspector() {
-  const { href } = useLocale()
-  const [recipient, setRecipient] = useState("08011111111")
+  const { dict, href } = useLocale()
+  const [product, setProduct] = useState<InspectorProduct>("airtime")
   const [network, setNetwork] = useState("mtn")
-  const [amountNgn, setAmountNgn] = useState("500")
+  const [recipient, setRecipient] = useState("08011111111")
+  const [variationCode, setVariationCode] = useState("")
+  const [currency, setCurrency] = useState<CurrencyCode>("NGN")
+  const [amount, setAmount] = useState("500")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [challenge, setChallenge] = useState<ChallengeResponse | null>(null)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
+
+  function switchProduct(next: InspectorProduct) {
+    const preset = PRODUCT_DEFAULTS[next]
+    setProduct(next)
+    setNetwork(preset.network)
+    setRecipient(preset.recipient)
+    setVariationCode(preset.variationCode)
+    setAmount(preset.amount)
+    if (next === "esim" || next === "gift-card") {
+      setCurrency("USD")
+    } else if (currency === "USD") {
+      setCurrency("NGN")
+    }
+  }
 
   async function fireChallenge(e: React.FormEvent) {
     e.preventDefault()
@@ -51,11 +118,12 @@ export function AgentInspector() {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          product: "airtime",
+          product,
           network,
           recipient,
-          amount: Number(amountNgn),
-          currency: "NGN",
+          variationCode: variationCode.trim() || undefined,
+          amount: Number(amount),
+          currency,
         }),
       })
       const body = (await res.json()) as Record<string, unknown>
@@ -79,16 +147,31 @@ export function AgentInspector() {
     () => window.location.origin,
     () => "http://localhost:3000"
   )
+  const payloadPreview = JSON.stringify({
+    product,
+    network,
+    recipient,
+    ...(variationCode.trim() ? { variationCode: variationCode.trim() } : {}),
+    amount: Number(amount) || 500,
+    currency,
+  })
   const curlCommand = `curl -i -s -X POST ${origin}/api/402/topup \\
   -H "content-type: application/json" \\
-  -d '{"product":"airtime","network":"${network}","recipient":"${recipient}","amount":${Number(amountNgn) || 500},"currency":"NGN"}'`
+  -d '${payloadPreview}'`
 
   async function copyValue(key: string, text: string) {
-    await navigator.clipboard.writeText(text)
-    setCopiedKey(key)
-    setTimeout(() => {
-      setCopiedKey((prev) => (prev === key ? null : prev))
-    }, 1800)
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopiedKey(key)
+      setTimeout(() => {
+        setCopiedKey((prev) => (prev === key ? null : prev))
+      }, 1800)
+    } catch {
+      toast.add({
+        type: "error",
+        title: "Clipboard unavailable",
+      })
+    }
   }
 
   const receiptUrl =
@@ -99,6 +182,15 @@ export function AgentInspector() {
   const orderHref =
     receiptUrl && receiptUrl.startsWith("/") ? href(receiptUrl) : receiptUrl
 
+  const productItems = Object.entries(PRODUCT_DEFAULTS).map(([id, def]) => ({
+    value: id,
+    label: def.label,
+  }))
+  const currencyItems = CURRENCY_CODES.map((code) => ({
+    value: code,
+    label: code,
+  }))
+
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-10 sm:px-6">
       <div className="flex flex-col gap-2">
@@ -107,7 +199,7 @@ export function AgentInspector() {
           HTTP 402 · Payment Required
         </Badge>
         <h1 className="text-3xl font-bold tracking-tight">
-          Agent-Native 402 Payment Protocol
+          {dict.agentProtocolTitle}
         </h1>
         <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground">
           AI agents call <code className="font-mono">POST /api/402/topup</code>{" "}
@@ -138,8 +230,61 @@ export function AgentInspector() {
           <CardContent className="flex flex-col gap-5">
             <form onSubmit={fireChallenge} className="flex flex-col gap-4">
               <FieldGroup className="gap-4">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field>
+                    <FieldLabel>Product</FieldLabel>
+                    <Select
+                      items={productItems}
+                      value={product}
+                      onValueChange={(v) => {
+                        if (v && v in PRODUCT_DEFAULTS) {
+                          switchProduct(v as InspectorProduct)
+                        }
+                      }}
+                    >
+                      <SelectTrigger className="h-10 w-full rounded-xl">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {productItems.map((item) => (
+                            <SelectItem key={item.value} value={item.value}>
+                              {item.label}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                  <Field>
+                    <FieldLabel>Currency</FieldLabel>
+                    <Select
+                      items={currencyItems}
+                      value={currency}
+                      onValueChange={(v) => {
+                        if (v) setCurrency(v as CurrencyCode)
+                      }}
+                    >
+                      <SelectTrigger className="h-10 w-full rounded-xl">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {currencyItems.map((item) => (
+                            <SelectItem key={item.value} value={item.value}>
+                              {item.label}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                </div>
+
                 <Field>
-                  <FieldLabel htmlFor="agent-network">Telco network</FieldLabel>
+                  <FieldLabel htmlFor="agent-network">
+                    Operator / Network
+                  </FieldLabel>
                   <Input
                     id="agent-network"
                     value={network}
@@ -156,16 +301,33 @@ export function AgentInspector() {
                     className="h-10 rounded-xl font-mono"
                   />
                 </Field>
-                <Field>
-                  <FieldLabel htmlFor="agent-amount">Amount (NGN)</FieldLabel>
-                  <Input
-                    id="agent-amount"
-                    type="number"
-                    value={amountNgn}
-                    onChange={(e) => setAmountNgn(e.target.value)}
-                    className="h-10 rounded-xl font-mono tabular-nums"
-                  />
-                </Field>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field>
+                    <FieldLabel htmlFor="agent-amount">
+                      Amount ({currency})
+                    </FieldLabel>
+                    <Input
+                      id="agent-amount"
+                      type="number"
+                      value={amount}
+                      onChange={(e) => setAmount(e.target.value)}
+                      className="h-10 rounded-xl font-mono tabular-nums"
+                    />
+                  </Field>
+                  {product !== "airtime" && (
+                    <Field>
+                      <FieldLabel htmlFor="agent-variation">
+                        Variation code
+                      </FieldLabel>
+                      <Input
+                        id="agent-variation"
+                        value={variationCode}
+                        onChange={(e) => setVariationCode(e.target.value)}
+                        className="h-10 rounded-xl font-mono"
+                      />
+                    </Field>
+                  )}
+                </div>
               </FieldGroup>
 
               {error && (
@@ -185,7 +347,7 @@ export function AgentInspector() {
                 ) : (
                   <PlayIcon data-icon="inline-start" />
                 )}
-                Trigger 402 Challenge
+                {dict.trigger402}
               </Button>
             </form>
 

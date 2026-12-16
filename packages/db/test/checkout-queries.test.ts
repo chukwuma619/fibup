@@ -57,18 +57,33 @@ function collectPlanNodes(node: PlanNode): PlanNode[] {
 function instrumentQueries(db: TestDatabase) {
   const client = db.client
   const originalQuery = client.query.bind(client)
+  const originalTransaction = client.transaction.bind(client)
   const queries: string[] = []
 
-  client.query = (async (
-    queryText: string,
-    ...rest: unknown[]
-  ): Promise<unknown> => {
-    queries.push(queryText)
-    return (originalQuery as (...args: unknown[]) => Promise<unknown>)(
-      queryText,
-      ...rest
-    )
-  }) as typeof client.query
+  const wrapQuery = <T extends (...args: unknown[]) => Promise<unknown>>(
+    fn: T
+  ): T =>
+    (async (queryText: string, ...rest: unknown[]): Promise<unknown> => {
+      queries.push(queryText)
+      return fn(queryText, ...rest)
+    }) as T
+
+  client.query = wrapQuery(
+    originalQuery as (...args: unknown[]) => Promise<unknown>
+  ) as typeof client.query
+
+  client.transaction = (async <T>(
+    callback: (
+      tx: Parameters<Parameters<typeof originalTransaction>[0]>[0]
+    ) => Promise<T>
+  ): Promise<T> =>
+    originalTransaction(async (tx) => {
+      const origTxQuery = tx.query.bind(tx)
+      tx.query = wrapQuery(
+        origTxQuery as (...args: unknown[]) => Promise<unknown>
+      ) as typeof tx.query
+      return callback(tx)
+    })) as typeof client.transaction
 
   return {
     queries,
@@ -77,6 +92,7 @@ function instrumentQueries(db: TestDatabase) {
     },
     restore() {
       client.query = originalQuery
+      client.transaction = originalTransaction
     },
   }
 }
@@ -139,14 +155,15 @@ describe("checkout query consolidation", () => {
         now,
       })
 
-      expect(trace.queries.length).toBe(3)
+      expect(trace.queries.length).toBe(4)
       expect(trace.queries.some((q) => /from "price_ticks"/i.test(q))).toBe(
         false
       )
-      expect(trace.queries[0]).toMatch(/filter\s*\(where/i)
-      expect(trace.queries[1]).toMatch(/insert into "orders"/i)
-      expect(trace.queries[1]).toMatch(/returning/i)
-      expect(trace.queries[2]).toMatch(/pg_notify/i)
+      expect(trace.queries[0]).toMatch(/pg_advisory_xact_lock/i)
+      expect(trace.queries[1]).toMatch(/filter\s*\(where/i)
+      expect(trace.queries[2]).toMatch(/insert into "orders"/i)
+      expect(trace.queries[2]).toMatch(/returning/i)
+      expect(trace.queries[3]).toMatch(/pg_notify/i)
 
       const fetched = await readOrder(order.id, capabilityToken)
       expect(fetched).toEqual(order)
@@ -178,7 +195,7 @@ describe("checkout query consolidation", () => {
         now,
       })
       expect(order.priceTickId).toBe(tick.id)
-      expect(trace.queries.length).toBe(4)
+      expect(trace.queries.length).toBe(5)
       expect(trace.queries[0]).toMatch(/from "price_ticks"/i)
     } finally {
       trace.restore()
@@ -245,8 +262,26 @@ describe("checkout query consolidation", () => {
       `You already have ${MAX_OPEN_HOLDS_PER_PAYER} open payments. Finish one before starting another.`
     )
 
-    // Different payer hitting the same recipient gets the recipient error.
+    // A different payer can open a hold on the same recipient, but a duplicate
+    // open hold by the same payer for that recipient must be rejected.
     await seedUser("payer-2")
+    const payer2First = await createOrder({
+      product: "airtime",
+      network: "mtn",
+      recipient: "08020000000",
+      currency: "NGN",
+      amount: 500,
+      fee: 0,
+      amountNgn: 500,
+      priceTickId: tick.id,
+      priceTick: tick,
+      provider: "mock",
+      userId: "payer-2",
+      quotedAt: now,
+      now,
+    })
+    expect(payer2First.order.userId).toBe("payer-2")
+
     await expect(
       createOrder({
         product: "airtime",
@@ -347,7 +382,8 @@ describe("checkout query consolidation", () => {
       trace.reset()
       const full = await getPayRequestBySlug(req.slug)
       expect(full?.latestOrder?.id).toBe(order.id)
-      expect(trace.queries.length).toBe(2)
+      expect(trace.queries.length).toBe(1)
+      expect(trace.queries[0]).toMatch(/left join "orders"/i)
     } finally {
       trace.restore()
     }

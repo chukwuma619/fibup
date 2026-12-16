@@ -7,7 +7,7 @@
     "typecheck": "tsc --noEmit",
     "test": "bun test test",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate && bun src/ensure-db-roles.ts",
+    "db:migrate": "bun src/migrate.ts",
     "db:push": "drizzle-kit push"
   },
   "dependencies": {

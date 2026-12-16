@@ -31,6 +31,18 @@ export function countryLabel(dict: Dictionary, country: CountryCode): string {
   }
 }
 
+export function countryIn(
+  dict: Dictionary,
+  lang: LanguageCode,
+  country: CountryCode
+): string {
+  const name = countryLabel(dict, country)
+  if (lang === "fr") {
+    return country === "fr" ? `en ${name}` : `au ${name}`
+  }
+  return name
+}
+
 export function languageLabel(dict: Dictionary, lang: LanguageCode): string {
   switch (lang) {
     case "en":

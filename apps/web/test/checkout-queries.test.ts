@@ -25,28 +25,43 @@ let postPayRequestOrder: typeof import("@/app/api/pay-requests/[slug]/order/rout
 function instrumentQueries(db: TestDatabase) {
   const client = db.client
   const originalQuery = client.query.bind(client)
+  const originalTransaction = client.transaction.bind(client)
   const queries: string[] = []
   let inFlight = 0
   let peakConcurrency = 0
 
-  client.query = (async (
-    queryText: string,
-    ...rest: unknown[]
-  ): Promise<unknown> => {
-    queries.push(queryText)
-    inFlight += 1
-    if (inFlight > peakConcurrency) {
-      peakConcurrency = inFlight
-    }
-    try {
-      return await (originalQuery as (...args: unknown[]) => Promise<unknown>)(
-        queryText,
-        ...rest
-      )
-    } finally {
-      inFlight -= 1
-    }
-  }) as typeof client.query
+  const wrapQuery = <T extends (...args: unknown[]) => Promise<unknown>>(
+    fn: T
+  ): T =>
+    (async (queryText: string, ...rest: unknown[]): Promise<unknown> => {
+      queries.push(queryText)
+      inFlight += 1
+      if (inFlight > peakConcurrency) {
+        peakConcurrency = inFlight
+      }
+      try {
+        return await fn(queryText, ...rest)
+      } finally {
+        inFlight -= 1
+      }
+    }) as T
+
+  client.query = wrapQuery(
+    originalQuery as (...args: unknown[]) => Promise<unknown>
+  ) as typeof client.query
+
+  client.transaction = (async <T>(
+    callback: (
+      tx: Parameters<Parameters<typeof originalTransaction>[0]>[0]
+    ) => Promise<T>
+  ): Promise<T> =>
+    originalTransaction(async (tx) => {
+      const origTxQuery = tx.query.bind(tx)
+      tx.query = wrapQuery(
+        origTxQuery as (...args: unknown[]) => Promise<unknown>
+      ) as typeof tx.query
+      return callback(tx)
+    })) as typeof client.transaction
 
   return {
     queries,
@@ -60,6 +75,7 @@ function instrumentQueries(db: TestDatabase) {
     },
     restore() {
       client.query = originalQuery
+      client.transaction = originalTransaction
     },
   }
 }
@@ -74,11 +90,11 @@ beforeAll(async () => {
     }),
   }))
   mock.module("@/lib/auth", () => ({
-    auth: {
+    getAuth: () => ({
       api: {
         getSession: async () => sessionResult,
       },
-    },
+    }),
   }))
   ;({ placeTopupOrder, previewQuote } = await import("@/lib/orders-api"))
   ;({ POST: postPayRequestOrder } =
@@ -134,7 +150,7 @@ describe("web checkout query ceilings", () => {
     }
   })
 
-  test("placeTopupOrder executes at most 5 SQL queries across 4 round trips", async () => {
+  test("placeTopupOrder executes at most 6 SQL queries across 5 round trips", async () => {
     await seedMarket()
     const trace = instrumentQueries(db)
     try {
@@ -147,15 +163,15 @@ describe("web checkout query ceilings", () => {
       })
       expect(placed.order.recipient).toBe("08011111112")
       expect(placed.capabilityToken.length).toBeGreaterThan(10)
-      expect(trace.queries.length).toBeLessThanOrEqual(5)
-      expect(trace.queries.length).toBe(5)
+      expect(trace.queries.length).toBeLessThanOrEqual(6)
+      expect(trace.queries.length).toBe(6)
       expect(trace.peakConcurrency).toBe(2)
     } finally {
       trace.restore()
     }
   })
 
-  test("POST /api/pay-requests/[slug]/order executes at most 7 SQL queries and skips latestOrder", async () => {
+  test("POST /api/pay-requests/[slug]/order executes at most 8 SQL queries via LEFT JOIN and rejects active holds", async () => {
     const now = new Date()
     const tick = await seedMarket(now)
 
@@ -170,7 +186,7 @@ describe("web checkout query ceilings", () => {
     })
 
     // Seed a prior terminal order attached as latestOrderId to ensure the
-    // checkout route does not spend a query fetching it.
+    // checkout route loads it in the same LEFT JOIN without a second query.
     const prior = await createOrder({
       product: "airtime",
       network: "mtn",
@@ -211,14 +227,20 @@ describe("web checkout query ceilings", () => {
       expect(body.capabilityToken.length).toBeGreaterThan(10)
       expect(body.orderUrl).toContain(`/orders/${body.order.id}?token=`)
 
-      expect(trace.queries.length).toBeLessThanOrEqual(7)
-      expect(trace.queries.length).toBe(7)
+      expect(trace.queries.length).toBeLessThanOrEqual(8)
+      expect(trace.queries.length).toBe(8)
       expect(trace.peakConcurrency).toBe(2)
-      expect(
-        trace.queries.some((q) =>
-          /from "orders".*where "orders"\."id"/i.test(q)
-        )
-      ).toBe(false)
+      expect(trace.queries[0]).toMatch(/left join "orders"/i)
+
+      // A second request while the newly attached order is still active must return 409.
+      const duplicate = await postPayRequestOrder(
+        new Request(
+          `http://localhost:3000/api/pay-requests/${payRequest.slug}/order`,
+          { method: "POST" }
+        ),
+        { params: Promise.resolve({ slug: payRequest.slug }) }
+      )
+      expect(duplicate.status).toBe(409)
     } finally {
       trace.restore()
     }

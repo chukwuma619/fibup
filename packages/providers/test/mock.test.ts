@@ -135,4 +135,22 @@ describe("mock provider", () => {
     expect(card.status).toBe("delivered")
     expect(card.token).toMatch(/^[A-Z0-9]{4}(-[A-Z0-9]{4}){3}$/)
   })
+
+  test("bounds in-memory purchase cache and recovers evicted entries via resolveRequest", async () => {
+    const recovered = new Map<string, TopupRequest>()
+    const provider = new MockProvider({
+      now: () => NOW,
+      resolveRequest: async (requestId) => recovered.get(requestId) ?? null,
+    })
+    let firstId = ""
+    for (let i = 0; i < 1005; i += 1) {
+      const req = airtime(SANDBOX_SUCCESS_PHONE, `b${i}`)
+      if (i === 0) firstId = req.requestId
+      recovered.set(req.requestId, req)
+      await provider.purchase(req)
+    }
+    const replayed = await provider.requery(firstId)
+    expect(replayed.status).toBe("delivered")
+    expect(replayed.requestId).toBe(firstId)
+  })
 })

@@ -1,7 +1,7 @@
 "use client"
 
-import { useMemo, useState } from "react"
-import { useRouter } from "next/navigation"
+import { Suspense, useMemo, useState } from "react"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -37,7 +37,17 @@ import { getProductBySlug, productAvailableIn } from "@/lib/store-catalog"
 import { useLocale } from "./locale-provider"
 
 export function LocalePreferences() {
+  return (
+    <Suspense fallback={null}>
+      <LocalePreferencesInner />
+    </Suspense>
+  )
+}
+
+function LocalePreferencesInner() {
   const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
   const { country, lang, currency, dict, restPath } = useLocale()
   const [open, setOpen] = useState(false)
   const [draftCountry, setDraftCountry] = useState<CountryCode>(country)
@@ -57,6 +67,8 @@ export function LocalePreferences() {
   }
 
   const destination = useMemo(() => {
+    const query = searchParams.toString()
+    const suffix = query ? `?${query}` : ""
     const shopMatch = /^\/shop\/([^/?#]+)/.exec(restPath)
     const slug = shopMatch?.[1]
     if (slug) {
@@ -65,8 +77,8 @@ export function LocalePreferences() {
         return localePath(draftCountry, draftLang, "/")
       }
     }
-    return localePath(draftCountry, draftLang, restPath || "/")
-  }, [draftCountry, draftLang, restPath])
+    return localePath(draftCountry, draftLang, `${restPath || "/"}${suffix}`)
+  }, [draftCountry, draftLang, restPath, searchParams])
 
   const countryItems = useMemo(
     () =>
@@ -102,7 +114,14 @@ export function LocalePreferences() {
       draftCurrency
     )
     setOpen(false)
-    router.push(destination)
+    const currentQuery = searchParams.toString()
+    const currentUrl = currentQuery ? `${pathname}?${currentQuery}` : pathname
+    if (destination === currentUrl) {
+      router.refresh()
+    } else {
+      router.push(destination)
+      router.refresh()
+    }
   }
 
   return (

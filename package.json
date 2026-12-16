@@ -11,6 +11,7 @@
     "format:check": "prettier --check .",
     "typecheck": "turbo typecheck && tsc --noEmit",
     "test": "turbo test",
+    "db:migrate": "bun --filter @workspace/db db:migrate",
     "fnn": "docker compose --env-file .env -f infra/docker-compose.yml up -d fnn",
     "fnn:info": "docker exec fibup-fnn fnn-cli -u http://172.31.210.10:8227 info",
     "vps:up": "docker compose --env-file .env -f infra/docker-compose.yml up -d --build",

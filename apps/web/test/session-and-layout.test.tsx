@@ -51,14 +51,14 @@ mock.module("@/app/globals.css", () => ({}))
 mock.module("../app/globals.css", () => ({}))
 
 mock.module("@/lib/auth", () => ({
-  auth: {
+  getAuth: () => ({
     api: {
       getSession: async () => {
         getSessionCallCount += 1
         return currentSession
       },
     },
-  },
+  }),
 }))
 
 mock.module("@workspace/db/web", () => ({

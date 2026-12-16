@@ -53,8 +53,7 @@ services:
     environment:
       FIBER_SECRET_KEY_PASSWORD: ${FIBER_SECRET_KEY_PASSWORD:?Set FIBER_SECRET_KEY_PASSWORD}
       RUST_LOG: ${RUST_LOG:-info}
-      # Uncomment on VPS production so peers can discover your node:
-      # FIBER_ANNOUNCED_ADDRS: /ip4/YOUR.PUBLIC.IP/tcp/8228
+      FIBER_ANNOUNCED_ADDRS:
     ports:
       - "127.0.0.1:8227:8227"
       - "8228:8228"
@@ -71,6 +70,23 @@ services:
       retries: 12
       start_period: 20s
 
+  migrate:
+    build:
+      context: ..
+      dockerfile: apps/worker/Dockerfile
+    container_name: fibup-migrate
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - app
+    environment:
+      MIGRATE_DATABASE_URL: postgres://${POSTGRES_USER:-fibup}:${POSTGRES_PASSWORD:-fibup}@postgres:5432/${POSTGRES_DB:-fibup}
+      WEB_DATABASE_PASSWORD: ${WEB_DATABASE_PASSWORD:?Set WEB_DATABASE_PASSWORD}
+      WORKER_DATABASE_PASSWORD: ${WORKER_DATABASE_PASSWORD:?Set WORKER_DATABASE_PASSWORD}
+    command: ["bun", "packages/db/src/migrate.ts"]
+
   worker:
     build:
       context: ..
@@ -80,6 +96,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       fnn:
         condition: service_healthy
     networks:
@@ -88,7 +106,7 @@ services:
     environment:
       DATABASE_URL: postgres://fibup_worker:${WORKER_DATABASE_PASSWORD:?Set WORKER_DATABASE_PASSWORD}@postgres:5432/${POSTGRES_DB:-fibup}
       APP_SECRET: ${APP_SECRET:?Set APP_SECRET}
-      COINGECKO_API_KEY: ${COINGECKO_API_KEY:?Set COINGECKO_API_KEY}
+      COINGECKO_API_KEY: ${COINGECKO_API_KEY:-}
       FIBER_RPC_URL: http://fnn:8227
       DEMO_BUYER_FIBER_RPC_URL: ${DEMO_BUYER_FIBER_RPC_URL:-}
       DEMO_BUYER_MAX_SHANNONS: ${DEMO_BUYER_MAX_SHANNONS:-5000000000}
@@ -106,6 +124,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     ports:
       - "127.0.0.1:3000:3000"
     networks:
@@ -115,6 +135,12 @@ services:
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET}
       BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:3000}
       DEMO_BUYER_ENABLED: ${DEMO_BUYER_ENABLED:-false}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
 
   caddy:
     image: caddy:2.8-alpine
@@ -122,7 +148,8 @@ services:
     profiles: ["proxy"]
     restart: unless-stopped
     depends_on:
-      - web
+      web:
+        condition: service_healthy
     ports:
       - "80:80"
       - "443:443"

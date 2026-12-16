@@ -36,50 +36,68 @@ function withFiberPubkey<T extends Record<string, unknown>>(data: T): T {
   return { ...data, fiberPubkey: normalizeFiberPubkey(data.fiberPubkey) }
 }
 
-const baseURL = authBaseURL()
-const origin = new URL(baseURL)
+function createAuth() {
+  const baseURL = authBaseURL()
+  const origin = new URL(baseURL)
+  const devOrigins =
+    process.env.NODE_ENV === "production"
+      ? []
+      : ["http://localhost:3000", "http://127.0.0.1:3000"]
+  const origins = Array.from(new Set([origin.origin, ...devOrigins]))
 
-export const auth = betterAuth({
-  database: drizzleAdapter(getDb(), {
-    provider: "pg",
-    schema: authSchema,
-  }),
-  baseURL,
-  emailAndPassword: {
-    enabled: true,
-  },
-  user: {
-    additionalFields: {
-      fiberPubkey: {
-        type: "string",
-        required: false,
-        defaultValue: null,
-      },
+  return betterAuth({
+    database: drizzleAdapter(getDb(), {
+      provider: "pg",
+      schema: authSchema,
+    }),
+    baseURL,
+    trustedOrigins: origins,
+    emailAndPassword: {
+      enabled: true,
     },
-  },
-  databaseHooks: {
     user: {
-      create: {
-        before: async (user) => ({ data: withFiberPubkey(user) }),
-      },
-      update: {
-        before: async (user) => ({ data: withFiberPubkey(user) }),
+      additionalFields: {
+        fiberPubkey: {
+          type: "string",
+          required: false,
+          defaultValue: null,
+        },
       },
     },
-  },
-  plugins: [
-    anonymous({
-      onLinkAccount: async ({ anonymousUser, newUser }) => {
-        await migrateAnonymousUserData(anonymousUser.user.id, newUser.user.id)
+    databaseHooks: {
+      user: {
+        create: {
+          before: async (user) => ({ data: withFiberPubkey(user) }),
+        },
+        update: {
+          before: async (user) => ({ data: withFiberPubkey(user) }),
+        },
       },
-    }),
-    passkey({
-      rpID: origin.hostname,
-      rpName: "Fibup",
-      origin: origin.origin,
-    }),
-    nextCookies(),
-  ],
-})
+    },
+    plugins: [
+      anonymous({
+        onLinkAccount: async ({ anonymousUser, newUser }) => {
+          await migrateAnonymousUserData(anonymousUser.user.id, newUser.user.id)
+        },
+      }),
+      passkey({
+        rpID: origin.hostname,
+        rpName: "Fibup",
+        origin: origins.length === 1 ? origin.origin : origins,
+      }),
+      nextCookies(),
+    ],
+  })
+}
 
-export type Session = typeof auth.$Infer.Session
+export type Auth = ReturnType<typeof createAuth>
+export type Session = Auth["$Infer"]["Session"]
+
+let authInstance: Auth | null = null
+
+export function getAuth(): Auth {
+  if (authInstance === null) {
+    authInstance = createAuth()
+  }
+  return authInstance
+}

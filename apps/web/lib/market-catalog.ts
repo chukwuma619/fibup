@@ -183,7 +183,7 @@ export const EXTRA_STORE_PRODUCTS: readonly StoreProduct[] = [
     backendNetwork: "ikeja-electric",
     quick: [20, 50, 100, 200],
     min: 10,
-    max: 2000,
+    max: 1500,
     plans: [
       {
         code: "prepaid",
@@ -310,7 +310,7 @@ export const EXTRA_STORE_PRODUCTS: readonly StoreProduct[] = [
     backendNetwork: "eko-electric",
     quick: [200, 500, 1000, 2000],
     min: 100,
-    max: 50000,
+    max: 15000,
     plans: [
       {
         code: "prepaid",
@@ -409,7 +409,7 @@ export const EXTRA_STORE_PRODUCTS: readonly StoreProduct[] = [
     backendNetwork: "mtn",
     quick: EU_QUICK,
     min: 5,
-    max: 100,
+    max: 95,
     plans: [
       { code: "gb-ee-1gb", label: "1GB", sublabel: "30 Days", amountNgn: 5 },
       { code: "gb-ee-5gb", label: "5GB", sublabel: "30 Days", amountNgn: 12 },
@@ -434,7 +434,7 @@ export const EXTRA_STORE_PRODUCTS: readonly StoreProduct[] = [
     backendNetwork: "airtel",
     quick: EU_QUICK,
     min: 5,
-    max: 100,
+    max: 95,
     plans: [
       { code: "gb-o2-1gb", label: "1GB", sublabel: "30 Days", amountNgn: 6 },
       { code: "gb-o2-6gb", label: "6GB", sublabel: "30 Days", amountNgn: 13 },
@@ -453,7 +453,7 @@ export const EXTRA_STORE_PRODUCTS: readonly StoreProduct[] = [
     backendNetwork: "glo",
     quick: EU_QUICK,
     min: 5,
-    max: 100,
+    max: 95,
     plans: [
       { code: "gb-vf-2gb", label: "2GB", sublabel: "30 Days", amountNgn: 8 },
       { code: "gb-vf-8gb", label: "8GB", sublabel: "30 Days", amountNgn: 15 },
@@ -472,7 +472,7 @@ export const EXTRA_STORE_PRODUCTS: readonly StoreProduct[] = [
     backendNetwork: "etisalat",
     quick: EU_QUICK,
     min: 5,
-    max: 100,
+    max: 95,
     plans: [
       { code: "gb-3-1gb", label: "1GB", sublabel: "30 Days", amountNgn: 5 },
       { code: "gb-3-10gb", label: "10GB", sublabel: "30 Days", amountNgn: 12 },
@@ -524,30 +524,30 @@ export const EXTRA_STORE_PRODUCTS: readonly StoreProduct[] = [
     currency: "EUR",
     image: "/brands/orange.svg",
     badge: "Popular",
-    description: "Recharge Orange France et forfaits data.",
+    description: "Orange France airtime top-ups and 5G data bundles.",
     backendNetwork: "mtn",
     quick: EU_QUICK,
     min: 5,
-    max: 150,
+    max: 110,
     plans: [
       {
         code: "fr-orange-1gb",
-        label: "1 Go",
-        sublabel: "7 jours",
+        label: "1 GB",
+        sublabel: "7 Days",
         amountNgn: 5,
       },
       {
         code: "fr-orange-10gb",
-        label: "10 Go",
-        sublabel: "30 jours",
+        label: "10 GB",
+        sublabel: "30 Days",
         amountNgn: 15,
       },
       {
         code: "fr-orange-30gb",
-        label: "30 Go",
-        sublabel: "30 jours",
+        label: "30 GB",
+        sublabel: "30 Days",
         amountNgn: 25,
-        tag: "Meilleur prix",
+        tag: "Best value",
       },
     ],
   }),
@@ -559,23 +559,23 @@ export const EXTRA_STORE_PRODUCTS: readonly StoreProduct[] = [
     market: "fr",
     currency: "EUR",
     image: "/brands/sfr.svg",
-    description: "Recharge SFR et forfaits data.",
+    description: "SFR France prepaid airtime and data bundles.",
     backendNetwork: "airtel",
     quick: EU_QUICK,
     min: 5,
-    max: 150,
+    max: 110,
     plans: [
-      { code: "fr-sfr-2gb", label: "2 Go", sublabel: "7 jours", amountNgn: 6 },
+      { code: "fr-sfr-2gb", label: "2 GB", sublabel: "7 Days", amountNgn: 6 },
       {
         code: "fr-sfr-10gb",
-        label: "10 Go",
-        sublabel: "30 jours",
+        label: "10 GB",
+        sublabel: "30 Days",
         amountNgn: 15,
       },
       {
         code: "fr-sfr-40gb",
-        label: "40 Go",
-        sublabel: "30 jours",
+        label: "40 GB",
+        sublabel: "30 Days",
         amountNgn: 25,
       },
     ],
@@ -588,23 +588,23 @@ export const EXTRA_STORE_PRODUCTS: readonly StoreProduct[] = [
     market: "fr",
     currency: "EUR",
     image: "/brands/bouygues.svg",
-    description: "Recharge Bouygues Telecom.",
+    description: "Bouygues Telecom France mobile credit and data plans.",
     backendNetwork: "glo",
     quick: EU_QUICK,
     min: 5,
-    max: 150,
+    max: 110,
     plans: [
-      { code: "fr-by-2gb", label: "2 Go", sublabel: "7 jours", amountNgn: 5 },
+      { code: "fr-by-2gb", label: "2 GB", sublabel: "7 Days", amountNgn: 5 },
       {
         code: "fr-by-15gb",
-        label: "15 Go",
-        sublabel: "30 jours",
+        label: "15 GB",
+        sublabel: "30 Days",
         amountNgn: 15,
       },
       {
         code: "fr-by-40gb",
-        label: "40 Go",
-        sublabel: "30 jours",
+        label: "40 GB",
+        sublabel: "30 Days",
         amountNgn: 25,
       },
     ],
@@ -617,28 +617,28 @@ export const EXTRA_STORE_PRODUCTS: readonly StoreProduct[] = [
     market: "fr",
     currency: "EUR",
     image: "/brands/free.svg",
-    description: "Recharge Free Mobile.",
+    description: "Free Mobile France prepaid credit and data packages.",
     backendNetwork: "etisalat",
     quick: EU_QUICK,
     min: 5,
-    max: 150,
+    max: 110,
     plans: [
       {
         code: "fr-free-5gb",
-        label: "5 Go",
-        sublabel: "30 jours",
+        label: "5 GB",
+        sublabel: "30 Days",
         amountNgn: 10,
       },
       {
         code: "fr-free-20gb",
-        label: "20 Go",
-        sublabel: "30 jours",
+        label: "20 GB",
+        sublabel: "30 Days",
         amountNgn: 15,
       },
       {
         code: "fr-free-50gb",
-        label: "50 Go",
-        sublabel: "30 jours",
+        label: "50 GB",
+        sublabel: "30 Days",
         amountNgn: 20,
       },
     ],
@@ -652,7 +652,7 @@ export const EXTRA_STORE_PRODUCTS: readonly StoreProduct[] = [
     currency: "EUR",
     image: "/brands/canal.svg",
     badge: "Popular",
-    description: "Abonnement Canal+ pour un numéro d’abonné français.",
+    description: "Canal+ subscription renewal for a French subscriber number.",
     subCategory: "tv",
     backendProduct: "tv",
     backendNetwork: "dstv",
@@ -660,24 +660,24 @@ export const EXTRA_STORE_PRODUCTS: readonly StoreProduct[] = [
       {
         code: "fr-canal-essentiel",
         label: "Canal+ Essentiel",
-        sublabel: "1 mois",
+        sublabel: "1 Month",
         amountNgn: 20,
       },
       {
         code: "fr-canal-sport",
         label: "Canal+ Sport",
-        sublabel: "1 mois",
+        sublabel: "1 Month",
         amountNgn: 30,
-        tag: "Populaire",
+        tag: "Popular",
       },
       {
         code: "fr-canal-total",
         label: "Canal+ Total",
-        sublabel: "1 mois",
+        sublabel: "1 Month",
         amountNgn: 45,
       },
     ],
-    deliveryMethod: "Activation directe de l’abonnement",
+    deliveryMethod: "Direct subscription activation",
   }),
 ]
 
@@ -712,6 +712,16 @@ export function localPhoneDigits(country: CountryCode, raw: string): string {
   }
   if (country === "fr" && digits.startsWith("33") && digits.length >= 11) {
     digits = `0${digits.slice(2)}`
+  }
+  if (
+    (country === "gh" ||
+      country === "ke" ||
+      country === "gb" ||
+      country === "fr") &&
+    digits.length === 9 &&
+    !digits.startsWith("0")
+  ) {
+    digits = `0${digits}`
   }
   return digits.slice(0, 16)
 }
