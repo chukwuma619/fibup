@@ -1,4 +1,5 @@
 import type { FiberHashAlgorithm, FiberInvoiceStatus } from "@workspace/fiber"
+import type { LiveRates } from "@workspace/pricing"
 import type {
   FiatCurrency,
   Network,
@@ -17,13 +18,8 @@ import type {
 export type PriceTick = {
   id: string
   coingeckoUsd: number
-  coingeckoNgn: number
-  coingeckoGhs: number
-  coingeckoKes: number
-  coingeckoGbp: number
-  coingeckoEur: number
   binanceCkbUsdt: number
-  impliedBinanceNgn: number
+  rates: LiveRates
   fetchedAt: Date
   createdAt: Date
 }
@@ -45,9 +41,7 @@ export type NewOrder = {
   recipient: string
   variationCode?: string
   currency: FiatCurrency
-  amount: number
-  fee: number
-  amountNgn: number
+  amountMinor: number
   priceTickId: string
   provider: ProviderName
   userId?: string
@@ -69,10 +63,9 @@ export type PublicOrder = {
   recipient: string
   variationCode: string | null
   currency: FiatCurrency
-  amount: number
-  fee: number
-  amountNgn: number
-  feeNgn: number
+  amountMinor: number
+  feeMinor: number
+  amountUsdCents: number
   spread: number
   fiatPerCkb: number
   amountShannons: bigint
@@ -119,7 +112,7 @@ export type SavedRecipient = {
   recipient: string
   variationCode: string | null
   currency: FiatCurrency
-  defaultAmount: number | null
+  defaultAmountMinor: number | null
   createdAt: Date
   updatedAt: Date
 }
@@ -132,7 +125,7 @@ export type NewSavedRecipient = {
   recipient: string
   variationCode?: string
   currency: FiatCurrency
-  defaultAmount?: number
+  defaultAmountMinor?: number
   now?: Date
 }
 
@@ -147,7 +140,7 @@ export type PayRequest = {
   recipient: string
   variationCode: string | null
   currency: FiatCurrency
-  amount: number
+  amountMinor: number
   latestOrderId: string | null
   fulfilledAt: Date | null
   createdAt: Date
@@ -163,7 +156,7 @@ export type NewPayRequest = {
   recipient: string
   variationCode?: string
   currency: FiatCurrency
-  amount: number
+  amountMinor: number
   now?: Date
 }
 

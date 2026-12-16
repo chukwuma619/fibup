@@ -4,14 +4,15 @@ import {
   freshPriceTick,
   getPayRequestBySlug,
   latestPriceTick,
+  priceSourcesFromTick,
 } from "@workspace/db/web"
-import { lockCurrencyQuote } from "@workspace/pricing"
+import { fromMinorUnits, lockMinorQuote } from "@workspace/pricing"
 
 import { PayLinkCheckout } from "@/components/pay/pay-link-checkout"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
-  formatMoney,
+  formatMoneyPrecise,
   isCountry,
   isCurrency,
   isLanguage,
@@ -43,8 +44,8 @@ export async function generateMetadata({
     return { title: "Family Request Not Found" }
   }
   const req = found.request
-  const face = formatMoney(
-    req.amount,
+  const face = formatMoneyPrecise(
+    fromMinorUnits(req.amountMinor),
     isCurrency(req.currency) ? req.currency : "NGN",
     language
   )
@@ -116,19 +117,10 @@ export default async function PaySlugPage({
       const reqCurrency = isCurrency(found.request.currency)
         ? found.request.currency
         : "NGN"
-      const locked = lockCurrencyQuote({
-        amount: found.request.amount,
+      const locked = lockMinorQuote({
+        amountMinor: found.request.amountMinor,
         currency: reqCurrency,
-        tick: {
-          coingeckoUsd: tick.coingeckoUsd,
-          coingeckoNgn: tick.coingeckoNgn,
-          coingeckoGhs: tick.coingeckoGhs,
-          coingeckoKes: tick.coingeckoKes,
-          coingeckoGbp: tick.coingeckoGbp,
-          coingeckoEur: tick.coingeckoEur,
-          binanceCkbUsdt: tick.binanceCkbUsdt,
-          fetchedAt: tick.fetchedAt,
-        },
+        tick: priceSourcesFromTick(tick),
       })
       quoteCkb = formatShannonsToCkb(locked.amountShannons)
       fiatPerCkb = locked.fiatPerCkb

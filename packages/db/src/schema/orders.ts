@@ -1,17 +1,16 @@
 import { FIBER_HASH_ALGORITHMS, FIBER_INVOICE_STATUSES } from "@workspace/fiber"
-import {
-  FIAT_CURRENCIES,
-  NETWORKS,
-  PRODUCTS,
-  PROVIDER_NAMES,
-} from "@workspace/providers"
+import type { LiveRates } from "@workspace/pricing"
+import { FIAT_CURRENCIES, PRODUCTS, PROVIDER_NAMES } from "@workspace/providers"
 import type { TopupStatus } from "@workspace/providers"
 import { sql } from "drizzle-orm"
 import {
+  type AnyPgColumn,
   bigint,
+  check,
   doublePrecision,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   text,
@@ -68,8 +67,6 @@ export const fiatCurrency = pgEnum("fiat_currency", FIAT_CURRENCIES)
 
 export const topupProduct = pgEnum("topup_product", PRODUCTS)
 
-export const mobileNetwork = pgEnum("mobile_network", NETWORKS)
-
 export const topupProvider = pgEnum("topup_provider", PROVIDER_NAMES)
 
 export const providerStatus = pgEnum("provider_status", PROVIDER_STATUSES)
@@ -81,13 +78,8 @@ export const priceTicks = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     coingeckoUsd: doublePrecision("coingecko_usd").notNull(),
-    coingeckoNgn: doublePrecision("coingecko_ngn").notNull(),
-    coingeckoGhs: doublePrecision("coingecko_ghs").notNull(),
-    coingeckoKes: doublePrecision("coingecko_kes").notNull(),
-    coingeckoGbp: doublePrecision("coingecko_gbp").notNull(),
-    coingeckoEur: doublePrecision("coingecko_eur").notNull(),
     binanceCkbUsdt: doublePrecision("binance_ckb_usdt").notNull(),
-    impliedBinanceNgn: doublePrecision("implied_binance_ngn").notNull(),
+    rates: jsonb("rates").$type<LiveRates>().notNull(),
     fetchedAt: timestamp("fetched_at", {
       withTimezone: true,
       mode: "date",
@@ -132,19 +124,21 @@ export const orders = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     capabilityTokenHash: bytea("capability_token_hash").notNull(),
     userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
-    payRequestId: uuid("pay_request_id"),
+    payRequestId: uuid("pay_request_id").references(
+      (): AnyPgColumn => payRequests.id,
+      { onDelete: "set null" }
+    ),
     deliverAt: timestamp("deliver_at", { withTimezone: true, mode: "date" }),
     status: orderStatus("status").notNull().default("creating_invoice"),
     asset: fiberAsset("asset").notNull().default("CKB"),
     product: topupProduct("product").notNull(),
-    network: mobileNetwork("network").notNull(),
+    network: text("network").notNull(),
     recipient: text("recipient").notNull(),
     variationCode: text("variation_code"),
     currency: fiatCurrency("currency").notNull(),
-    amount: integer("amount").notNull(),
-    fee: integer("fee").notNull(),
-    amountNgn: integer("amount_ngn").notNull(),
-    feeNgn: integer("fee_ngn").notNull(),
+    amountMinor: integer("amount_minor").notNull(),
+    feeMinor: integer("fee_minor").notNull(),
+    amountUsdCents: integer("amount_usd_cents").notNull(),
     spread: doublePrecision("spread").notNull(),
     fiatPerCkb: doublePrecision("fiat_per_ckb").notNull(),
     amountShannons: bigint("amount_shannons", { mode: "bigint" }).notNull(),
@@ -163,16 +157,9 @@ export const orders = pgTable(
     hashAlgorithm: hashAlgorithm("hash_algorithm")
       .notNull()
       .default("ckb_hash"),
-    preimageCiphertext: bytea("preimage_ciphertext"),
-    preimageNonce: bytea("preimage_nonce"),
-    preimageTag: bytea("preimage_tag"),
     revealedPreimage: text("revealed_preimage"),
     invoiceAddress: text("invoice_address"),
     fiberStatus: fiberInvoiceStatus("fiber_status"),
-    invoiceClaimedAt: timestamp("invoice_claimed_at", {
-      withTimezone: true,
-      mode: "date",
-    }),
     receivedAt: timestamp("received_at", {
       withTimezone: true,
       mode: "date",
@@ -223,9 +210,15 @@ export const orders = pgTable(
     ),
     uniqueIndex("orders_payment_hash_idx").on(table.paymentHash),
     uniqueIndex("orders_request_id_idx").on(table.requestId),
-    index("orders_user_id_idx").on(table.userId),
+    index("orders_user_status_idx").on(table.userId, table.status),
+    index("orders_user_created_at_idx").on(table.userId, table.createdAt),
+    index("orders_recipient_status_idx").on(table.recipient, table.status),
     index("orders_pay_request_id_idx").on(table.payRequestId),
     index("orders_demo_pay_status_idx").on(table.demoPayStatus),
+    index("orders_demo_pay_requested_at_idx").on(
+      table.demoPayStatus,
+      table.demoPayRequestedAt
+    ),
     index("orders_status_created_at_idx").on(table.status, table.createdAt),
     index("orders_awaiting_payment_due_idx")
       .on(table.createdAt)
@@ -236,13 +229,129 @@ export const orders = pgTable(
     ),
     index("orders_quote_expires_at_idx").on(table.quoteExpiresAt),
     index("orders_hold_deadline_at_idx").on(table.holdDeadlineAt),
+    check("orders_amount_minor_pos", sql`${table.amountMinor} > 0`),
+    check("orders_fee_minor_nonneg", sql`${table.feeMinor} >= 0`),
+    check("orders_amount_usd_cents_pos", sql`${table.amountUsdCents} > 0`),
+    check("orders_amount_shannons_pos", sql`${table.amountShannons} > 0`),
+    check("orders_fiat_per_ckb_pos", sql`${table.fiatPerCkb} > 0`),
+    check(
+      "orders_spread_bounds",
+      sql`${table.spread} >= 0 AND ${table.spread} < 1`
+    ),
+    check(
+      "orders_quote_window",
+      sql`${table.quoteExpiresAt} > ${table.quotedAt}`
+    ),
+  ]
+)
+
+/** Worker-only secrets and invoice claim locks, isolated from the web role. */
+export const orderSecrets = pgTable("order_secrets", {
+  orderId: uuid("order_id")
+    .primaryKey()
+    .references(() => orders.id, { onDelete: "cascade" }),
+  preimageCiphertext: bytea("preimage_ciphertext"),
+  preimageNonce: bytea("preimage_nonce"),
+  preimageTag: bytea("preimage_tag"),
+  invoiceClaimedAt: timestamp("invoice_claimed_at", {
+    withTimezone: true,
+    mode: "date",
+  }),
+})
+
+export const savedRecipients = pgTable(
+  "saved_recipients",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    label: text("label").notNull(),
+    product: topupProduct("product").notNull(),
+    network: text("network").notNull(),
+    recipient: text("recipient").notNull(),
+    variationCode: text("variation_code"),
+    currency: fiatCurrency("currency").notNull(),
+    defaultAmountMinor: integer("default_amount_minor"),
+    createdAt: timestamp("created_at", {
+      withTimezone: true,
+      mode: "date",
+    })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", {
+      withTimezone: true,
+      mode: "date",
+    })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("saved_recipients_user_id_idx").on(table.userId),
+    uniqueIndex("saved_recipients_user_target_uniq").on(
+      table.userId,
+      table.product,
+      table.network,
+      table.recipient
+    ),
+    check(
+      "saved_recipients_default_amount_minor_pos",
+      sql`${table.defaultAmountMinor} IS NULL OR ${table.defaultAmountMinor} > 0`
+    ),
+  ]
+)
+
+export const payRequests = pgTable(
+  "pay_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    slug: text("slug").notNull().unique(),
+    creatorUserId: text("creator_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    requesterName: text("requester_name").notNull(),
+    note: text("note"),
+    product: topupProduct("product").notNull(),
+    network: text("network").notNull(),
+    recipient: text("recipient").notNull(),
+    variationCode: text("variation_code"),
+    currency: fiatCurrency("currency").notNull(),
+    amountMinor: integer("amount_minor").notNull(),
+    latestOrderId: uuid("latest_order_id").references(
+      (): AnyPgColumn => orders.id,
+      { onDelete: "set null" }
+    ),
+    fulfilledAt: timestamp("fulfilled_at", {
+      withTimezone: true,
+      mode: "date",
+    }),
+    createdAt: timestamp("created_at", {
+      withTimezone: true,
+      mode: "date",
+    })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", {
+      withTimezone: true,
+      mode: "date",
+    })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("pay_requests_creator_user_id_idx").on(table.creatorUserId),
+    index("pay_requests_latest_order_id_idx").on(table.latestOrderId),
+    check("pay_requests_amount_minor_pos", sql`${table.amountMinor} > 0`),
   ]
 )
 
 export type PriceTickRow = typeof priceTicks.$inferSelect
 export type NodeLiquidityRow = typeof nodeLiquidity.$inferSelect
 export type OrderRow = typeof orders.$inferSelect
+export type OrderSecretRow = typeof orderSecrets.$inferSelect
 export type OrderPatch = Partial<typeof orders.$inferInsert>
+export type SavedRecipientRow = typeof savedRecipients.$inferSelect
+export type PayRequestRow = typeof payRequests.$inferSelect
 
 export type FiberAsset = (typeof FIBER_ASSETS)[number]
 export type DemoPayStatus = (typeof DEMO_PAY_STATUSES)[number]

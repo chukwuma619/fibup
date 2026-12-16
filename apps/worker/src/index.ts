@@ -6,6 +6,7 @@ import { closeDb, createDb, setDb } from "@workspace/db"
 import { listenOrderEvents } from "@workspace/db/events"
 import { getWorkerOrderByRequestId } from "@workspace/db/worker"
 import { FiberClient } from "@workspace/fiber"
+import { fromMinorUnits } from "@workspace/pricing"
 import { MockProvider, type TopupRequest } from "@workspace/providers"
 
 import { readWorkerConfig } from "./config.ts"
@@ -173,7 +174,7 @@ async function main(): Promise<void> {
           product: order.product,
           network: order.network,
           recipient: order.recipient,
-          amount: order.amount,
+          amount: fromMinorUnits(order.amountMinor),
           currency: order.currency,
           requestId: order.requestId,
         }

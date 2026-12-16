@@ -1,5 +1,6 @@
 import { OPEN_HOLD_STATUSES } from "@workspace/db/limits"
 import { getPayRequestBySlug } from "@workspace/db/web"
+import { fromMinorUnits } from "@workspace/pricing"
 
 import {
   NO_STORE_HEADERS,
@@ -46,7 +47,7 @@ export async function POST(
       network: found.request.network,
       recipient: found.request.recipient,
       variationCode: found.request.variationCode ?? undefined,
-      amount: found.request.amount,
+      amount: fromMinorUnits(found.request.amountMinor),
       currency: found.request.currency,
       payRequestId: found.request.id,
       userId: session?.user.id,

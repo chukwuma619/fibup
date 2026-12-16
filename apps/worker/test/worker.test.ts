@@ -681,7 +681,7 @@ describe("worker money-safety", () => {
         },
       ])
     await expect(
-      placeOrder("08011111111", QUOTED_AT, "mock", { amountNgn: 200_001 })
+      placeOrder("08011111111", QUOTED_AT, "mock", { amountNgn: 20_000 })
     ).rejects.toBeInstanceOf(OrderConflict)
 
     await placeOrder("08011111111", QUOTED_AT, "mock", { userId: "payer-1" })
@@ -814,10 +814,9 @@ describe("worker money-safety", () => {
         network: "mtn" as const,
         recipient: `0809${String(index).padStart(7, "0")}`,
         currency: "NGN" as const,
-        amount: 100,
-        fee: 10,
-        amountNgn: 100,
-        feeNgn: 10,
+        amountMinor: 10_000,
+        feeMinor: 1_000,
+        amountUsdCents: 7,
         spread: 0.02,
         fiatPerCkb: 2000,
         amountShannons: 5_000_000n,

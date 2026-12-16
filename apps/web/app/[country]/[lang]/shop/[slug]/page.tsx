@@ -7,12 +7,7 @@ import {
 } from "@workspace/db/web"
 
 import { ProductCheckout } from "@/components/shop/product-checkout"
-import {
-  defaultLiveRates,
-  isCountry,
-  ratesFromTick,
-  type LiveRates,
-} from "@/lib/markets"
+import { defaultLiveRates, isCountry, type LiveRates } from "@/lib/markets"
 import {
   serializeSavedRecipient,
   type SerializedSavedRecipient,
@@ -83,7 +78,7 @@ export default async function ShopProductPage({
     ])
     const displayTick = freshTick ?? latestTick
     if (displayTick) {
-      rates = ratesFromTick(displayTick)
+      rates = displayTick.rates
     }
     if (product.backendNetwork) {
       const nativeCurrency = productCurrency(product)

@@ -35,12 +35,12 @@ export async function createPayRequest(
     throw new OrderConflict("currency must be NGN, GHS, KES, GBP, EUR, or USD")
   }
   if (
-    !Number.isSafeInteger(input.amount) ||
-    input.amount <= 0 ||
-    input.amount > 1_000_000
+    !Number.isSafeInteger(input.amountMinor) ||
+    input.amountMinor <= 0 ||
+    input.amountMinor > 100_000_000
   ) {
     throw new OrderConflict(
-      "amount must be a positive whole number in the face currency"
+      "amountMinor must be a positive integer in minor currency units"
     )
   }
   const now = input.now ?? new Date()
@@ -57,7 +57,7 @@ export async function createPayRequest(
       recipient: target.recipient,
       variationCode: target.variationCode ?? null,
       currency: input.currency,
-      amount: input.amount,
+      amountMinor: input.amountMinor,
       createdAt: now,
       updatedAt: now,
     })

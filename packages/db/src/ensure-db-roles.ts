@@ -101,7 +101,7 @@ async function grantRoles(db: Sql): Promise<void> {
   `)
   await db.unsafe(`
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
-      orders, price_ticks, node_liquidity
+      orders, order_secrets, price_ticks, node_liquidity
     TO fibup_worker
   `)
   await db.unsafe(`
@@ -118,7 +118,7 @@ async function grantRoles(db: Sql): Promise<void> {
   await db.unsafe(
     "GRANT SELECT ON TABLE price_ticks, node_liquidity TO fibup_web"
   )
-  await db.unsafe("REVOKE ALL ON TABLE orders FROM fibup_web")
+  await db.unsafe("REVOKE ALL ON TABLE orders, order_secrets FROM fibup_web")
   const readable = Object.values(publicOrderColumns)
     .map((column) => orderColumnName(column))
     .join(", ")
@@ -141,12 +141,14 @@ async function assertRoleBoundary(
   const worker = postgres(workerUrl, { max: 1, onnotice: () => {} })
   try {
     await web`SELECT id FROM orders LIMIT 0`
-    await expectDenied(web`SELECT preimage_ciphertext FROM orders LIMIT 0`)
+    await expectDenied(
+      web`SELECT preimage_ciphertext FROM order_secrets LIMIT 0`
+    )
     await expectDenied(
       web`UPDATE orders SET status = 'creating_invoice' WHERE false`
     )
     await web`UPDATE orders SET updated_at = updated_at WHERE false`
-    await worker`SELECT preimage_ciphertext FROM orders LIMIT 0`
+    await worker`SELECT preimage_ciphertext FROM order_secrets LIMIT 0`
     await expectDenied(worker`SELECT id FROM "user" LIMIT 0`)
   } finally {
     await web.end({ timeout: 2 })
