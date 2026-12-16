@@ -1,10 +1,13 @@
 export { PriceError, type PriceErrorCode } from "./errors.ts"
 export {
+  fromMinorUnits,
   lockCurrencyQuote,
+  lockMinorQuote,
   lockQuote,
   rateForCurrency,
   ratesFromTick,
   shouldRefetchPrice,
+  toMinorUnits,
   verifyTick,
 } from "./math.ts"
 export {
@@ -27,6 +30,7 @@ export {
   type CommercialQuote,
   type CurrencyQuote,
   type LiveRates,
+  type MinorCurrencyQuote,
   type PriceSources,
   type PricingCurrency,
   type RateLabel,

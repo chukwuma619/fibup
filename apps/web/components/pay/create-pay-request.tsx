@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react"
 import Link from "next/link"
-import { MAX_ORDER_AMOUNT_NGN } from "@workspace/db/limits"
+import { MAX_ORDER_AMOUNT_USD } from "@workspace/db/limits"
 import { PRODUCT_CATALOG } from "@workspace/providers/catalog"
 import {
   isProduct,
@@ -108,32 +108,32 @@ function variationsForStoreProduct(
       code: p.code,
       label: p.label,
       sublabel: p.sublabel,
-      amount: p.amountNgn,
+      amount: p.amount,
     }))
   }
   if (product === "gift-card") {
     return (item.denominations ?? []).map((d) => ({
       code: d.code,
       label: d.label,
-      amount: d.amountNgn,
+      amount: d.amount,
     }))
   }
   return (item.plans ?? []).map((p) => ({
     code: p.code,
     label: p.label,
     sublabel: p.sublabel,
-    amount: product === "electricity" ? undefined : p.amountNgn,
+    amount: product === "electricity" ? undefined : p.amount,
   }))
 }
 
 function capForCurrency(currency: CurrencyCode, rates: LiveRates): number {
-  if (currency === "NGN") return MAX_ORDER_AMOUNT_NGN
+  if (currency === "USD") return MAX_ORDER_AMOUNT_USD
   const fiatRate = rates[currency]
-  const ngnRate = rates.NGN
-  if (!Number.isFinite(fiatRate) || fiatRate <= 0 || ngnRate <= 0) {
-    return MAX_ORDER_AMOUNT_NGN
+  const usdRate = rates.USD
+  if (!Number.isFinite(fiatRate) || fiatRate <= 0 || usdRate <= 0) {
+    return MAX_ORDER_AMOUNT_USD
   }
-  return Math.max(1, Math.floor(MAX_ORDER_AMOUNT_NGN / (ngnRate / fiatRate)))
+  return Math.max(1, Math.floor(MAX_ORDER_AMOUNT_USD * (fiatRate / usdRate)))
 }
 
 function cleanRecipient(
@@ -233,8 +233,8 @@ export function CreatePayRequest({
     prefill.amount ||
       String(
         initialVar?.amount ??
-          initialStore?.quickAmountsNgn?.[0] ??
-          initialStore?.minAmountNgn ??
+          initialStore?.quickAmounts?.[0] ??
+          initialStore?.minAmount ??
           (initialCurrency === "NGN" ? 2000 : 10)
       )
   )
@@ -267,8 +267,8 @@ export function CreatePayRequest({
     const nextCurrency = nextStore ? productCurrency(nextStore) : "NGN"
     const nextAmount =
       vars[0]?.amount ??
-      nextStore?.quickAmountsNgn?.[0] ??
-      nextStore?.minAmountNgn ??
+      nextStore?.quickAmounts?.[0] ??
+      nextStore?.minAmount ??
       (nextCurrency === "NGN" ? 2000 : 10)
     setAmountInput(String(nextAmount))
   }

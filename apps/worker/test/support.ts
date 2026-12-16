@@ -45,21 +45,21 @@ export async function placeOrder(
     variationCode?: string
     userId?: string
     amountNgn?: number
+    amountMinor?: number
   } = {}
 ): Promise<WorkerOrder> {
   const tick = await insertPriceTick({
     ...sources,
     fetchedAt: new Date(now.getTime() - 1_000),
   })
+  const amountMinor = options.amountMinor ?? (options.amountNgn ?? 100) * 100
   const placed = await createOrder({
     product: options.product ?? "airtime",
     network: options.network ?? "mtn",
     recipient,
     variationCode: options.variationCode,
     currency: "NGN",
-    amount: options.amountNgn ?? 100,
-    fee: Math.max(10, Math.round((options.amountNgn ?? 100) * 0.02)),
-    amountNgn: options.amountNgn ?? 100,
+    amountMinor,
     priceTickId: tick.id,
     provider,
     userId: options.userId,

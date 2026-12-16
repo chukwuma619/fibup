@@ -1,6 +1,5 @@
 import { readOrder } from "@workspace/db/web"
 
-import { exactFaceFee } from "@/lib/markets"
 import { getOrderEventHub } from "@/lib/order-stream"
 import {
   NO_STORE_HEADERS,
@@ -82,12 +81,10 @@ export async function POST(request: Request): Promise<Response> {
         amountCkb: serialized.amountCkb,
         currency: serialized.currency,
         amount: serialized.amount,
-        fee:
-          serialized.currency === "NGN"
-            ? serialized.feeNgn
-            : exactFaceFee(serialized.amount, serialized.spread),
-        amountNgn: serialized.amountNgn,
-        feeNgn: serialized.feeNgn,
+        fee: serialized.fee,
+        amountMinor: serialized.amountMinor,
+        feeMinor: serialized.feeMinor,
+        amountUsdCents: serialized.amountUsdCents,
         quoteExpiresAt: serialized.quoteExpiresAt,
         accessToken: created.capabilityToken,
         pollUrl: `/api/402/orders/${serialized.id}`,

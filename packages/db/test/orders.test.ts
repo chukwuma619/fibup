@@ -9,22 +9,25 @@ import {
 
 import { paymentHash, randomPreimage } from "@workspace/fiber"
 import { QUOTE_TTL_MS } from "@workspace/pricing"
-import { newRequestId } from "@workspace/providers"
+import { lagosRequestId, newRequestId } from "@workspace/providers"
 
 import { getDb } from "../src/client.ts"
 import { OrderConflict } from "../src/errors.ts"
 import { ORDER_EVENTS_CHANNEL } from "../src/events.ts"
 import {
+  MAX_ORDER_AMOUNT_USD_CENTS,
   DEMO_PAY_MAX_PER_PAYER,
   MAX_OPEN_ANONYMOUS_HOLDS,
   MAX_OPEN_HOLDS_PER_PAYER,
 } from "../src/limits.ts"
-import { user } from "../src/schema/index.ts"
+import { orderSecrets, orders, user } from "../src/schema/index.ts"
 import { openTestDatabase, type TestDatabase } from "../src/testing.ts"
 import {
   createOrder,
   createPayRequest,
+  createSavedRecipient,
   getPayRequestBySlug,
+  listSavedRecipients,
   readOrder,
   requestDemoPay,
 } from "../src/web/index.ts"
@@ -33,11 +36,15 @@ import {
   beginCapture,
   beginPurchase,
   beginRefund,
+  claimCreatingInvoice,
   expireUnpaidOrder,
+  getWorkerOrder,
   insertPriceTick,
   markCaptureFailed,
   markCaptured,
+  markDelivered,
   recordFiberStatus,
+  recordProviderResult,
   scheduleCaptureCheck,
   scheduleRequery,
   sealUnpaidOrder,
@@ -81,9 +88,7 @@ async function seedOrder(
     network: "mtn",
     recipient: options.recipient ?? "08011111111",
     currency: "NGN",
-    amount: 100,
-    fee: 10,
-    amountNgn: 100,
+    amountMinor: 10_000,
     priceTickId: tick.id,
     provider: "mock",
     userId: options.userId,
@@ -447,9 +452,7 @@ describe("web order lookup and capacity helpers", () => {
         network: "mtn",
         recipient: `0807000000${i}`,
         currency: "NGN",
-        amount: 100,
-        fee: 2,
-        amountNgn: 100,
+        amountMinor: 10_000,
         priceTickId: tick.id,
         provider: "mock",
         quotedAt: QUOTED_AT,
@@ -505,7 +508,7 @@ describe("web order lookup and capacity helpers", () => {
       network: "mtn",
       recipient: "08011111111",
       currency: "NGN",
-      amount: 500,
+      amountMinor: 50_000,
       now: QUOTED_AT,
     })
 
@@ -514,9 +517,7 @@ describe("web order lookup and capacity helpers", () => {
       network: "mtn",
       recipient: "08011111111",
       currency: "NGN",
-      amount: 500,
-      fee: 10,
-      amountNgn: 500,
+      amountMinor: 50_000,
       priceTickId: tick.id,
       provider: "mock",
       userId: "payer-a",
@@ -533,9 +534,7 @@ describe("web order lookup and capacity helpers", () => {
         network: "mtn",
         recipient: "08011111111",
         currency: "NGN",
-        amount: 500,
-        fee: 10,
-        amountNgn: 500,
+        amountMinor: 50_000,
         priceTickId: tick.id,
         provider: "mock",
         userId: "payer-b",
@@ -564,9 +563,7 @@ describe("web order lookup and capacity helpers", () => {
       recipient: "1111111111111",
       variationCode: "prepaid",
       currency: "GHS",
-      amount: 12,
-      fee: 0,
-      amountNgn: 1500,
+      amountMinor: 1_200,
       priceTickId: tick.id,
       provider: "mock",
       quotedAt: QUOTED_AT,
@@ -574,6 +571,9 @@ describe("web order lookup and capacity helpers", () => {
     })
     expect(gh.order.network).toBe("ecg-ghana")
     expect(gh.order.currency).toBe("GHS")
+    expect(gh.order.amountMinor).toBe(1_200)
+    expect(gh.order.feeMinor).toBe(24)
+    expect(gh.order.amountUsdCents).toBe(100)
     expect(gh.order.fiatPerCkb).toBe(0.12)
     expect(gh.order.amountShannons).toBe(10_200_000_000n)
 
@@ -583,9 +583,7 @@ describe("web order lookup and capacity helpers", () => {
       recipient: "08011111111",
       variationCode: "ke-saf-5gb",
       currency: "KES",
-      amount: 129,
-      fee: 3,
-      amountNgn: 1500,
+      amountMinor: 12_900,
       priceTickId: tick.id,
       provider: "mock",
       quotedAt: QUOTED_AT,
@@ -602,9 +600,7 @@ describe("web order lookup and capacity helpers", () => {
       recipient: "1212121212",
       variationCode: "gb-sky-entertainment",
       currency: "GBP",
-      amount: 35,
-      fee: 1,
-      amountNgn: 1500,
+      amountMinor: 1_000,
       priceTickId: tick.id,
       provider: "mock",
       quotedAt: QUOTED_AT,
@@ -612,6 +608,8 @@ describe("web order lookup and capacity helpers", () => {
     })
     expect(gb.order.network).toBe("sky-uk")
     expect(gb.order.currency).toBe("GBP")
+    expect(gb.order.amountMinor).toBe(1_000)
+    expect(gb.order.feeMinor).toBe(20)
     expect(gb.order.fiatPerCkb).toBe(0.0079)
 
     const fr = await createOrder({
@@ -619,9 +617,7 @@ describe("web order lookup and capacity helpers", () => {
       network: "orange-france",
       recipient: "0612345678",
       currency: "EUR",
-      amount: 10,
-      fee: 0,
-      amountNgn: 1500,
+      amountMinor: 1_000,
       priceTickId: tick.id,
       provider: "mock",
       quotedAt: QUOTED_AT,
@@ -630,5 +626,133 @@ describe("web order lookup and capacity helpers", () => {
     expect(fr.order.network).toBe("orange-france")
     expect(fr.order.currency).toBe("EUR")
     expect(fr.order.fiatPerCkb).toBe(0.0092)
+    expect(tick.rates.EUR).toBe(0.0092)
+  })
+
+  test("enforces USD risk cap, CHECK constraints, order_secrets lifecycle, and saved_recipients upsert", async () => {
+    await seedUser("cap-user")
+    const tick = await insertPriceTick({
+      coingeckoUsd: 0.01,
+      coingeckoNgn: 15,
+      coingeckoGbp: 0.0079,
+      binanceCkbUsdt: 0.01,
+      fetchedAt: QUOTED_AT,
+    })
+
+    // Over $150 USD equivalent rejected
+    await expect(
+      createOrder({
+        product: "airtime",
+        network: "mtn",
+        recipient: "08011111111",
+        currency: "USD",
+        amountMinor: MAX_ORDER_AMOUNT_USD_CENTS + 1,
+        priceTickId: tick.id,
+        provider: "mock",
+        quotedAt: QUOTED_AT,
+        now: QUOTED_AT,
+      })
+    ).rejects.toThrow("maximum amount of $150")
+
+    // SQL CHECK constraints reject negative/zero amounts even on raw SQL inserts
+    await expect(
+      database.client.query(
+        `INSERT INTO orders (
+          capability_token_hash, product, network, recipient, currency,
+          amount_minor, fee_minor, amount_usd_cents, spread, fiat_per_ckb,
+          amount_shannons, price_tick_id, quoted_at, quote_expires_at, provider
+        ) VALUES (
+          '\\x01', 'airtime', 'mtn', '08011111111', 'USD',
+          0, 0, 100, 0.02, 0.01,
+          100000000, $1, $2, $3, 'mock'
+        )`,
+        [tick.id, QUOTED_AT, new Date(QUOTED_AT.getTime() + 60_000)]
+      )
+    ).rejects.toThrow("orders_amount_minor_pos")
+
+    // order_secrets lifecycle: claimed + encrypted while held, deleted on delivery
+    const { order } = await createOrder({
+      product: "airtime",
+      network: "mtn",
+      recipient: "08011111119",
+      currency: "NGN",
+      amountMinor: 50_000,
+      priceTickId: tick.id,
+      provider: "mock",
+      userId: "cap-user",
+      quotedAt: QUOTED_AT,
+      now: QUOTED_AT,
+    })
+    const claimed = await claimCreatingInvoice(QUOTED_AT)
+    expect(claimed?.id).toBe(order.id)
+    expect(claimed?.invoiceClaimedAt).not.toBeNull()
+
+    const preimage = randomPreimage()
+    const hash = paymentHash(preimage, "ckb_hash")
+    const stored = await storePreimage(order.id, {
+      preimage,
+      paymentHash: hash,
+      appSecret: APP_SECRET,
+      now: QUOTED_AT,
+    })
+    expect(stored?.preimageCiphertext).not.toBeNull()
+
+    const rowsInSecrets = await getDb().select().from(orderSecrets)
+    expect(rowsInSecrets).toHaveLength(1)
+
+    await attachInvoice(order.id, {
+      invoiceAddress: "fib1qqtest",
+      now: QUOTED_AT,
+    })
+    await recordFiberStatus(order.id, {
+      status: "Received",
+      holdDeadlineAt: new Date(QUOTED_AT.getTime() + 60_000),
+      now: QUOTED_AT,
+    })
+    const reqId = lagosRequestId(QUOTED_AT, "cap")
+    await beginPurchase(order.id, reqId, QUOTED_AT)
+    await recordProviderResult(
+      order.id,
+      { status: "delivered", ref: "mock-1" },
+      QUOTED_AT
+    )
+    const delivered = await markDelivered(order.id, {
+      preimage,
+      appSecret: APP_SECRET,
+      now: QUOTED_AT,
+    })
+    expect(delivered?.status).toBe("delivered")
+    expect(delivered?.preimageCiphertext).toBeNull()
+    expect(await getDb().select().from(orderSecrets)).toHaveLength(0)
+    const reloaded = await getWorkerOrder(order.id)
+    expect(reloaded?.preimageCiphertext).toBeNull()
+
+    // saved_recipients upserts on (user_id, product, network, recipient)
+    await createSavedRecipient({
+      userId: "cap-user",
+      label: "Mom Phone",
+      product: "airtime",
+      network: "mtn",
+      recipient: "08011111111",
+      currency: "NGN",
+      defaultAmountMinor: 100_000,
+      now: QUOTED_AT,
+    })
+    await createSavedRecipient({
+      userId: "cap-user",
+      label: "Mom Updated",
+      product: "airtime",
+      network: "mtn",
+      recipient: "08011111111",
+      currency: "NGN",
+      defaultAmountMinor: 200_000,
+      now: new Date(QUOTED_AT.getTime() + 1_000),
+    })
+    const recipients = await listSavedRecipients("cap-user")
+    expect(recipients).toHaveLength(1)
+    expect(recipients[0]?.label).toBe("Mom Updated")
+    expect(recipients[0]?.defaultAmountMinor).toBe(200_000)
+
+    void orders
   })
 })

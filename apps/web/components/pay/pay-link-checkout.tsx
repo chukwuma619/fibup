@@ -18,7 +18,12 @@ import {
 } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { Spinner } from "@/components/ui/spinner"
-import { formatDateTime, formatMoney, isCurrency } from "@/lib/markets"
+import {
+  formatDateTime,
+  formatMoney,
+  formatMoneyPrecise,
+  isCurrency,
+} from "@/lib/markets"
 import {
   type PublicPayRequestOrderSummary,
   type SerializedPayRequest,
@@ -110,7 +115,7 @@ export function PayLinkCheckout({
           <CardTitle className="pt-2 text-2xl font-bold tracking-tight">
             {payRequest.requesterName} asked you to cover{" "}
             {isCurrency(payRequest.currency)
-              ? formatMoney(payRequest.amount, payRequest.currency, lang)
+              ? formatMoneyPrecise(payRequest.amount, payRequest.currency, lang)
               : payRequest.amount}
           </CardTitle>
           <CardDescription>
@@ -130,7 +135,11 @@ export function PayLinkCheckout({
               <span className="text-muted-foreground">Recipient gets</span>
               <span className="font-medium">
                 {isCurrency(payRequest.currency)
-                  ? formatMoney(payRequest.amount, payRequest.currency, lang)
+                  ? formatMoneyPrecise(
+                      payRequest.amount,
+                      payRequest.currency,
+                      lang
+                    )
                   : payRequest.amount}
               </span>
             </div>

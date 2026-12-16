@@ -155,17 +155,17 @@ export function ProductCheckout({
     const parsed = Number(prefill.amount)
     if (Number.isSafeInteger(parsed) && parsed > 0) return String(parsed)
     const quick =
-      product.quickAmountsNgn?.[1] ??
-      product.quickAmountsNgn?.[0] ??
-      product.minAmountNgn
+      product.quickAmounts?.[1] ??
+      product.quickAmounts?.[0] ??
+      product.minAmount
     if (
       product.subCategory === "telco" ||
       product.subCategory === "electricity"
     ) {
       return String(quick ?? 10)
     }
-    if (initialPlan) return String(initialPlan.amountNgn)
-    if (initialDenom) return String(initialDenom.amountNgn)
+    if (initialPlan) return String(initialPlan.amount)
+    if (initialDenom) return String(initialDenom.amount)
     return String(quick ?? 10)
   })
 
@@ -241,17 +241,17 @@ export function ProductCheckout({
     [product.denominations, selectedPlanCode]
   )
 
-  const effectiveAmountNgn = useMemo(() => {
+  const effectiveAmount = useMemo(() => {
     if (product.subCategory === "telco") {
-      if (telcoMode === "data") return activeDataPlan?.amountNgn ?? 0
+      if (telcoMode === "data") return activeDataPlan?.amount ?? 0
       const parsed = Number(amountInput)
       return Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed) : 0
     }
     if (product.subCategory === "esim" || product.subCategory === "tv") {
-      return activePlan?.amountNgn ?? 0
+      return activePlan?.amount ?? 0
     }
     if (product.subCategory === "gift-card") {
-      return activeDenomination?.amountNgn ?? 0
+      return activeDenomination?.amount ?? 0
     }
     const parsed = Number(amountInput)
     return Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed) : 0
@@ -265,8 +265,8 @@ export function ProductCheckout({
   ])
 
   const quote =
-    effectiveAmountNgn > 0
-      ? calculateQuote(effectiveAmountNgn, nativeCurrency, rates)
+    effectiveAmount > 0
+      ? calculateQuote(effectiveAmount, nativeCurrency, rates)
       : null
 
   const recipientValid = useMemo(() => {
@@ -281,15 +281,15 @@ export function ProductCheckout({
   }, [country, product.subCategory, recipient])
 
   const amountValid = useMemo(() => {
-    if (effectiveAmountNgn <= 0) return false
-    if (product.minAmountNgn && effectiveAmountNgn < product.minAmountNgn) {
+    if (effectiveAmount <= 0) return false
+    if (product.minAmount && effectiveAmount < product.minAmount) {
       return false
     }
-    if (product.maxAmountNgn && effectiveAmountNgn > product.maxAmountNgn) {
+    if (product.maxAmount && effectiveAmount > product.maxAmount) {
       return false
     }
     return true
-  }, [effectiveAmountNgn, product.minAmountNgn, product.maxAmountNgn])
+  }, [effectiveAmount, product.minAmount, product.maxAmount])
 
   const canCheckout = recipientValid && amountValid && quote !== null
 
@@ -341,8 +341,7 @@ export function ProductCheckout({
               ? undefined
               : selectedPlanCode || undefined,
           currency: nativeCurrency,
-          defaultAmount:
-            effectiveAmountNgn > 0 ? effectiveAmountNgn : undefined,
+          defaultAmount: effectiveAmount > 0 ? effectiveAmount : undefined,
         }),
       })
       const data = (await res.json()) as {
@@ -493,7 +492,7 @@ export function ProductCheckout({
           : product.backendProduct,
       network: product.backendNetwork,
       amount: String(
-        quote?.amount ?? (effectiveAmountNgn || product.minAmountNgn || 10)
+        quote?.amount ?? (effectiveAmount || product.minAmount || 10)
       ),
       currency: nativeCurrency,
     })
@@ -741,8 +740,8 @@ export function ProductCheckout({
                     id="shop-amount"
                     type="number"
                     step={1}
-                    min={product.minAmountNgn ?? 100}
-                    max={product.maxAmountNgn ?? 500000}
+                    min={product.minAmount ?? 100}
+                    max={product.maxAmount ?? 500000}
                     value={amountInput}
                     onChange={(e) => setAmountInput(e.target.value)}
                     aria-invalid={!amountValid && amountInput.length > 0}
@@ -751,15 +750,15 @@ export function ProductCheckout({
                   {!amountValid && amountInput.length > 0 && (
                     <p className="text-xs text-destructive">
                       Enter a whole amount between{" "}
-                      {money(product.minAmountNgn ?? 100)} and{" "}
-                      {money(product.maxAmountNgn ?? 500000)}.
+                      {money(product.minAmount ?? 100)} and{" "}
+                      {money(product.maxAmount ?? 500000)}.
                     </p>
                   )}
                   <div className="flex flex-wrap gap-2 pt-1">
                     {(
-                      product.quickAmountsNgn ?? [500, 1000, 2000, 5000, 10000]
+                      product.quickAmounts ?? [500, 1000, 2000, 5000, 10000]
                     ).map((amt) => {
-                      const selected = effectiveAmountNgn === amt
+                      const selected = effectiveAmount === amt
                       return (
                         <button
                           key={amt}
@@ -813,7 +812,7 @@ export function ProductCheckout({
                               </span>
                             </div>
                             <span className="font-mono text-xs font-semibold text-foreground tabular-nums">
-                              {money(plan.amountNgn)}
+                              {money(plan.amount)}
                             </span>
                           </button>
                         )
@@ -835,11 +834,11 @@ export function ProductCheckout({
                     <div className="grid gap-2.5 sm:grid-cols-2">
                       {product.plans.map((plan) => {
                         const selected = (activePlan?.code ?? "") === plan.code
-                        const formattedPrice = money(plan.amountNgn)
+                        const formattedPrice = money(plan.amount)
                         const showSublabel =
                           Boolean(plan.sublabel) &&
                           plan.sublabel?.trim() !== formattedPrice &&
-                          plan.sublabel?.trim() !== `$${plan.amountNgn}`
+                          plan.sublabel?.trim() !== `$${plan.amount}`
                         return (
                           <button
                             key={plan.code}
@@ -901,7 +900,7 @@ export function ProductCheckout({
                             <span className="text-[11px] text-muted-foreground tabular-nums">
                               {formatMoney(
                                 convertMoney(
-                                  denom.amountNgn,
+                                  denom.amount,
                                   nativeCurrency,
                                   displayCurrency
                                 ),

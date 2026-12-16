@@ -44,7 +44,7 @@ export {
 
 function toProductPlans(
   variations: readonly VariationOption[],
-  defaultAmountNgn = 0
+  defaultAmount = 0
 ): readonly ProductPlan[] {
   return variations.map((variation) => ({
     code: variation.code,
@@ -52,7 +52,7 @@ function toProductPlans(
     ...(variation.sublabel !== undefined
       ? { sublabel: variation.sublabel }
       : {}),
-    amountNgn: variation.faceAmount ?? variation.amountNgn ?? defaultAmountNgn,
+    amount: variation.faceAmount ?? variation.amountNgn ?? defaultAmount,
     ...(variation.tag !== undefined ? { tag: variation.tag } : {}),
   }))
 }
@@ -63,7 +63,7 @@ function toGiftDenominations(
   return variations.map((variation) => ({
     code: variation.code,
     label: variation.label,
-    amountNgn: variation.usdFace ?? variation.amountNgn ?? 0,
+    amount: variation.usdFace ?? variation.amountNgn ?? 0,
     ...(variation.usdFace !== undefined ? { usdFace: variation.usdFace } : {}),
   }))
 }
@@ -88,9 +88,9 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     description:
       "Send instant MTN airtime or mobile data bundles to any MTN Nigeria line.",
     deliveryMethod: "Direct carrier top-up",
-    quickAmountsNgn: [500, 1000, 2000, 5000, 10000],
-    minAmountNgn: 100,
-    maxAmountNgn: 50000,
+    quickAmounts: [500, 1000, 2000, 5000, 10000],
+    minAmount: 100,
+    maxAmount: 50000,
     dataPlans: toProductPlans(variationsForSelection("data", "mtn")),
     backendProduct: "airtime",
     backendNetwork: "mtn",
@@ -107,9 +107,9 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     description:
       "Instant Airtel Nigeria airtime and 4G/5G data bundles delivered in seconds.",
     deliveryMethod: "Direct carrier top-up",
-    quickAmountsNgn: [500, 1000, 2000, 5000, 10000],
-    minAmountNgn: 100,
-    maxAmountNgn: 50000,
+    quickAmounts: [500, 1000, 2000, 5000, 10000],
+    minAmount: 100,
+    maxAmount: 50000,
     dataPlans: toProductPlans(variationsForSelection("data", "airtel")),
     backendProduct: "airtime",
     backendNetwork: "airtel",
@@ -125,9 +125,9 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     description:
       "Recharge any Glo Mobile line with instant airtime or high-value data plans.",
     deliveryMethod: "Direct carrier top-up",
-    quickAmountsNgn: [500, 1000, 2000, 5000, 10000],
-    minAmountNgn: 100,
-    maxAmountNgn: 50000,
+    quickAmounts: [500, 1000, 2000, 5000, 10000],
+    minAmount: 100,
+    maxAmount: 50000,
     dataPlans: toProductPlans(variationsForSelection("data", "glo")),
     backendProduct: "airtime",
     backendNetwork: "glo",
@@ -143,9 +143,9 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     description:
       "Top up 9mobile Nigeria airtime and data bundles directly to any phone number.",
     deliveryMethod: "Direct carrier top-up",
-    quickAmountsNgn: [500, 1000, 2000, 5000, 10000],
-    minAmountNgn: 100,
-    maxAmountNgn: 50000,
+    quickAmounts: [500, 1000, 2000, 5000, 10000],
+    minAmount: 100,
+    maxAmount: 50000,
     dataPlans: toProductPlans(variationsForSelection("data", "etisalat")),
     backendProduct: "airtime",
     backendNetwork: "etisalat",
@@ -187,26 +187,26 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
         code: "af-1gb-7d",
         label: "1 GB · 7 Days",
         sublabel: "$5",
-        amountNgn: 5,
+        amount: 5,
       },
       {
         code: "af-3gb-15d",
         label: "3 GB · 15 Days",
         sublabel: "$12",
-        amountNgn: 12,
+        amount: 12,
       },
       {
         code: "af-5gb-30d",
         label: "5 GB · 30 Days",
         sublabel: "$19",
-        amountNgn: 19,
+        amount: 19,
         tag: "Popular",
       },
       {
         code: "af-10gb-30d",
         label: "10 GB · 30 Days",
         sublabel: "$34",
-        amountNgn: 34,
+        amount: 34,
       },
     ],
   },
@@ -230,32 +230,32 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
         code: "gl-1gb-7d",
         label: "1 GB · 7 Days",
         sublabel: "$7",
-        amountNgn: 7,
+        amount: 7,
       },
       {
         code: "gl-3gb-15d",
         label: "3 GB · 15 Days",
         sublabel: "$16",
-        amountNgn: 16,
+        amount: 16,
       },
       {
         code: "gl-5gb-30d",
         label: "5 GB · 30 Days",
         sublabel: "$24",
-        amountNgn: 24,
+        amount: 24,
         tag: "Best value",
       },
       {
         code: "gl-10gb-30d",
         label: "10 GB · 30 Days",
         sublabel: "$42",
-        amountNgn: 42,
+        amount: 42,
       },
       {
         code: "gl-20gb-30d",
         label: "20 GB · 30 Days",
         sublabel: "$68",
-        amountNgn: 68,
+        amount: 68,
       },
     ],
   },
@@ -278,26 +278,26 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
         code: "eu-3gb-15d",
         label: "3 GB · 15 Days",
         sublabel: "$7",
-        amountNgn: 7,
+        amount: 7,
       },
       {
         code: "eu-5gb-30d",
         label: "5 GB · 30 Days",
         sublabel: "$10",
-        amountNgn: 10,
+        amount: 10,
       },
       {
         code: "eu-10gb-30d",
         label: "10 GB · 30 Days",
         sublabel: "$17",
-        amountNgn: 17,
+        amount: 17,
         tag: "Popular",
       },
       {
         code: "eu-20gb-30d",
         label: "20 GB · 30 Days",
         sublabel: "$28",
-        amountNgn: 28,
+        amount: 28,
       },
     ],
   },
@@ -499,9 +499,9 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     description:
       "Pay IKEDC prepaid or postpaid electricity meters and receive your 20-digit token immediately.",
     deliveryMethod: "Instant 20-digit meter token",
-    quickAmountsNgn: ELECTRICITY_AMOUNTS,
-    minAmountNgn: 500,
-    maxAmountNgn: 200000,
+    quickAmounts: ELECTRICITY_AMOUNTS,
+    minAmount: 500,
+    maxAmount: 200000,
     plans: ELECTRICITY_PLANS,
     backendProduct: "electricity",
     backendNetwork: "ikeja-electric",
@@ -517,9 +517,9 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     description:
       "Instant EKEDC prepaid meter tokens and postpaid electricity bill settlement.",
     deliveryMethod: "Instant 20-digit meter token",
-    quickAmountsNgn: ELECTRICITY_AMOUNTS,
-    minAmountNgn: 500,
-    maxAmountNgn: 200000,
+    quickAmounts: ELECTRICITY_AMOUNTS,
+    minAmount: 500,
+    maxAmount: 200000,
     plans: ELECTRICITY_PLANS,
     backendProduct: "electricity",
     backendNetwork: "eko-electric",
@@ -535,9 +535,9 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     description:
       "Buy AEDC prepaid meter tokens or settle postpaid bills across FCT Abuja and environs.",
     deliveryMethod: "Instant 20-digit meter token",
-    quickAmountsNgn: ELECTRICITY_AMOUNTS,
-    minAmountNgn: 500,
-    maxAmountNgn: 200000,
+    quickAmounts: ELECTRICITY_AMOUNTS,
+    minAmount: 500,
+    maxAmount: 200000,
     plans: ELECTRICITY_PLANS,
     backendProduct: "electricity",
     backendNetwork: "abuja-electric",

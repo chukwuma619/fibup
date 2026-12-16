@@ -34,7 +34,7 @@ function plansFromCatalog(
     ...(variation.sublabel !== undefined
       ? { sublabel: variation.sublabel }
       : {}),
-    amountNgn: variation.faceAmount ?? variation.amountNgn ?? defaultAmount,
+    amount: variation.faceAmount ?? variation.amountNgn ?? defaultAmount,
     ...(variation.tag !== undefined ? { tag: variation.tag } : {}),
   }))
 }
@@ -53,9 +53,9 @@ function telco(input: TelcoInput): StoreProduct {
     badge: input.badge,
     description: input.description,
     deliveryMethod: "Direct carrier top-up",
-    quickAmountsNgn: input.quick,
-    minAmountNgn: input.min,
-    maxAmountNgn: input.max,
+    quickAmounts: input.quick,
+    minAmount: input.min,
+    maxAmount: input.max,
     dataPlans: plansFromCatalog(
       variationsForSelection("data", input.backendNetwork)
     ),
@@ -100,9 +100,9 @@ function bill(input: {
     badge: input.badge,
     description: input.description,
     deliveryMethod: input.deliveryMethod,
-    quickAmountsNgn: input.quick,
-    minAmountNgn: input.min,
-    maxAmountNgn: input.max,
+    quickAmounts: input.quick,
+    minAmount: input.min,
+    maxAmount: input.max,
     plans: plansFromCatalog(variations, input.defaultPlanAmount),
     backendProduct: input.backendProduct,
     backendNetwork: input.backendNetwork,

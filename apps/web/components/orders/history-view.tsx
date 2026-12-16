@@ -20,16 +20,15 @@ import { Button } from "@/components/ui/button"
 import { toast } from "@/components/ui/toast"
 import {
   formatDateTime,
-  formatMoney,
+  formatMoneyPrecise,
   isCurrency,
   localePath,
 } from "@/lib/markets"
 import type { Dictionary } from "@/lib/i18n/en"
-import {
-  formatNgn,
-  type SerializedOrder,
-  type SerializedPayRequest,
-  type SerializedSavedRecipient,
+import type {
+  SerializedOrder,
+  SerializedPayRequest,
+  SerializedSavedRecipient,
 } from "@/lib/serialize"
 import {
   brandLabelForOrder,
@@ -276,8 +275,8 @@ export function HistoryView({
                     </div>
                     <div className="text-xs text-muted-foreground">
                       {isCurrency(order.currency)
-                        ? formatMoney(order.amount, order.currency, lang)
-                        : formatNgn(order.amountNgn)}
+                        ? formatMoneyPrecise(order.amount, order.currency, lang)
+                        : `${order.amount} ${order.currency}`}
                     </div>
                   </div>
                   <Button
@@ -406,7 +405,7 @@ export function HistoryView({
                     {brandLabelForOrder(req.product, req.network, req.currency)}{" "}
                     (
                     {isCurrency(req.currency)
-                      ? formatMoney(req.amount, req.currency, lang)
+                      ? formatMoneyPrecise(req.amount, req.currency, lang)
                       : req.amount}
                     )
                   </span>
