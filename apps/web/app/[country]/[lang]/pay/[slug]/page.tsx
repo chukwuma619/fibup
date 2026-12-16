@@ -5,7 +5,7 @@ import {
   getPayRequestBySlug,
   latestPriceTick,
 } from "@workspace/db/web"
-import { lockQuote } from "@workspace/pricing"
+import { lockCurrencyQuote } from "@workspace/pricing"
 
 import { PayLinkCheckout } from "@/components/pay/pay-link-checkout"
 import { Button } from "@/components/ui/button"
@@ -16,7 +16,6 @@ import {
   isCurrency,
   isLanguage,
   localePath,
-  toNgn,
 } from "@/lib/markets"
 import {
   formatShannonsToCkb,
@@ -111,26 +110,28 @@ export default async function PaySlugPage({
   }
 
   let quoteCkb: string | null = null
-  let ngnPerCkb: number | null = null
-  let usdPerCkb: number | null = null
+  let fiatPerCkb: number | null = null
   if (tick !== null) {
     try {
-      const amountNgn = toNgn(found.request.amount, found.request.currency, {
-        ngnPerCkb: tick.coingeckoNgn,
-        usdPerCkb: tick.coingeckoUsd,
-      })
-      const locked = lockQuote({
-        amountNgn,
+      const reqCurrency = isCurrency(found.request.currency)
+        ? found.request.currency
+        : "NGN"
+      const locked = lockCurrencyQuote({
+        amount: found.request.amount,
+        currency: reqCurrency,
         tick: {
           coingeckoUsd: tick.coingeckoUsd,
           coingeckoNgn: tick.coingeckoNgn,
+          coingeckoGhs: tick.coingeckoGhs,
+          coingeckoKes: tick.coingeckoKes,
+          coingeckoGbp: tick.coingeckoGbp,
+          coingeckoEur: tick.coingeckoEur,
           binanceCkbUsdt: tick.binanceCkbUsdt,
           fetchedAt: tick.fetchedAt,
         },
       })
       quoteCkb = formatShannonsToCkb(locked.amountShannons)
-      ngnPerCkb = locked.ngnPerCkb
-      usdPerCkb = tick.coingeckoUsd
+      fiatPerCkb = locked.fiatPerCkb
     } catch {
       quoteCkb = null
     }
@@ -145,8 +146,7 @@ export default async function PaySlugPage({
       payRequest={serializePayRequest(found.request)}
       latestOrder={sanitizedLatest}
       quoteCkb={quoteCkb}
-      ngnPerCkb={ngnPerCkb}
-      usdPerCkb={usdPerCkb}
+      fiatPerCkb={fiatPerCkb}
     />
   )
 }

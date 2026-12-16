@@ -9,7 +9,25 @@ export const PRODUCTS = [
 
 export type Product = (typeof PRODUCTS)[number]
 
-export const TELCO_NETWORKS = ["mtn", "airtel", "glo", "etisalat"] as const
+export const TELCO_NETWORKS = [
+  "mtn",
+  "airtel",
+  "glo",
+  "etisalat",
+  "mtn-ghana",
+  "telecel-ghana",
+  "airteltigo-ghana",
+  "safaricom",
+  "airtel-kenya",
+  "ee-uk",
+  "o2-uk",
+  "vodafone-uk",
+  "three-uk",
+  "orange-france",
+  "sfr-france",
+  "bouygues-france",
+  "free-france",
+] as const
 
 export const ELECTRICITY_NETWORKS = [
   "ikeja-electric",
@@ -22,9 +40,23 @@ export const ELECTRICITY_NETWORKS = [
   "abuja-electric",
   "enugu-electric",
   "benin-electric",
+  "ecg-ghana",
+  "kplc-kenya",
 ] as const
 
-export const TV_NETWORKS = ["dstv", "gotv", "startimes", "showmax"] as const
+export const TV_NETWORKS = [
+  "dstv",
+  "gotv",
+  "startimes",
+  "showmax",
+  "dstv-ghana",
+  "dstv-kenya",
+  "gotv-kenya",
+  "sky-uk",
+  "canal-plus",
+] as const
+
+export type MarketCountry = "ng" | "gh" | "ke" | "gb" | "fr"
 
 export const ESIM_NETWORKS = [
   "nigeria-esim",
@@ -123,6 +155,7 @@ export type VerifyRecipientRequest = {
   network: Network
   recipient: string
   variationCode?: string
+  country?: string
 }
 
 export type VerifyRecipientResult = {

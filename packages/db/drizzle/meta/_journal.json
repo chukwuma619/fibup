@@ -50,6 +50,20 @@
       "when": 1796936875699,
       "tag": "0006_medical_earthquake",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797421863369,
+      "tag": "0007_unique_naoko",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797421879045,
+      "tag": "0008_perpetual_famine",
+      "breakpoints": true
     }
   ]
 }

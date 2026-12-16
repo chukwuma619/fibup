@@ -7,7 +7,11 @@ import {
   latestPriceTick,
   type PublicOrder,
 } from "@workspace/db/web"
-import { PriceError, lockQuote } from "@workspace/pricing"
+import {
+  PriceError,
+  lockCurrencyQuote,
+  ratesFromTick,
+} from "@workspace/pricing"
 import {
   ProviderError,
   normalizeTarget,
@@ -25,7 +29,6 @@ import {
   exactFaceFee,
   faceFee,
   isCurrency,
-  toNgn,
   type CurrencyCode,
 } from "@/lib/markets"
 import { STORE_PRODUCTS, productCurrency } from "@/lib/store-catalog"
@@ -134,8 +137,9 @@ export function validateOrderCatalogPricing(input: {
     )
     if (fallback) {
       const expectedCurrency: CurrencyCode =
-        fallback.usdFace !== undefined ? "USD" : "NGN"
-      const expectedAmount = fallback.usdFace ?? fallback.amountNgn
+        fallback.currency ?? (fallback.usdFace !== undefined ? "USD" : "NGN")
+      const expectedAmount =
+        fallback.faceAmount ?? fallback.usdFace ?? fallback.amountNgn
       if (expectedAmount !== undefined) {
         candidates.push({ currency: expectedCurrency, amount: expectedAmount })
       }
@@ -268,26 +272,28 @@ export async function previewQuote(input: QuoteOrderInput) {
       "stale"
     )
   }
-  const amountNgn = toNgn(input.amount, currency, {
-    ngnPerCkb: tick.coingeckoNgn,
-    usdPerCkb: tick.coingeckoUsd,
-  })
-  if (amountNgn > MAX_ORDER_AMOUNT_NGN) {
-    throw new ProviderError(
-      `Order amount exceeds maximum allowed (₦${MAX_ORDER_AMOUNT_NGN.toLocaleString("en-NG")} equivalent)`,
-      "invalid"
-    )
-  }
-  const quote = lockQuote({
-    amountNgn,
+  const quote = lockCurrencyQuote({
+    amount: input.amount,
+    currency,
     tick: {
       coingeckoUsd: tick.coingeckoUsd,
       coingeckoNgn: tick.coingeckoNgn,
+      coingeckoGhs: tick.coingeckoGhs,
+      coingeckoKes: tick.coingeckoKes,
+      coingeckoGbp: tick.coingeckoGbp,
+      coingeckoEur: tick.coingeckoEur,
       binanceCkbUsdt: tick.binanceCkbUsdt,
       fetchedAt: tick.fetchedAt,
     },
     quotedAt: now,
   })
+  if (quote.amountNgn > MAX_ORDER_AMOUNT_NGN) {
+    throw new ProviderError(
+      `Order amount exceeds maximum allowed (₦${MAX_ORDER_AMOUNT_NGN.toLocaleString("en-NG")} equivalent)`,
+      "invalid"
+    )
+  }
+  const liveRates = ratesFromTick(tick)
   const rawLiquidity = await getNodeLiquidity("CKB")
   const liquidityFresh =
     rawLiquidity !== null &&
@@ -311,6 +317,8 @@ export async function previewQuote(input: QuoteOrderInput) {
       totalNgn: quote.amountNgn + quote.feeNgn,
       spread: quote.spread,
       ngnPerCkb: quote.ngnPerCkb,
+      fiatPerCkb: quote.fiatPerCkb,
+      rates: liveRates,
       amountShannons: quote.amountShannons.toString(),
       amountCkb: formatShannonsToCkb(quote.amountShannons),
       quotedAt: quote.quotedAt.toISOString(),

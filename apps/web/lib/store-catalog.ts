@@ -52,7 +52,7 @@ function toProductPlans(
     ...(variation.sublabel !== undefined
       ? { sublabel: variation.sublabel }
       : {}),
-    amountNgn: variation.amountNgn ?? defaultAmountNgn,
+    amountNgn: variation.faceAmount ?? variation.amountNgn ?? defaultAmountNgn,
     ...(variation.tag !== undefined ? { tag: variation.tag } : {}),
   }))
 }

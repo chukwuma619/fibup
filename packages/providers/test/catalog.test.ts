@@ -22,17 +22,24 @@ import {
 } from "../src/types.ts"
 
 describe("canonical variation catalog", () => {
-  test("exposes all 17 telco data plans with reconciled storefront codes", () => {
+  test("exposes all 56 telco data plans across all 17 carriers", () => {
     const allData = TELCO_NETWORKS.flatMap((network) =>
       variationsForSelection("data", network)
     )
-    expect(allData).toHaveLength(17)
+    expect(TELCO_NETWORKS).toHaveLength(17)
+    expect(allData).toHaveLength(56)
     expect(DATA_VARIATIONS.mtn?.map((v) => v.code)).toContain("mtn-20gb-5500")
     expect(DATA_VARIATIONS.airtel?.map((v) => v.code)).toContain("airt-5000")
     expect(DATA_VARIATIONS.glo?.map((v) => v.code)).toContain("glo4000")
+    expect(DATA_VARIATIONS.safaricom?.map((v) => v.code)).toContain(
+      "ke-saf-15gb"
+    )
+    expect(DATA_VARIATIONS["orange-france"]?.map((v) => v.code)).toContain(
+      "fr-orange-30gb"
+    )
     for (const plan of allData) {
       expect(plan.sublabel).toBeTruthy()
-      expect(plan.amountNgn).toBeGreaterThan(0)
+      expect(plan.faceAmount ?? plan.amountNgn).toBeGreaterThan(0)
     }
   })
 
@@ -51,19 +58,20 @@ describe("canonical variation catalog", () => {
     }
   })
 
-  test("exposes all 13 TV bouquets with Showmax mobile_only before full", () => {
+  test("exposes all 28 TV bouquets across all 9 providers with Showmax mobile_only before full", () => {
     const allTv = TV_NETWORKS.flatMap((network) =>
       variationsForSelection("tv", network)
     )
-    expect(allTv).toHaveLength(13)
+    expect(TV_NETWORKS).toHaveLength(9)
+    expect(allTv).toHaveLength(28)
     expect(TV_VARIATIONS.showmax?.map((v) => v.code)).toEqual([
       "mobile_only",
       "full",
     ])
   })
 
-  test("supports both electricity meter options across all 10 discos", () => {
-    expect(ELECTRICITY_NETWORKS).toHaveLength(10)
+  test("supports both electricity meter options across all 12 utilities", () => {
+    expect(ELECTRICITY_NETWORKS).toHaveLength(12)
     expect(ELECTRICITY_VARIATIONS.map((v) => v.code)).toEqual([
       "prepaid",
       "postpaid",

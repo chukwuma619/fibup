@@ -33,7 +33,6 @@ import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
 import type { Dictionary } from "@/lib/i18n/en"
 import {
-  UNITS_PER_USD,
   exactFaceFee,
   formatMoney,
   formatMoneyPrecise,
@@ -758,21 +757,15 @@ export function OrderLiveView({
         </div>
         <span className="font-mono text-xs text-muted-foreground">
           Quote rate: 1 CKB ={" "}
-          {isCurrency(order.currency) && order.currency !== "NGN"
-            ? formatMoney(
-                (order.ngnPerCkb / UNITS_PER_USD.NGN) *
-                  UNITS_PER_USD[order.currency],
-                order.currency,
-                lang,
-                {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 6,
-                }
-              )
-            : formatMoney(order.ngnPerCkb, "NGN", lang, {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 4,
-              })}
+          {formatMoney(
+            order.fiatPerCkb,
+            isCurrency(order.currency) ? order.currency : "NGN",
+            lang,
+            {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: order.currency === "NGN" ? 4 : 6,
+            }
+          )}
         </span>
       </div>
     </main>

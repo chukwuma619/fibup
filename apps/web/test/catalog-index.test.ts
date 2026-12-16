@@ -82,7 +82,7 @@ describe("catalog-index parity", () => {
     assert.equal(resolveSlugFromLegacyQuery("airtime"), "mtn-nigeria")
     assert.equal(resolveSlugFromLegacyQuery("data"), "mtn-nigeria")
     assert.equal(
-      resolveSlugFromLegacyQuery("airtime", "mtn", "gh"),
+      resolveSlugFromLegacyQuery("airtime", "mtn-ghana", "gh"),
       "mtn-ghana"
     )
     assert.equal(
@@ -95,7 +95,10 @@ describe("catalog-index parity", () => {
       "ecg-ghana"
     )
     assert.equal(resolveSlugFromLegacyQuery("tv"), "dstv")
-    assert.equal(resolveSlugFromLegacyQuery("tv", "dstv", "fr"), "canal-plus")
+    assert.equal(
+      resolveSlugFromLegacyQuery("tv", "canal-plus", "fr"),
+      "canal-plus"
+    )
     assert.equal(resolveSlugFromLegacyQuery("esim"), "nigeria-esim")
     assert.equal(resolveSlugFromLegacyQuery("gift-card"), "amazon-gift-card")
     assert.equal(resolveSlugFromLegacyQuery(undefined, "toString"), null)
@@ -174,7 +177,7 @@ describe("catalog-index parity", () => {
     assert.equal(resolveMarketRouteForOrder({}, "ng"), null)
     assert.deepEqual(
       resolveMarketRouteForOrder(
-        { product: "airtime", network: "mtn", currency: "GHS" },
+        { product: "airtime", network: "mtn-ghana", currency: "GHS" },
         "ng"
       ),
       { country: "gh", slug: "mtn-ghana" }
@@ -188,7 +191,7 @@ describe("catalog-index parity", () => {
     )
     assert.deepEqual(
       resolveMarketRouteForOrder(
-        { product: "tv", network: "dstv", currency: "EUR" },
+        { product: "tv", network: "canal-plus", currency: "EUR" },
         "ng"
       ),
       { country: "fr", slug: "canal-plus" }

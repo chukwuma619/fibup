@@ -545,4 +545,90 @@ describe("web order lookup and capacity helpers", () => {
       })
     ).rejects.toThrow("already in progress")
   })
+
+  test("createOrder embeds canonical GH, KE, GB, and FR networks and quotes directly from live 6-currency ticks", async () => {
+    const tick = await insertPriceTick({
+      coingeckoUsd: 0.01,
+      coingeckoNgn: 15,
+      coingeckoGhs: 0.12,
+      coingeckoKes: 1.29,
+      coingeckoGbp: 0.0079,
+      coingeckoEur: 0.0092,
+      binanceCkbUsdt: 0.01,
+      fetchedAt: QUOTED_AT,
+    })
+
+    const gh = await createOrder({
+      product: "electricity",
+      network: "ecg-ghana",
+      recipient: "1111111111111",
+      variationCode: "prepaid",
+      currency: "GHS",
+      amount: 12,
+      fee: 0,
+      amountNgn: 1500,
+      priceTickId: tick.id,
+      provider: "mock",
+      quotedAt: QUOTED_AT,
+      now: QUOTED_AT,
+    })
+    expect(gh.order.network).toBe("ecg-ghana")
+    expect(gh.order.currency).toBe("GHS")
+    expect(gh.order.fiatPerCkb).toBe(0.12)
+    expect(gh.order.amountShannons).toBe(10_200_000_000n)
+
+    const ke = await createOrder({
+      product: "data",
+      network: "safaricom",
+      recipient: "08011111111",
+      variationCode: "ke-saf-5gb",
+      currency: "KES",
+      amount: 129,
+      fee: 3,
+      amountNgn: 1500,
+      priceTickId: tick.id,
+      provider: "mock",
+      quotedAt: QUOTED_AT,
+      now: QUOTED_AT,
+    })
+    expect(ke.order.network).toBe("safaricom")
+    expect(ke.order.currency).toBe("KES")
+    expect(ke.order.fiatPerCkb).toBe(1.29)
+    expect(ke.order.amountShannons).toBe(10_200_000_000n)
+
+    const gb = await createOrder({
+      product: "tv",
+      network: "sky-uk",
+      recipient: "1212121212",
+      variationCode: "gb-sky-entertainment",
+      currency: "GBP",
+      amount: 35,
+      fee: 1,
+      amountNgn: 1500,
+      priceTickId: tick.id,
+      provider: "mock",
+      quotedAt: QUOTED_AT,
+      now: QUOTED_AT,
+    })
+    expect(gb.order.network).toBe("sky-uk")
+    expect(gb.order.currency).toBe("GBP")
+    expect(gb.order.fiatPerCkb).toBe(0.0079)
+
+    const fr = await createOrder({
+      product: "airtime",
+      network: "orange-france",
+      recipient: "0612345678",
+      currency: "EUR",
+      amount: 10,
+      fee: 0,
+      amountNgn: 1500,
+      priceTickId: tick.id,
+      provider: "mock",
+      quotedAt: QUOTED_AT,
+      now: QUOTED_AT,
+    })
+    expect(fr.order.network).toBe("orange-france")
+    expect(fr.order.currency).toBe("EUR")
+    expect(fr.order.fiatPerCkb).toBe(0.0092)
+  })
 })
