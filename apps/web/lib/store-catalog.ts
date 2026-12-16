@@ -1,4 +1,10 @@
 import {
+  ELECTRICITY_VARIATIONS,
+  variationsForSelection,
+  type VariationOption,
+} from "@workspace/providers/catalog"
+
+import {
   detectCarrierSummary,
   productAvailableIn,
   type GiftDenomination,
@@ -38,38 +44,37 @@ export {
   type StoreProduct,
 } from "./catalog-index"
 
-export const USD_TO_NGN = 1580
+function toProductPlans(
+  variations: readonly VariationOption[],
+  defaultAmountNgn = 0
+): readonly ProductPlan[] {
+  return variations.map((variation) => ({
+    code: variation.code,
+    label: variation.label,
+    ...(variation.sublabel !== undefined
+      ? { sublabel: variation.sublabel }
+      : {}),
+    amountNgn: variation.amountNgn ?? defaultAmountNgn,
+    ...(variation.tag !== undefined ? { tag: variation.tag } : {}),
+  }))
+}
 
-const USD_GIFT_DENOMINATIONS: readonly GiftDenomination[] = [
-  { code: "usd-5", label: "$5", amountNgn: 5 * USD_TO_NGN, usdFace: 5 },
-  { code: "usd-10", label: "$10", amountNgn: 10 * USD_TO_NGN, usdFace: 10 },
-  { code: "usd-25", label: "$25", amountNgn: 25 * USD_TO_NGN, usdFace: 25 },
-  { code: "usd-50", label: "$50", amountNgn: 50 * USD_TO_NGN, usdFace: 50 },
-  { code: "usd-100", label: "$100", amountNgn: 100 * USD_TO_NGN, usdFace: 100 },
-]
-
-const NGN_VOUCHER_DENOMINATIONS: readonly GiftDenomination[] = [
-  { code: "ngn-5000", label: "₦5,000", amountNgn: 5000 },
-  { code: "ngn-10000", label: "₦10,000", amountNgn: 10000 },
-  { code: "ngn-25000", label: "₦25,000", amountNgn: 25000 },
-  { code: "ngn-50000", label: "₦50,000", amountNgn: 50000 },
-]
+function toGiftDenominations(
+  variations: readonly VariationOption[]
+): readonly GiftDenomination[] {
+  return variations.map((variation) => ({
+    code: variation.code,
+    label: variation.label,
+    amountNgn: variation.amountNgn ?? 0,
+    ...(variation.usdFace !== undefined ? { usdFace: variation.usdFace } : {}),
+  }))
+}
 
 const ELECTRICITY_AMOUNTS = [2000, 5000, 10000, 20000, 50000] as const
-const ELECTRICITY_PLANS: readonly ProductPlan[] = [
-  {
-    code: "prepaid",
-    label: "Prepaid Meter",
-    sublabel: "20-digit electricity token",
-    amountNgn: 5000,
-  },
-  {
-    code: "postpaid",
-    label: "Postpaid Bill",
-    sublabel: "Monthly meter bill payment",
-    amountNgn: 5000,
-  },
-]
+const ELECTRICITY_PLANS: readonly ProductPlan[] = toProductPlans(
+  ELECTRICITY_VARIATIONS,
+  5000
+)
 
 const CORE_STORE_PRODUCTS: StoreProduct[] = [
   // Phone Refill (Nigeria Carriers)
@@ -88,39 +93,7 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     quickAmountsNgn: [500, 1000, 2000, 5000, 10000],
     minAmountNgn: 100,
     maxAmountNgn: 50000,
-    dataPlans: [
-      {
-        code: "mtn-10mb-100",
-        label: "100MB Daily",
-        sublabel: "1 Day",
-        amountNgn: 100,
-      },
-      {
-        code: "mtn-20hrs-1000",
-        label: "1.5GB Monthly",
-        sublabel: "30 Days",
-        amountNgn: 1000,
-      },
-      {
-        code: "mtn-3gb-1500",
-        label: "3GB Monthly",
-        sublabel: "30 Days",
-        amountNgn: 1500,
-      },
-      {
-        code: "mtn-data-3000",
-        label: "10GB Monthly",
-        sublabel: "30 Days",
-        amountNgn: 3000,
-        tag: "Best value",
-      },
-      {
-        code: "mtn-20gb-5500",
-        label: "20GB Monthly",
-        sublabel: "30 Days",
-        amountNgn: 5500,
-      },
-    ],
+    dataPlans: toProductPlans(variationsForSelection("data", "mtn")),
     backendProduct: "airtime",
     backendNetwork: "mtn",
   },
@@ -139,39 +112,7 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     quickAmountsNgn: [500, 1000, 2000, 5000, 10000],
     minAmountNgn: 100,
     maxAmountNgn: 50000,
-    dataPlans: [
-      {
-        code: "airt-500",
-        label: "750MB Smart",
-        sublabel: "14 Days",
-        amountNgn: 500,
-      },
-      {
-        code: "airt-1000",
-        label: "1.5GB Monthly",
-        sublabel: "30 Days",
-        amountNgn: 1000,
-      },
-      {
-        code: "airt-1500",
-        label: "3GB Monthly",
-        sublabel: "30 Days",
-        amountNgn: 1500,
-      },
-      {
-        code: "airt-3000",
-        label: "10GB Monthly",
-        sublabel: "30 Days",
-        amountNgn: 3000,
-        tag: "Popular",
-      },
-      {
-        code: "airt-5000",
-        label: "20GB Monthly",
-        sublabel: "30 Days",
-        amountNgn: 5000,
-      },
-    ],
+    dataPlans: toProductPlans(variationsForSelection("data", "airtel")),
     backendProduct: "airtime",
     backendNetwork: "airtel",
   },
@@ -189,33 +130,7 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     quickAmountsNgn: [500, 1000, 2000, 5000, 10000],
     minAmountNgn: 100,
     maxAmountNgn: 50000,
-    dataPlans: [
-      {
-        code: "glo500",
-        label: "1.35GB Data",
-        sublabel: "14 Days",
-        amountNgn: 500,
-      },
-      {
-        code: "glo1000",
-        label: "2.9GB Data",
-        sublabel: "30 Days",
-        amountNgn: 1000,
-      },
-      {
-        code: "glo2000",
-        label: "5.8GB Data",
-        sublabel: "30 Days",
-        amountNgn: 2000,
-        tag: "Best value",
-      },
-      {
-        code: "glo4000",
-        label: "14GB Data",
-        sublabel: "30 Days",
-        amountNgn: 4000,
-      },
-    ],
+    dataPlans: toProductPlans(variationsForSelection("data", "glo")),
     backendProduct: "airtime",
     backendNetwork: "glo",
   },
@@ -233,26 +148,7 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     quickAmountsNgn: [500, 1000, 2000, 5000, 10000],
     minAmountNgn: 100,
     maxAmountNgn: 50000,
-    dataPlans: [
-      {
-        code: "eti-500",
-        label: "650MB Data",
-        sublabel: "14 Days",
-        amountNgn: 500,
-      },
-      {
-        code: "eti-1000",
-        label: "1.5GB Data",
-        sublabel: "30 Days",
-        amountNgn: 1000,
-      },
-      {
-        code: "eti-2000",
-        label: "4.5GB Data",
-        sublabel: "30 Days",
-        amountNgn: 2000,
-      },
-    ],
+    dataPlans: toProductPlans(variationsForSelection("data", "etisalat")),
     backendProduct: "airtime",
     backendNetwork: "etisalat",
   },
@@ -272,39 +168,7 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     deliveryMethod: "Instant eSIM QR & activation code",
     backendProduct: "esim",
     backendNetwork: "nigeria-esim",
-    plans: [
-      {
-        code: "ng-1gb-7d",
-        label: "1 GB · 7 Days",
-        sublabel: "$3.00",
-        amountNgn: 4740,
-      },
-      {
-        code: "ng-3gb-15d",
-        label: "3 GB · 15 Days",
-        sublabel: "$7.50",
-        amountNgn: 11850,
-      },
-      {
-        code: "ng-5gb-30d",
-        label: "5 GB · 30 Days",
-        sublabel: "$12.00",
-        amountNgn: 18960,
-        tag: "Popular",
-      },
-      {
-        code: "ng-10gb-30d",
-        label: "10 GB · 30 Days",
-        sublabel: "$21.00",
-        amountNgn: 33180,
-      },
-      {
-        code: "ng-20gb-30d",
-        label: "20 GB · 30 Days",
-        sublabel: "$36.00",
-        amountNgn: 56880,
-      },
-    ],
+    plans: toProductPlans(variationsForSelection("esim", "nigeria-esim")),
   },
   {
     slug: "africa-esim",
@@ -319,33 +183,7 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     deliveryMethod: "Instant eSIM QR & activation code",
     backendProduct: "esim",
     backendNetwork: "africa-esim",
-    plans: [
-      {
-        code: "af-1gb-7d",
-        label: "1 GB · 7 Days",
-        sublabel: "$5.00",
-        amountNgn: 7900,
-      },
-      {
-        code: "af-3gb-15d",
-        label: "3 GB · 15 Days",
-        sublabel: "$12.00",
-        amountNgn: 18960,
-      },
-      {
-        code: "af-5gb-30d",
-        label: "5 GB · 30 Days",
-        sublabel: "$19.00",
-        amountNgn: 30020,
-        tag: "Popular",
-      },
-      {
-        code: "af-10gb-30d",
-        label: "10 GB · 30 Days",
-        sublabel: "$34.00",
-        amountNgn: 53720,
-      },
-    ],
+    plans: toProductPlans(variationsForSelection("esim", "africa-esim")),
   },
   {
     slug: "global-esim",
@@ -361,39 +199,7 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     deliveryMethod: "Instant eSIM QR & activation code",
     backendProduct: "esim",
     backendNetwork: "global-esim",
-    plans: [
-      {
-        code: "gl-1gb-7d",
-        label: "1 GB · 7 Days",
-        sublabel: "$7.00",
-        amountNgn: 11060,
-      },
-      {
-        code: "gl-3gb-15d",
-        label: "3 GB · 15 Days",
-        sublabel: "$16.00",
-        amountNgn: 25280,
-      },
-      {
-        code: "gl-5gb-30d",
-        label: "5 GB · 30 Days",
-        sublabel: "$24.00",
-        amountNgn: 37920,
-        tag: "Best value",
-      },
-      {
-        code: "gl-10gb-30d",
-        label: "10 GB · 30 Days",
-        sublabel: "$42.00",
-        amountNgn: 66360,
-      },
-      {
-        code: "gl-20gb-30d",
-        label: "20 GB · 30 Days",
-        sublabel: "$68.00",
-        amountNgn: 107440,
-      },
-    ],
+    plans: toProductPlans(variationsForSelection("esim", "global-esim")),
   },
   {
     slug: "uk-europe-esim",
@@ -408,33 +214,7 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     deliveryMethod: "Instant eSIM QR & activation code",
     backendProduct: "esim",
     backendNetwork: "europe-esim",
-    plans: [
-      {
-        code: "eu-3gb-15d",
-        label: "3 GB · 15 Days",
-        sublabel: "$6.50",
-        amountNgn: 10270,
-      },
-      {
-        code: "eu-5gb-30d",
-        label: "5 GB · 30 Days",
-        sublabel: "$10.00",
-        amountNgn: 15800,
-      },
-      {
-        code: "eu-10gb-30d",
-        label: "10 GB · 30 Days",
-        sublabel: "$17.00",
-        amountNgn: 26860,
-        tag: "Popular",
-      },
-      {
-        code: "eu-20gb-30d",
-        label: "20 GB · 30 Days",
-        sublabel: "$28.00",
-        amountNgn: 44240,
-      },
-    ],
+    plans: toProductPlans(variationsForSelection("esim", "europe-esim")),
   },
 
   // Gift Cards
@@ -450,7 +230,9 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     description:
       "Redeem on the App Store, Apple Music, iCloud+, Apple TV+, games, and apps.",
     deliveryMethod: "Instant digital voucher code",
-    denominations: USD_GIFT_DENOMINATIONS,
+    denominations: toGiftDenominations(
+      variationsForSelection("gift-card", "apple")
+    ),
     backendProduct: "gift-card",
     backendNetwork: "apple",
   },
@@ -465,7 +247,9 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     description:
       "Shop millions of products on Amazon.com with instant digital claim code delivery.",
     deliveryMethod: "Instant digital voucher code",
-    denominations: USD_GIFT_DENOMINATIONS,
+    denominations: toGiftDenominations(
+      variationsForSelection("gift-card", "amazon")
+    ),
     backendProduct: "gift-card",
     backendNetwork: "amazon",
   },
@@ -481,7 +265,9 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     description:
       "Add funds directly to your Steam Wallet for PC games, DLC, and in-game items.",
     deliveryMethod: "Instant digital voucher code",
-    denominations: USD_GIFT_DENOMINATIONS,
+    denominations: toGiftDenominations(
+      variationsForSelection("gift-card", "steam")
+    ),
     backendProduct: "gift-card",
     backendNetwork: "steam",
   },
@@ -496,7 +282,9 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     description:
       "Top up your PlayStation Network wallet for PS5/PS4 games, add-ons, and PS Plus.",
     deliveryMethod: "Instant digital voucher code",
-    denominations: USD_GIFT_DENOMINATIONS.slice(1),
+    denominations: toGiftDenominations(
+      variationsForSelection("gift-card", "playstation")
+    ),
     backendProduct: "gift-card",
     backendNetwork: "playstation",
   },
@@ -511,17 +299,9 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     description:
       "Pay for your Netflix subscription or send a digital streaming gift code to friends.",
     deliveryMethod: "Instant digital voucher code",
-    denominations: [
-      { code: "usd-15", label: "$15", amountNgn: 15 * USD_TO_NGN, usdFace: 15 },
-      { code: "usd-25", label: "$25", amountNgn: 25 * USD_TO_NGN, usdFace: 25 },
-      { code: "usd-50", label: "$50", amountNgn: 50 * USD_TO_NGN, usdFace: 50 },
-      {
-        code: "usd-100",
-        label: "$100",
-        amountNgn: 100 * USD_TO_NGN,
-        usdFace: 100,
-      },
-    ],
+    denominations: toGiftDenominations(
+      variationsForSelection("gift-card", "netflix")
+    ),
     backendProduct: "gift-card",
     backendNetwork: "netflix",
   },
@@ -536,11 +316,9 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     description:
       "Enjoy ad-free music and podcasts on Spotify Premium with an instant gift PIN.",
     deliveryMethod: "Instant digital voucher code",
-    denominations: [
-      { code: "usd-10", label: "$10", amountNgn: 10 * USD_TO_NGN, usdFace: 10 },
-      { code: "usd-30", label: "$30", amountNgn: 30 * USD_TO_NGN, usdFace: 30 },
-      { code: "usd-60", label: "$60", amountNgn: 60 * USD_TO_NGN, usdFace: 60 },
-    ],
+    denominations: toGiftDenominations(
+      variationsForSelection("gift-card", "spotify")
+    ),
     backendProduct: "gift-card",
     backendNetwork: "spotify",
   },
@@ -555,7 +333,9 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     description:
       "Apps, games, movies, and Google One storage with instant digital code delivery.",
     deliveryMethod: "Instant digital voucher code",
-    denominations: USD_GIFT_DENOMINATIONS,
+    denominations: toGiftDenominations(
+      variationsForSelection("gift-card", "google-play")
+    ),
     backendProduct: "gift-card",
     backendNetwork: "google-play",
   },
@@ -570,17 +350,9 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     description:
       "Redeem for Uber rides and Uber Eats orders in supported cities worldwide.",
     deliveryMethod: "Instant digital voucher code",
-    denominations: [
-      { code: "usd-15", label: "$15", amountNgn: 15 * USD_TO_NGN, usdFace: 15 },
-      { code: "usd-25", label: "$25", amountNgn: 25 * USD_TO_NGN, usdFace: 25 },
-      { code: "usd-50", label: "$50", amountNgn: 50 * USD_TO_NGN, usdFace: 50 },
-      {
-        code: "usd-100",
-        label: "$100",
-        amountNgn: 100 * USD_TO_NGN,
-        usdFace: 100,
-      },
-    ],
+    denominations: toGiftDenominations(
+      variationsForSelection("gift-card", "uber")
+    ),
     backendProduct: "gift-card",
     backendNetwork: "uber",
   },
@@ -596,7 +368,9 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     description:
       "Shop electronics, fashion, groceries, and home essentials on Jumia.com.ng.",
     deliveryMethod: "Instant digital voucher code",
-    denominations: NGN_VOUCHER_DENOMINATIONS,
+    denominations: toGiftDenominations(
+      variationsForSelection("gift-card", "jumia")
+    ),
     backendProduct: "gift-card",
     backendNetwork: "jumia",
   },
@@ -612,7 +386,9 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     description:
       "Digital shopping voucher redeemable at Shoprite stores across Nigeria.",
     deliveryMethod: "Instant digital voucher code",
-    denominations: NGN_VOUCHER_DENOMINATIONS,
+    denominations: toGiftDenominations(
+      variationsForSelection("gift-card", "shoprite")
+    ),
     backendProduct: "gift-card",
     backendNetwork: "shoprite",
   },
@@ -685,33 +461,7 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     description:
       "Renew your DStv bouquet in seconds by entering your smartcard / IUC number.",
     deliveryMethod: "Direct smartcard activation",
-    plans: [
-      {
-        code: "dstv-padi",
-        label: "DStv Padi",
-        sublabel: "1 Month",
-        amountNgn: 3600,
-      },
-      {
-        code: "dstv-yanga",
-        label: "DStv Yanga",
-        sublabel: "1 Month",
-        amountNgn: 5100,
-      },
-      {
-        code: "dstv-confam",
-        label: "DStv Confam",
-        sublabel: "1 Month",
-        amountNgn: 9300,
-        tag: "Popular",
-      },
-      {
-        code: "dstv79",
-        label: "DStv Compact",
-        sublabel: "1 Month",
-        amountNgn: 15700,
-      },
-    ],
+    plans: toProductPlans(variationsForSelection("tv", "dstv")),
     backendProduct: "tv",
     backendNetwork: "dstv",
   },
@@ -726,33 +476,7 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     description:
       "Instant GOtv subscription renewal for any active IUC decoder number.",
     deliveryMethod: "Direct smartcard activation",
-    plans: [
-      {
-        code: "gotv-smallie",
-        label: "GOtv Smallie",
-        sublabel: "1 Month",
-        amountNgn: 1575,
-      },
-      {
-        code: "gotv-jinja",
-        label: "GOtv Jinja",
-        sublabel: "1 Month",
-        amountNgn: 3300,
-      },
-      {
-        code: "gotv-jolli",
-        label: "GOtv Jolli",
-        sublabel: "1 Month",
-        amountNgn: 4850,
-        tag: "Popular",
-      },
-      {
-        code: "gotv-max",
-        label: "GOtv Max",
-        sublabel: "1 Month",
-        amountNgn: 7200,
-      },
-    ],
+    plans: toProductPlans(variationsForSelection("tv", "gotv")),
     backendProduct: "tv",
     backendNetwork: "gotv",
   },
@@ -767,26 +491,7 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     description:
       "Top up your StarTimes smartcard with Nova, Basic, or Smart bouquets.",
     deliveryMethod: "Direct smartcard activation",
-    plans: [
-      {
-        code: "nova",
-        label: "StarTimes Nova",
-        sublabel: "1 Month",
-        amountNgn: 1700,
-      },
-      {
-        code: "basic",
-        label: "StarTimes Basic",
-        sublabel: "1 Month",
-        amountNgn: 3300,
-      },
-      {
-        code: "smart",
-        label: "StarTimes Smart",
-        sublabel: "1 Month",
-        amountNgn: 4200,
-      },
-    ],
+    plans: toProductPlans(variationsForSelection("tv", "startimes")),
     backendProduct: "tv",
     backendNetwork: "startimes",
   },
@@ -801,21 +506,7 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     description:
       "Activate Showmax Entertainment or Premier League Mobile passes immediately.",
     deliveryMethod: "Instant subscription pass",
-    plans: [
-      {
-        code: "mobile_only",
-        label: "Showmax Entertainment",
-        sublabel: "1 Month",
-        amountNgn: 1600,
-      },
-      {
-        code: "full",
-        label: "Showmax Pro Mobile",
-        sublabel: "1 Month",
-        amountNgn: 3200,
-        tag: "Live Sports",
-      },
-    ],
+    plans: toProductPlans(variationsForSelection("tv", "showmax")),
     backendProduct: "tv",
     backendNetwork: "showmax",
   },

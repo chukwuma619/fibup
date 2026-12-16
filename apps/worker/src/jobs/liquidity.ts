@@ -5,7 +5,12 @@ import {
   summarizeInboundLiquidity,
 } from "@workspace/fiber"
 
-const DEFAULT_LIQUIDITY_INTERVAL_MS = 30_000
+import {
+  nextRefreshBackoffAt,
+  type RefreshScheduleState,
+} from "../lib/backoff.ts"
+
+export const DEFAULT_LIQUIDITY_INTERVAL_MS = 30_000
 
 export type LiquidityRefreshResult = {
   status: "cached" | "stored" | "error"
@@ -16,14 +21,22 @@ export async function refreshLiquidity(input: {
   fiber: FiberClient
   now?: Date
   minIntervalMs?: number
+  state?: RefreshScheduleState
 }): Promise<LiquidityRefreshResult> {
   const now = input.now ?? new Date()
+  const nowMs = now.getTime()
   const minIntervalMs = input.minIntervalMs ?? DEFAULT_LIQUIDITY_INTERVAL_MS
+  const { state } = input
+  if (state !== undefined && nowMs < state.nextRefreshAtMs) {
+    return { status: "cached" }
+  }
+
   const current = await getNodeLiquidity("CKB")
-  if (
-    current !== null &&
-    now.getTime() - current.checkedAt.getTime() < minIntervalMs
-  ) {
+  if (current !== null && nowMs - current.checkedAt.getTime() < minIntervalMs) {
+    if (state !== undefined) {
+      state.consecutiveFailures = 0
+      state.nextRefreshAtMs = current.checkedAt.getTime() + minIntervalMs
+    }
     return { status: "cached" }
   }
 
@@ -38,10 +51,25 @@ export async function refreshLiquidity(input: {
       readyChannels: summary.readyChannels,
       checkedAt: now,
     })
+    if (state !== undefined) {
+      state.consecutiveFailures = 0
+      state.nextRefreshAtMs = nowMs + minIntervalMs
+    }
     return { status: "stored" }
   } catch (error) {
-    if (!(error instanceof FiberRpcError) && !(error instanceof TypeError)) {
+    if (
+      !(error instanceof FiberRpcError) &&
+      !(error instanceof TypeError) &&
+      !(error instanceof DOMException)
+    ) {
       throw error
+    }
+    if (state !== undefined) {
+      state.consecutiveFailures += 1
+      state.nextRefreshAtMs = nextRefreshBackoffAt(
+        state.consecutiveFailures,
+        now
+      ).getTime()
     }
     return {
       status: "error",
