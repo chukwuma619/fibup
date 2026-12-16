@@ -680,7 +680,7 @@ describe("worker money-safety", () => {
         },
       ])
     await expect(
-      placeOrder("08011111111", QUOTED_AT, "mock", { amountNgn: 200_001 })
+      placeOrder("08011111111", QUOTED_AT, "mock", { amountNgn: 20_000 })
     ).rejects.toBeInstanceOf(OrderConflict)
 
     await placeOrder("08011111111", QUOTED_AT, "mock", { userId: "payer-1" })

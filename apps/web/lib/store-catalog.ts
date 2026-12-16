@@ -21,9 +21,7 @@ import {
   convertMoney,
   currencyForCountry,
   defaultLiveRates,
-  exactFaceFee,
   formatMoney,
-  toNgn,
   type CountryCode,
   type CurrencyCode,
   type LanguageCode,
@@ -1083,45 +1081,25 @@ export function calculateQuote(
   rates: LiveRates
 ) {
   const fallback = defaultLiveRates(DEFAULT_NGN_PER_CKB)
-  const ngnPerCkb = rates.NGN > 0 ? rates.NGN : fallback.NGN
   const usdPerCkb = rates.USD > 0 ? rates.USD : fallback.USD
   const fiatPerCkb = rates[currency] > 0 ? rates[currency] : fallback[currency]
-  const effectiveRates: LiveRates = {
-    USD: usdPerCkb,
-    NGN: ngnPerCkb,
-    GHS: rates.GHS > 0 ? rates.GHS : fallback.GHS,
-    KES: rates.KES > 0 ? rates.KES : fallback.KES,
-    GBP: rates.GBP > 0 ? rates.GBP : fallback.GBP,
-    EUR: rates.EUR > 0 ? rates.EUR : fallback.EUR,
-  }
-  const principalNgn = toNgn(amount, currency, effectiveRates)
-  const feeNgn = Math.ceil(principalNgn * 0.02)
-  const totalNgn = principalNgn + feeNgn
+  const amountMinor = Math.max(1, Math.round(amount * 100))
+  const feeMinor = Number(
+    ceilingDiv(BigInt(amountMinor) * SPREAD_BPS, BPS_DENOMINATOR)
+  )
+  const totalMinor = amountMinor + feeMinor
   const scaledRate = BigInt(Math.max(1, Math.round(fiatPerCkb * 1e8)))
-  const amountShannons =
-    currency === "NGN"
-      ? ceilingDiv(
-          BigInt(totalNgn) * SHANNONS_PER_CKB * RATE_SCALE,
-          BigInt(Math.max(1, Math.round(ngnPerCkb * 1e8)))
-        )
-      : ceilingDiv(
-          BigInt(Math.max(1, Math.round(amount))) *
-            (BPS_DENOMINATOR + SPREAD_BPS) *
-            SHANNONS_PER_CKB *
-            RATE_SCALE,
-          BPS_DENOMINATOR * scaledRate
-        )
-  const fee = currency === "NGN" ? feeNgn : exactFaceFee(amount)
-  const total = Number((amount + fee).toFixed(2))
+  const amountShannons = ceilingDiv(
+    BigInt(totalMinor) * SHANNONS_PER_CKB * RATE_SCALE,
+    100n * scaledRate
+  )
   return {
     amount,
-    fee,
-    total,
+    fee: feeMinor / 100,
+    total: totalMinor / 100,
+    amountMinor,
+    feeMinor,
     currency,
-    amountNgn: principalNgn,
-    feeNgn,
-    totalNgn,
-    ngnPerCkb,
     usdPerCkb,
     fiatPerCkb,
     amountShannons: amountShannons.toString(),

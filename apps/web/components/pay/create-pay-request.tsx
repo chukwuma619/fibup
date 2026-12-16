@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react"
 import Link from "next/link"
-import { MAX_ORDER_AMOUNT_NGN } from "@workspace/db/limits"
+import { MAX_ORDER_AMOUNT_USD } from "@workspace/db/limits"
 import { PRODUCT_CATALOG } from "@workspace/providers/catalog"
 import {
   isProduct,
@@ -127,13 +127,13 @@ function variationsForStoreProduct(
 }
 
 function capForCurrency(currency: CurrencyCode, rates: LiveRates): number {
-  if (currency === "NGN") return MAX_ORDER_AMOUNT_NGN
+  if (currency === "USD") return MAX_ORDER_AMOUNT_USD
   const fiatRate = rates[currency]
-  const ngnRate = rates.NGN
-  if (!Number.isFinite(fiatRate) || fiatRate <= 0 || ngnRate <= 0) {
-    return MAX_ORDER_AMOUNT_NGN
+  const usdRate = rates.USD
+  if (!Number.isFinite(fiatRate) || fiatRate <= 0 || usdRate <= 0) {
+    return MAX_ORDER_AMOUNT_USD
   }
-  return Math.max(1, Math.floor(MAX_ORDER_AMOUNT_NGN / (ngnRate / fiatRate)))
+  return Math.max(1, Math.floor(MAX_ORDER_AMOUNT_USD * (fiatRate / usdRate)))
 }
 
 function cleanRecipient(

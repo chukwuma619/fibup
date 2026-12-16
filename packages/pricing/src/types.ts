@@ -100,3 +100,16 @@ export type CurrencyQuote = CommercialQuote & {
   fee: number
   fiatPerCkb: number
 }
+
+export type MinorCurrencyQuote = {
+  currency: PricingCurrency
+  amountMinor: number
+  feeMinor: number
+  amountUsdCents: number
+  fiatPerCkb: number
+  spread: number
+  usdPerCkb: number
+  amountShannons: bigint
+  quotedAt: Date
+  quoteExpiresAt: Date
+}

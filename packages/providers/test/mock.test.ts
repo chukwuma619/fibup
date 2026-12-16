@@ -253,13 +253,20 @@ describe("mock provider", () => {
       product: "esim",
       network: "nigeria-esim",
       recipient: "buyer@example.com",
-      amount: 18960,
-      currency: "NGN",
-      variationCode: "ng-5gb-30d",
+      amount: 7.5,
+      currency: "USD",
+      variationCode: "ng-3gb-15d",
       requestId: lagosRequestId(NOW, "esim"),
     })
     expect(esim.status).toBe("delivered")
     expect(esim.token).toMatch(/^LPA:1\$smdp\.fibup\.io\$FBP-/)
+
+    await expect(
+      provider.purchase({
+        ...airtime(SANDBOX_SUCCESS_PHONE, "baddec"),
+        amount: 10.125,
+      })
+    ).rejects.toMatchObject({ code: "invalid" })
 
     const card = await provider.purchase({
       product: "gift-card",
