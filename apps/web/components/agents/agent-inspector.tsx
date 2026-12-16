@@ -235,9 +235,15 @@ export function AgentInspector() {
           <CardContent className="flex flex-col gap-5">
             <form onSubmit={fireChallenge} className="flex flex-col gap-4">
               <FieldGroup className="gap-4">
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div
+                  className={
+                    product !== "airtime"
+                      ? "grid gap-3 sm:grid-cols-2"
+                      : "grid gap-3"
+                  }
+                >
                   <Field>
-                    <FieldLabel>Product</FieldLabel>
+                    <FieldLabel id="agent-product-label">Product</FieldLabel>
                     <Select
                       items={productItems}
                       value={product}
@@ -247,7 +253,10 @@ export function AgentInspector() {
                         }
                       }}
                     >
-                      <SelectTrigger className="h-10 w-full rounded-xl">
+                      <SelectTrigger
+                        aria-labelledby="agent-product-label"
+                        className="h-10 w-full rounded-xl"
+                      >
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -262,7 +271,7 @@ export function AgentInspector() {
                     </Select>
                   </Field>
                   <Field>
-                    <FieldLabel>Currency</FieldLabel>
+                    <FieldLabel id="agent-currency-label">Currency</FieldLabel>
                     <Select
                       items={currencyItems}
                       value={currency}
@@ -270,7 +279,10 @@ export function AgentInspector() {
                         if (v) setCurrency(v as CurrencyCode)
                       }}
                     >
-                      <SelectTrigger className="h-10 w-full rounded-xl">
+                      <SelectTrigger
+                        aria-labelledby="agent-currency-label"
+                        className="h-10 w-full rounded-xl"
+                      >
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -306,7 +318,13 @@ export function AgentInspector() {
                     className="h-10 rounded-xl font-mono"
                   />
                 </Field>
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div
+                  className={
+                    product !== "airtime"
+                      ? "grid gap-3 sm:grid-cols-2"
+                      : "grid gap-3"
+                  }
+                >
                   <Field>
                     <FieldLabel htmlFor="agent-amount">
                       Amount ({currency})
@@ -377,7 +395,7 @@ export function AgentInspector() {
                   Copy curl
                 </Button>
               </div>
-              <pre className="overflow-x-auto font-mono text-[11px] leading-relaxed text-muted-foreground">
+              <pre className="overflow-x-auto font-mono text-[11px] leading-relaxed break-all whitespace-pre-wrap text-muted-foreground">
                 {`bun run agent-402\n\n${curlCommand}`}
               </pre>
             </div>
@@ -404,8 +422,7 @@ export function AgentInspector() {
           <CardContent className="flex flex-col gap-3">
             {challenge === null ? (
               <div className="rounded-2xl border border-dashed bg-muted/20 p-6 text-sm text-muted-foreground">
-                Trigger the 402 request on the left to inspect the live
-                response.
+                Trigger a 402 request to inspect the live response.
               </div>
             ) : (
               <>

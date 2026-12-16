@@ -2,6 +2,7 @@ import { readOrder } from "@workspace/db/web"
 
 import {
   NO_STORE_HEADERS,
+  buildFiberChallengeHeader,
   errorResponse,
   extractAccessToken,
 } from "@/lib/orders-api"
@@ -50,17 +51,10 @@ export async function GET(
     }
 
     const challengeHeaders = new Headers(NO_STORE_HEADERS)
-    if (serialized.invoiceAddress !== null) {
-      const fiberNetwork = serialized.invoiceAddress
-        .toLowerCase()
-        .startsWith("fibb")
-        ? "mainnet"
-        : "testnet"
+    const challenge = buildFiberChallengeHeader(serialized)
+    if (challenge !== null) {
       challengeHeaders.set("X-Order-Id", serialized.id)
-      challengeHeaders.set(
-        "WWW-Authenticate",
-        `Fiber invoice="${serialized.invoiceAddress}", payment_hash="${serialized.paymentHash ?? ""}", amount_shannons="${serialized.amountShannons}", asset="CKB", network="${fiberNetwork}", expires="${serialized.quoteExpiresAt}", order="${serialized.id}"`
-      )
+      challengeHeaders.set("WWW-Authenticate", challenge)
     }
 
     switch (serialized.status) {

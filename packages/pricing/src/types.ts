@@ -65,9 +65,8 @@ export type PriceSources = {
 }
 
 /**
- * A tick that passed the 5% cross-check.
- * `ngnPerCkb` is the CoinGecko naira rate. Testnet CKB has no market price,
- * so every tick is this mainnet rate.
+ * A 6-currency mainnet tick that passed the 5% CoinGecko vs Binance USD cross-check.
+ * Testnet CKB has no market price, so every tick carries `rateLabel = "mainnet"`.
  */
 export type VerifiedTick = {
   coingeckoUsd: number
@@ -77,28 +76,8 @@ export type VerifiedTick = {
   coingeckoGbp: number
   coingeckoEur: number
   binanceCkbUsdt: number
-  impliedBinanceNgn: number
-  ngnPerCkb: number
   fetchedAt: Date
   rateLabel: RateLabel
-}
-
-export type CommercialQuote = {
-  amountNgn: number
-  feeNgn: number
-  spread: number
-  ngnPerCkb: number
-  amountShannons: bigint
-  quotedAt: Date
-  quoteExpiresAt: Date
-  rateLabel: RateLabel
-}
-
-export type CurrencyQuote = CommercialQuote & {
-  currency: PricingCurrency
-  amount: number
-  fee: number
-  fiatPerCkb: number
 }
 
 export type MinorCurrencyQuote = {
@@ -112,4 +91,5 @@ export type MinorCurrencyQuote = {
   amountShannons: bigint
   quotedAt: Date
   quoteExpiresAt: Date
+  rateLabel: RateLabel
 }

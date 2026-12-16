@@ -176,7 +176,6 @@ export function priceRangeLabel(
   if (product.subCategory === "gift-card" && product.denominations?.length) {
     const first = product.denominations[0]!
     const last = product.denominations[product.denominations.length - 1]!
-    if (!display || display === native) return `${first.label} – ${last.label}`
     return `${format(first.amount)} – ${format(last.amount)}`
   }
 
