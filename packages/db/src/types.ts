@@ -18,6 +18,10 @@ export type PriceTick = {
   id: string
   coingeckoUsd: number
   coingeckoNgn: number
+  coingeckoGhs: number
+  coingeckoKes: number
+  coingeckoGbp: number
+  coingeckoEur: number
   binanceCkbUsdt: number
   impliedBinanceNgn: number
   fetchedAt: Date
@@ -71,7 +75,7 @@ export type PublicOrder = {
   amountNgn: number
   feeNgn: number
   spread: number
-  ngnPerCkb: number
+  fiatPerCkb: number
   amountShannons: bigint
   priceTickId: string
   quotedAt: Date

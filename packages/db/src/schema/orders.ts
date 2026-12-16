@@ -87,6 +87,10 @@ export const priceTicks = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     coingeckoUsd: doublePrecision("coingecko_usd").notNull(),
     coingeckoNgn: doublePrecision("coingecko_ngn").notNull(),
+    coingeckoGhs: doublePrecision("coingecko_ghs").notNull(),
+    coingeckoKes: doublePrecision("coingecko_kes").notNull(),
+    coingeckoGbp: doublePrecision("coingecko_gbp").notNull(),
+    coingeckoEur: doublePrecision("coingecko_eur").notNull(),
     binanceCkbUsdt: doublePrecision("binance_ckb_usdt").notNull(),
     impliedBinanceNgn: doublePrecision("implied_binance_ngn").notNull(),
     fetchedAt: timestamp("fetched_at", {
@@ -147,7 +151,7 @@ export const orders = pgTable(
     amountNgn: integer("amount_ngn").notNull(),
     feeNgn: integer("fee_ngn").notNull(),
     spread: doublePrecision("spread").notNull(),
-    ngnPerCkb: doublePrecision("ngn_per_ckb").notNull(),
+    fiatPerCkb: doublePrecision("fiat_per_ckb").notNull(),
     amountShannons: bigint("amount_shannons", { mode: "bigint" }).notNull(),
     priceTickId: uuid("price_tick_id")
       .notNull()

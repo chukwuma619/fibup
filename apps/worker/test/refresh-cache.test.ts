@@ -40,7 +40,14 @@ function healthyPriceFetch(counter?: { calls: number }): PriceFetch {
     if (counter !== undefined) counter.calls += 1
     if (url === COINGECKO_PRICE_URL) {
       return Response.json({
-        "nervos-network": { usd: 0.004, ngn: 6.4 },
+        "nervos-network": {
+          usd: 0.004,
+          ngn: 6.4,
+          ghs: 0.048,
+          kes: 0.516,
+          gbp: 0.00316,
+          eur: 0.00368,
+        },
       })
     }
     if (url === BINANCE_CKBUSDT_URL) {

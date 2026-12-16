@@ -16,6 +16,10 @@ export async function insertPriceTick(
     .values({
       coingeckoUsd: verified.coingeckoUsd,
       coingeckoNgn: verified.coingeckoNgn,
+      coingeckoGhs: verified.coingeckoGhs,
+      coingeckoKes: verified.coingeckoKes,
+      coingeckoGbp: verified.coingeckoGbp,
+      coingeckoEur: verified.coingeckoEur,
       binanceCkbUsdt: verified.binanceCkbUsdt,
       impliedBinanceNgn: verified.impliedBinanceNgn,
       fetchedAt: verified.fetchedAt,

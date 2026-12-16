@@ -1,0 +1,1 @@
+ALTER TABLE "orders" DROP COLUMN "ngn_per_ckb";

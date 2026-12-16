@@ -35,7 +35,7 @@ function makeOrder(
     amountNgn: 1000,
     feeNgn: 20,
     spread: 0.02,
-    ngnPerCkb: 10,
+    fiatPerCkb: 10,
     amountShannons: 10_000_000_000n,
     priceTickId: "00000000-0000-4000-8000-000000000001",
     quotedAt: now,

@@ -1,5 +1,5 @@
 {
-  "id": "b23ce218-f59d-4854-9803-42839719489d",
+  "id": "8baf6330-ce5b-4e04-95d1-78897e7967fb",
   "prevId": "309134cb-b589-4286-990d-63708f245a3c",
   "version": "7",
   "dialect": "postgresql",
@@ -675,6 +675,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "fiat_per_ckb": {
+          "name": "fiat_per_ckb",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
         "amount_shannons": {
           "name": "amount_shannons",
           "type": "bigint",
@@ -1029,38 +1035,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "orders_open_hold_recipient_idx": {
-          "name": "orders_open_hold_recipient_idx",
-          "columns": [
-            {
-              "expression": "recipient",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"orders\".\"status\" in ('creating_invoice', 'awaiting_payment', 'purchasing', 'settling', 'refunding', 'reconciling')",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "orders_open_hold_user_id_idx": {
-          "name": "orders_open_hold_user_id_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"orders\".\"status\" in ('creating_invoice', 'awaiting_payment', 'purchasing', 'settling', 'refunding', 'reconciling')",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -1116,6 +1090,30 @@
         },
         "coingecko_ngn": {
           "name": "coingecko_ngn",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "coingecko_ghs": {
+          "name": "coingecko_ghs",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "coingecko_kes": {
+          "name": "coingecko_kes",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "coingecko_gbp": {
+          "name": "coingecko_gbp",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "coingecko_eur": {
+          "name": "coingecko_eur",
           "type": "double precision",
           "primaryKey": false,
           "notNull": true
@@ -1504,6 +1502,19 @@
         "airtel",
         "glo",
         "etisalat",
+        "mtn-ghana",
+        "telecel-ghana",
+        "airteltigo-ghana",
+        "safaricom",
+        "airtel-kenya",
+        "ee-uk",
+        "o2-uk",
+        "vodafone-uk",
+        "three-uk",
+        "orange-france",
+        "sfr-france",
+        "bouygues-france",
+        "free-france",
         "ikeja-electric",
         "eko-electric",
         "kano-electric",
@@ -1514,10 +1525,17 @@
         "abuja-electric",
         "enugu-electric",
         "benin-electric",
+        "ecg-ghana",
+        "kplc-kenya",
         "dstv",
         "gotv",
         "startimes",
         "showmax",
+        "dstv-ghana",
+        "dstv-kenya",
+        "gotv-kenya",
+        "sky-uk",
+        "canal-plus",
         "nigeria-esim",
         "africa-esim",
         "global-esim",

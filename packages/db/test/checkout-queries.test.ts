@@ -418,7 +418,7 @@ describe("checkout query consolidation", () => {
           amountNgn: 1000,
           feeNgn: 0,
           spread: 0.02,
-          ngnPerCkb: 6.4,
+          fiatPerCkb: 6.4,
           amountShannons: 16_000_000_000n,
           priceTickId: tick.id,
           quotedAt: now,

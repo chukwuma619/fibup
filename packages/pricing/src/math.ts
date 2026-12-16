@@ -1,5 +1,6 @@
 import { PriceError } from "./errors.ts"
 import {
+  FALLBACK_UNITS_PER_USD,
   MAX_CLOCK_SKEW_MS,
   MAX_DIVERGENCE,
   MAX_TICK_AGE_MS,
@@ -9,7 +10,10 @@ import {
   RATE_LABEL,
   SHANNONS_PER_CKB,
   type CommercialQuote,
+  type CurrencyQuote,
+  type LiveRates,
   type PriceSources,
+  type PricingCurrency,
   type VerifiedTick,
 } from "./types.ts"
 
@@ -18,8 +22,38 @@ const BPS_DENOMINATOR = 10_000
 const DIVERGENCE_DENOMINATOR = 100n
 const DIVERGENCE_NUMERATOR = BigInt(Math.round(MAX_DIVERGENCE * 100))
 
-const MIN_NGN_PER_USD = 100
-const MAX_NGN_PER_USD = 10_000
+const IMPLIED_USD_BOUNDS = {
+  NGN: { min: 100, max: 10_000 },
+  GHS: { min: 1, max: 200 },
+  KES: { min: 10, max: 1_000 },
+  GBP: { min: 0.2, max: 5 },
+  EUR: { min: 0.2, max: 5 },
+} as const
+
+function resolveSecondaryRate(
+  value: number | undefined,
+  usd: number,
+  currency: Exclude<PricingCurrency, "USD">,
+  label: string
+): number {
+  if (value === undefined) {
+    return usd * FALLBACK_UNITS_PER_USD[currency]
+  }
+  scaleRate(value, label)
+  const impliedPerUsd = value / usd
+  const bounds = IMPLIED_USD_BOUNDS[currency]
+  if (
+    !Number.isFinite(impliedPerUsd) ||
+    impliedPerUsd < bounds.min ||
+    impliedPerUsd > bounds.max
+  ) {
+    throw new PriceError(
+      `CoinGecko ${currency}/USD implied rate is outside sanity bounds`,
+      "divergence"
+    )
+  }
+  return value
+}
 
 export function verifyTick(sources: PriceSources): VerifiedTick {
   const fetchedAt = validDate(sources.fetchedAt, "fetchedAt")
@@ -32,27 +66,106 @@ export function verifyTick(sources: PriceSources): VerifiedTick {
       "divergence"
     )
   }
-  const impliedUsdNgn = sources.coingeckoNgn / sources.coingeckoUsd
-  if (
-    !Number.isFinite(impliedUsdNgn) ||
-    impliedUsdNgn < MIN_NGN_PER_USD ||
-    impliedUsdNgn > MAX_NGN_PER_USD
-  ) {
-    throw new PriceError(
-      "CoinGecko NGN/USD implied rate is outside sanity bounds",
-      "divergence"
-    )
-  }
+  const coingeckoNgn = resolveSecondaryRate(
+    sources.coingeckoNgn,
+    sources.coingeckoUsd,
+    "NGN",
+    "coingeckoNgn"
+  )
+  const coingeckoGhs = resolveSecondaryRate(
+    sources.coingeckoGhs,
+    sources.coingeckoUsd,
+    "GHS",
+    "coingeckoGhs"
+  )
+  const coingeckoKes = resolveSecondaryRate(
+    sources.coingeckoKes,
+    sources.coingeckoUsd,
+    "KES",
+    "coingeckoKes"
+  )
+  const coingeckoGbp = resolveSecondaryRate(
+    sources.coingeckoGbp,
+    sources.coingeckoUsd,
+    "GBP",
+    "coingeckoGbp"
+  )
+  const coingeckoEur = resolveSecondaryRate(
+    sources.coingeckoEur,
+    sources.coingeckoUsd,
+    "EUR",
+    "coingeckoEur"
+  )
 
   const implied = (binance * ngn + usd / 2n) / usd
   return {
     coingeckoUsd: sources.coingeckoUsd,
-    coingeckoNgn: sources.coingeckoNgn,
+    coingeckoNgn,
+    coingeckoGhs,
+    coingeckoKes,
+    coingeckoGbp,
+    coingeckoEur,
     binanceCkbUsdt: sources.binanceCkbUsdt,
     impliedBinanceNgn: Number(implied) / 1e8,
     fetchedAt,
-    ngnPerCkb: sources.coingeckoNgn,
+    ngnPerCkb: coingeckoNgn,
     rateLabel: RATE_LABEL,
+  }
+}
+
+export function ratesFromTick(
+  tick: Pick<
+    VerifiedTick,
+    | "coingeckoUsd"
+    | "coingeckoNgn"
+    | "coingeckoGhs"
+    | "coingeckoKes"
+    | "coingeckoGbp"
+    | "coingeckoEur"
+  >
+): LiveRates {
+  return {
+    USD: tick.coingeckoUsd,
+    NGN: tick.coingeckoNgn,
+    GHS: tick.coingeckoGhs,
+    KES: tick.coingeckoKes,
+    GBP: tick.coingeckoGbp,
+    EUR: tick.coingeckoEur,
+  }
+}
+
+export function rateForCurrency(
+  tick: Pick<
+    VerifiedTick,
+    | "coingeckoUsd"
+    | "coingeckoNgn"
+    | "coingeckoGhs"
+    | "coingeckoKes"
+    | "coingeckoGbp"
+    | "coingeckoEur"
+  >,
+  currency: PricingCurrency
+): number {
+  switch (currency) {
+    case "USD":
+      return tick.coingeckoUsd
+    case "NGN":
+      return tick.coingeckoNgn
+    case "GHS":
+      return tick.coingeckoGhs
+    case "KES":
+      return tick.coingeckoKes
+    case "GBP":
+      return tick.coingeckoGbp
+    case "EUR":
+      return tick.coingeckoEur
+    default: {
+      const unreachable: never = currency
+      throw new PriceError(
+        `unsupported currency: ${String(unreachable)}`,
+        "invalid"
+      )
+    }
   }
 }
 
@@ -79,6 +192,65 @@ export function lockQuote(input: {
       total,
       scaleRate(tick.ngnPerCkb, "ngnPerCkb")
     ),
+    quotedAt,
+    quoteExpiresAt: new Date(quotedAt.getTime() + QUOTE_TTL_MS),
+    rateLabel: RATE_LABEL,
+  }
+}
+
+export function lockCurrencyQuote(input: {
+  amount: number
+  currency: PricingCurrency
+  tick: PriceSources
+  quotedAt?: Date
+  spread?: number
+}): CurrencyQuote {
+  if (input.currency === "NGN") {
+    const ngnQuote = lockQuote({
+      amountNgn: input.amount,
+      tick: input.tick,
+      quotedAt: input.quotedAt,
+      spread: input.spread,
+    })
+    return {
+      ...ngnQuote,
+      currency: "NGN",
+      amount: ngnQuote.amountNgn,
+      fee: ngnQuote.feeNgn,
+      fiatPerCkb: ngnQuote.ngnPerCkb,
+    }
+  }
+
+  const tick = verifyTick(input.tick)
+  const quotedAt = validDate(input.quotedAt ?? new Date(), "quotedAt")
+  assertTickFresh(tick.fetchedAt, quotedAt)
+  const spread = input.spread ?? QUOTE_SPREAD
+  const bps = spreadBasisPoints(spread)
+  const principal = BigInt(wholeAmount(input.amount))
+  const fiatPerCkb = rateForCurrency(tick, input.currency)
+  const scaledFiatRate = scaleRate(fiatPerCkb, `${input.currency}PerCkb`)
+  const amountShannons = ceilingDiv(
+    principal * BigInt(BPS_DENOMINATOR + bps) * SHANNONS_PER_CKB * RATE_SCALE,
+    BigInt(BPS_DENOMINATOR) * scaledFiatRate
+  )
+  const amountNgn = Math.max(
+    1,
+    Math.round(input.amount * (tick.coingeckoNgn / fiatPerCkb))
+  )
+  const feeNgn = Number(
+    ceilingDiv(BigInt(amountNgn) * BigInt(bps), BigInt(BPS_DENOMINATOR))
+  )
+  const fee = Math.round(input.amount * (bps / BPS_DENOMINATOR))
+  return {
+    currency: input.currency,
+    amount: input.amount,
+    fee,
+    amountNgn,
+    feeNgn,
+    spread: bps / BPS_DENOMINATOR,
+    ngnPerCkb: tick.ngnPerCkb,
+    fiatPerCkb,
+    amountShannons,
     quotedAt,
     quoteExpiresAt: new Date(quotedAt.getTime() + QUOTE_TTL_MS),
     rateLabel: RATE_LABEL,
@@ -137,6 +309,16 @@ function wholeNaira(amountNgn: number): number {
     )
   }
   return amountNgn
+}
+
+function wholeAmount(amount: number): number {
+  if (!Number.isSafeInteger(amount) || amount <= 0) {
+    throw new PriceError(
+      "amount must be a positive whole number in the face currency",
+      "invalid"
+    )
+  }
+  return amount
 }
 
 function spreadBasisPoints(spread: number): number {

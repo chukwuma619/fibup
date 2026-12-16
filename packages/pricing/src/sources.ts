@@ -3,7 +3,7 @@ import { verifyTick } from "./math.ts"
 import type { VerifiedTick } from "./types.ts"
 
 export const COINGECKO_PRICE_URL =
-  "https://api.coingecko.com/api/v3/simple/price?ids=nervos-network&vs_currencies=usd,ngn"
+  "https://api.coingecko.com/api/v3/simple/price?ids=nervos-network&vs_currencies=usd,ngn,ghs,kes,gbp,eur"
 
 export const BINANCE_CKBUSDT_URL =
   "https://data-api.binance.vision/api/v3/ticker/price?symbol=CKBUSDT"
@@ -62,6 +62,10 @@ export async function fetchVerifiedTick(
     return verifyTick({
       coingeckoUsd: gecko.usd,
       coingeckoNgn: gecko.ngn,
+      coingeckoGhs: gecko.ghs,
+      coingeckoKes: gecko.kes,
+      coingeckoGbp: gecko.gbp,
+      coingeckoEur: gecko.eur,
       binanceCkbUsdt: binance,
       fetchedAt: now,
     })
@@ -105,11 +109,22 @@ async function readJson(response: Response, source: string): Promise<unknown> {
   }
 }
 
-function readCoinGecko(body: unknown): { usd: number; ngn: number } {
+function readCoinGecko(body: unknown): {
+  usd: number
+  ngn: number
+  ghs: number
+  kes: number
+  gbp: number
+  eur: number
+} {
   const coin = recordField(body, "nervos-network", "CoinGecko")
   return {
     usd: positiveNumber(recordField(coin, "usd", "CoinGecko"), "CoinGecko usd"),
     ngn: positiveNumber(recordField(coin, "ngn", "CoinGecko"), "CoinGecko ngn"),
+    ghs: positiveNumber(recordField(coin, "ghs", "CoinGecko"), "CoinGecko ghs"),
+    kes: positiveNumber(recordField(coin, "kes", "CoinGecko"), "CoinGecko kes"),
+    gbp: positiveNumber(recordField(coin, "gbp", "CoinGecko"), "CoinGecko gbp"),
+    eur: positiveNumber(recordField(coin, "eur", "CoinGecko"), "CoinGecko eur"),
   }
 }
 

@@ -1,4 +1,8 @@
-import { DEFAULT_USD_TO_NGN } from "@workspace/providers/catalog"
+import {
+  FALLBACK_UNITS_PER_USD,
+  ratesFromTick,
+  type LiveRates,
+} from "@workspace/pricing"
 import { FIAT_CURRENCIES, type FiatCurrency } from "@workspace/providers/types"
 
 /**
@@ -24,14 +28,22 @@ export const LOCALE_SOURCE_COOKIE = "fibup-locale-source"
 
 export type LocaleSource = "manual" | "browser" | "accept-language"
 
-/** Local currency units per 1 USD. NGN is only the fallback when a live tick is missing. */
-export const UNITS_PER_USD: Record<CurrencyCode, number> = {
-  USD: 1,
-  NGN: DEFAULT_USD_TO_NGN,
-  GHS: 15.4,
-  KES: 129,
-  GBP: 0.79,
-  EUR: 0.92,
+/** Fallback local currency units per 1 USD for offline catalog range previews before a live tick loads. */
+export const UNITS_PER_USD: Record<CurrencyCode, number> =
+  FALLBACK_UNITS_PER_USD
+
+export { ratesFromTick, type LiveRates }
+
+export function defaultLiveRates(ngnPerCkb = 16.5): LiveRates {
+  const usdPerCkb = ngnPerCkb / FALLBACK_UNITS_PER_USD.NGN
+  return {
+    USD: usdPerCkb,
+    NGN: ngnPerCkb,
+    GHS: usdPerCkb * FALLBACK_UNITS_PER_USD.GHS,
+    KES: usdPerCkb * FALLBACK_UNITS_PER_USD.KES,
+    GBP: usdPerCkb * FALLBACK_UNITS_PER_USD.GBP,
+    EUR: usdPerCkb * FALLBACK_UNITS_PER_USD.EUR,
+  }
 }
 
 const TIMEZONE_COUNTRY: Record<string, CountryCode> = {
@@ -406,16 +418,17 @@ export function convertMoney(
 export function toNgn(
   amount: number,
   currency: CurrencyCode,
-  rates: { ngnPerCkb: number; usdPerCkb: number }
+  rates: LiveRates
 ): number {
   if (!Number.isFinite(amount) || amount <= 0) return 0
   if (currency === "NGN") return Math.round(amount)
-  const usdPerCkb =
-    rates.usdPerCkb > 0 ? rates.usdPerCkb : rates.ngnPerCkb / UNITS_PER_USD.NGN
-  const ngnPerUsd =
-    usdPerCkb > 0 ? rates.ngnPerCkb / usdPerCkb : UNITS_PER_USD.NGN
-  const usd = amount / UNITS_PER_USD[currency]
-  return Math.max(1, Math.round(usd * ngnPerUsd))
+  const fiatRate = rates[currency]
+  const ngnRate = rates.NGN
+  if (!Number.isFinite(fiatRate) || fiatRate <= 0) {
+    const usd = amount / UNITS_PER_USD[currency]
+    return Math.max(1, Math.round(usd * UNITS_PER_USD.NGN))
+  }
+  return Math.max(1, Math.round(amount * (ngnRate / fiatRate)))
 }
 
 /** Fee in the face currency for DB integer storage (flat 2% spread matching lockQuote). */
