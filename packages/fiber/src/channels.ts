@@ -1,5 +1,5 @@
 import { FiberRpcError } from "./errors.ts"
-import { parseFiberHex } from "./hex.ts"
+import { readHexAmount, requireRecord } from "./parse.ts"
 
 export type FiberChannel = {
   channelId: string
@@ -95,10 +95,12 @@ function readChannel(value: unknown): FiberChannel {
   const enabled = typeof record.enabled === "boolean" ? record.enabled : true
   const localBalance = readHexAmount(
     record.local_balance,
+    "list_channels",
     "channel local_balance must be a Fiber hex integer"
   )
   const remoteBalance = readHexAmount(
     record.remote_balance,
+    "list_channels",
     "channel remote_balance must be a Fiber hex integer"
   )
   const rawUdt = record.funding_udt_type_script ?? record.udt_type_script
@@ -118,34 +120,9 @@ function readChannel(value: unknown): FiberChannel {
   }
 }
 
-function readHexAmount(value: unknown, message: string): bigint {
-  if (typeof value !== "string") {
-    throw new FiberRpcError(message, -1, "list_channels")
-  }
-  try {
-    return parseFiberHex(value)
-  } catch (error) {
-    throw new FiberRpcError(
-      error instanceof Error ? error.message : message,
-      -1,
-      "list_channels"
-    )
-  }
-}
-
 function requireNonEmptyString(value: unknown, message: string): string {
   if (typeof value !== "string" || value.trim().length === 0) {
     throw new FiberRpcError(message, -1, "list_channels")
   }
   return value.trim()
-}
-
-function requireRecord(
-  value: unknown,
-  method: string
-): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new FiberRpcError("Fiber RPC response was not an object", -1, method)
-  }
-  return value as Record<string, unknown>
 }

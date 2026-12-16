@@ -19,8 +19,8 @@ import { Separator } from "@/components/ui/separator"
 import { Spinner } from "@/components/ui/spinner"
 import {
   UNITS_PER_USD,
+  formatDateTime,
   formatMoney,
-  intlLocale,
   isCurrency,
 } from "@/lib/markets"
 import {
@@ -62,12 +62,10 @@ export function PayLinkCheckout({
       : null
   const formattedRate =
     displayRate !== null
-      ? new Intl.NumberFormat(intlLocale(lang), {
-          style: "currency",
-          currency: reqCurrency,
+      ? formatMoney(displayRate, reqCurrency, lang, {
           minimumFractionDigits: 2,
           maximumFractionDigits: 6,
-        }).format(displayRate)
+        })
       : null
 
   async function handleStartPayment() {
@@ -161,10 +159,7 @@ export function PayLinkCheckout({
                     dateTime={payRequest.fulfilledAt}
                     suppressHydrationWarning
                   >
-                    {new Intl.DateTimeFormat(intlLocale(lang), {
-                      dateStyle: "medium",
-                      timeStyle: "short",
-                    }).format(new Date(payRequest.fulfilledAt))}
+                    {formatDateTime(payRequest.fulfilledAt, lang)}
                   </time>
                   .
                 </span>

@@ -121,9 +121,3 @@ export const passkey = pgTable(
     index("passkey_credential_id_idx").on(table.credentialID),
   ]
 )
-
-export type UserRow = typeof user.$inferSelect
-export type SessionRow = typeof session.$inferSelect
-export type AccountRow = typeof account.$inferSelect
-export type VerificationRow = typeof verification.$inferSelect
-export type PasskeyRow = typeof passkey.$inferSelect

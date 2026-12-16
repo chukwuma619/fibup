@@ -54,7 +54,6 @@ import {
   convertMoney,
   formatMoney,
   formatMoneyPrecise,
-  intlLocale,
   UNITS_PER_USD,
   type CountryCode,
   type CurrencyCode,
@@ -497,15 +496,16 @@ export function ProductCheckout({
     familyHref = href(`/pay?${params.toString()}`)
   }
 
-  const formattedCkbRate = new Intl.NumberFormat(intlLocale(lang), {
-    style: "currency",
-    currency: displayCurrency,
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 6,
-  }).format(
+  const formattedCkbRate = formatMoney(
     displayCurrency === "NGN"
       ? (quote?.ngnPerCkb ?? ngnPerCkb)
-      : (quote?.usdPerCkb ?? usdPerCkb) * UNITS_PER_USD[displayCurrency]
+      : (quote?.usdPerCkb ?? usdPerCkb) * UNITS_PER_USD[displayCurrency],
+    displayCurrency,
+    lang,
+    {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 6,
+    }
   )
 
   return (
@@ -574,16 +574,15 @@ export function ProductCheckout({
                   <div className="text-[11px] text-muted-foreground">
                     {moneyPrecise(quote.total)}
                     {displayCurrency !== nativeCurrency
-                      ? ` · ${new Intl.NumberFormat(intlLocale(lang), {
-                          style: "currency",
-                          currency: displayCurrency,
-                          maximumFractionDigits: 2,
-                        }).format(
+                      ? ` · ${formatMoney(
                           convertMoney(
                             quote.total,
                             nativeCurrency,
                             displayCurrency
-                          )
+                          ),
+                          displayCurrency,
+                          lang,
+                          { maximumFractionDigits: 2 }
                         )}`
                       : ""}
                   </div>

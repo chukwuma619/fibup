@@ -5,58 +5,52 @@ import {
 } from "@workspace/db/worker"
 import {
   fetchVerifiedTick,
+  PRICE_CACHE_MS,
   PriceError,
   shouldRefetchPrice,
   type PriceFetch,
 } from "@workspace/pricing"
 
-export type PriceRefreshStatus = "cached" | "stored" | "stale"
+import {
+  nextRefreshBackoffAt,
+  type RefreshScheduleState,
+} from "../lib/backoff.ts"
+
+type PriceRefreshStatus = "cached" | "stored" | "stale"
 
 export type PriceRefreshResult = {
   status: PriceRefreshStatus
   error?: string
 }
 
-const PRICE_RETRY_BASE_MS = 60_000
-const PRICE_RETRY_MAX_MS = 300_000
-
-let consecutiveFailures = 0
-let lastAttemptMs: number | null = null
-let nextRetryAtMs: number | null = null
-
-export function resetPricePollBackoff(): void {
-  consecutiveFailures = 0
-  lastAttemptMs = null
-  nextRetryAtMs = null
-}
-
 /**
  * Writes a verified tick when the newest one is at least 60 seconds old.
- * A failed poll keeps the previous tick and backs off (60s..300s) before retrying.
- * Quoting stops once that tick is older than the cached quote window; this function
- * returns `stale` with the error message on failed poll attempts.
+ * A failed poll keeps the previous tick and backs off when `state` is provided.
+ * Quoting stops once that tick is older than the cached quote window; this
+ * function returns `stale` with the error message on failed attempts.
  */
 export async function refreshPrice(
   input: {
     apiKey?: string
     fetchImpl?: PriceFetch
     now?: Date
+    state?: RefreshScheduleState
   } = {}
 ): Promise<PriceRefreshResult> {
   const now = input.now ?? new Date()
   const nowMs = now.getTime()
-  const latest = await latestPriceTick()
-  if (latest !== null && !shouldRefetchPrice(latest.fetchedAt, now)) {
+  const { state } = input
+  if (state !== undefined && nowMs < state.nextRefreshAtMs) {
     return { status: "cached" }
   }
 
-  if (lastAttemptMs !== null && nowMs < lastAttemptMs) {
-    resetPricePollBackoff()
-  }
-
-  if (nextRetryAtMs !== null && nowMs < nextRetryAtMs) {
-    const fresh = await freshPriceTick(now)
-    return { status: fresh === null ? "stale" : "cached" }
+  const latest = await latestPriceTick()
+  if (latest !== null && !shouldRefetchPrice(latest.fetchedAt, now)) {
+    if (state !== undefined) {
+      state.consecutiveFailures = 0
+      state.nextRefreshAtMs = latest.fetchedAt.getTime() + PRICE_CACHE_MS
+    }
+    return { status: "cached" }
   }
 
   try {
@@ -66,9 +60,10 @@ export async function refreshPrice(
       now,
     })
     await insertPriceTick(tick)
-    consecutiveFailures = 0
-    lastAttemptMs = nowMs
-    nextRetryAtMs = null
+    if (state !== undefined) {
+      state.consecutiveFailures = 0
+      state.nextRefreshAtMs = tick.fetchedAt.getTime() + PRICE_CACHE_MS
+    }
     return { status: "stored" }
   } catch (error) {
     if (
@@ -78,13 +73,13 @@ export async function refreshPrice(
     ) {
       throw error
     }
-    consecutiveFailures += 1
-    lastAttemptMs = nowMs
-    const delay = Math.min(
-      PRICE_RETRY_BASE_MS * 2 ** (consecutiveFailures - 1),
-      PRICE_RETRY_MAX_MS
-    )
-    nextRetryAtMs = nowMs + delay
+    if (state !== undefined) {
+      state.consecutiveFailures += 1
+      state.nextRefreshAtMs = nextRefreshBackoffAt(
+        state.consecutiveFailures,
+        now
+      ).getTime()
+    }
     const message = error instanceof Error ? error.message : "price poll failed"
     const fresh = await freshPriceTick(now)
     return fresh === null

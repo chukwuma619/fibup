@@ -8,6 +8,7 @@ import {
   isNotNull,
   isNull,
   sql,
+  type SQL,
 } from "drizzle-orm"
 
 import { lockQuote } from "@workspace/pricing"
@@ -223,23 +224,7 @@ export async function readOrder(
   id: string,
   capabilityToken: string
 ): Promise<PublicOrder | null> {
-  if (!isUuid(id)) return null
-  const row = await getPublicOrderRow(id)
-  if (row === null) return null
-  if (!capabilityTokenMatches(capabilityToken, row.capabilityTokenHash)) {
-    return null
-  }
-  return toPublicOrder(row)
-}
-
-export async function readOrderForUser(
-  id: string,
-  userId: string
-): Promise<PublicOrder | null> {
-  if (!isUuid(id) || userId.trim().length === 0) return null
-  const row = await getPublicOrderRow(id)
-  if (row === null || row.userId !== userId) return null
-  return toPublicOrder(row)
+  return readOrderAuthorized(id, { capabilityToken })
 }
 
 export async function readOrderAuthorized(
@@ -259,6 +244,29 @@ export async function readOrderAuthorized(
     return toPublicOrder(row)
   }
   return null
+}
+
+/**
+ * Reads a public order snapshot by ID without re-checking capability/session
+ * authorization. Call only for order IDs already authorized via
+ * `readOrderAuthorized` (e.g. coalesced SSE broadcasts).
+ */
+export async function readPublicOrderById(
+  id: string
+): Promise<PublicOrder | null> {
+  if (!isUuid(id)) return null
+  const row = await getPublicOrderRow(id)
+  if (row === null) return null
+  return toPublicOrder(row)
+}
+
+export async function countOrdersForUser(userId: string): Promise<number> {
+  if (userId.trim().length === 0) return 0
+  const rows = await getDb()
+    .select({ value: count() })
+    .from(orders)
+    .where(eq(orders.userId, userId))
+  return Number(rows[0]?.value ?? 0)
 }
 
 export async function listOrdersForUser(
@@ -385,6 +393,14 @@ export async function requestDemoPay(
   return { ok: true, order: toPublicOrder(row) }
 }
 
+async function countOpenHolds(db: DbExecutor, filter: SQL): Promise<number> {
+  const rows = await db
+    .select({ value: count() })
+    .from(orders)
+    .where(and(filter, inArray(orders.status, [...ACTIVE_HOLD_STATUSES])))
+  return Number(rows[0]?.value ?? 0)
+}
+
 type DbExecutor = Pick<Database, "select" | "execute">
 
 function lockKey32(value: string): number {
@@ -416,48 +432,34 @@ async function assertOpenHoldCapacity(
 ): Promise<void> {
   const payerId = input.userId?.trim() ?? ""
   if (payerId.length > 0) {
-    const payer = await db
-      .select({ value: count() })
-      .from(orders)
-      .where(
-        and(
-          eq(orders.userId, payerId),
-          inArray(orders.status, [...ACTIVE_HOLD_STATUSES])
-        )
-      )
-    if (Number(payer[0]?.value ?? 0) >= MAX_OPEN_HOLDS_PER_PAYER) {
+    if (
+      (await countOpenHolds(db, eq(orders.userId, payerId))) >=
+      MAX_OPEN_HOLDS_PER_PAYER
+    ) {
       throw new OrderConflict(
         `You already have ${MAX_OPEN_HOLDS_PER_PAYER} open payments. Finish one before starting another.`
       )
     }
   } else {
-    const anonymous = await db
-      .select({ value: count() })
-      .from(orders)
-      .where(
-        and(
-          isNull(orders.userId),
-          inArray(orders.status, [...ACTIVE_HOLD_STATUSES])
-        )
-      )
-    if (Number(anonymous[0]?.value ?? 0) >= MAX_OPEN_ANONYMOUS_HOLDS) {
+    if (
+      (await countOpenHolds(db, isNull(orders.userId))) >=
+      MAX_OPEN_ANONYMOUS_HOLDS
+    ) {
       throw new OrderConflict(
         "Too many open payments right now. Wait for one to finish and try again."
       )
     }
   }
 
-  const recipient = await db
-    .select({ value: count() })
-    .from(orders)
-    .where(
+  if (
+    (await countOpenHolds(
+      db,
       and(
         payerId.length > 0 ? eq(orders.userId, payerId) : isNull(orders.userId),
-        eq(orders.recipient, input.recipient),
-        inArray(orders.status, [...ACTIVE_HOLD_STATUSES])
-      )
-    )
-  if (Number(recipient[0]?.value ?? 0) >= MAX_OPEN_HOLDS_PER_RECIPIENT) {
+        eq(orders.recipient, input.recipient)
+      )!
+    )) >= MAX_OPEN_HOLDS_PER_RECIPIENT
+  ) {
     throw new OrderConflict(
       "This number or meter already has an open payment. Wait for it to finish before starting another."
     )

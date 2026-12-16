@@ -30,8 +30,11 @@ import {
 } from "@workspace/providers"
 
 import { readWorkerConfig } from "../src/config.ts"
-import { refreshPrice, resetPricePollBackoff } from "../src/jobs/prices.ts"
-import { REQUERY_BASE_MS } from "../src/lib/backoff.ts"
+import { refreshPrice } from "../src/jobs/prices.ts"
+import {
+  createRefreshScheduleState,
+  REQUERY_BASE_MS,
+} from "../src/lib/backoff.ts"
 import { runOnce } from "../src/runner.ts"
 import {
   APP_SECRET,
@@ -53,7 +56,6 @@ afterAll(async () => {
 })
 
 beforeEach(async () => {
-  resetPricePollBackoff()
   await database.reset()
 })
 
@@ -814,21 +816,22 @@ describe("worker money-safety", () => {
       )
     }
 
+    const state = createRefreshScheduleState()
     const t0 = new Date("2026-12-16T00:00:00.000Z")
-    const first = await refreshPrice({ fetchImpl, now: t0 })
+    const first = await refreshPrice({ fetchImpl, now: t0, state })
     expect(first.status).toBe("stale")
     expect(first.error).toContain("429")
     expect(calls).toBe(1)
 
     const t2s = new Date(t0.getTime() + 2_000)
-    const duringCooldown = await refreshPrice({ fetchImpl, now: t2s })
-    expect(duringCooldown.status).toBe("stale")
+    const duringCooldown = await refreshPrice({ fetchImpl, now: t2s, state })
+    expect(duringCooldown.status).toBe("cached")
     expect(duringCooldown.error).toBeUndefined()
     expect(calls).toBe(1)
 
     fail = false
-    const t60s = new Date(t0.getTime() + 60_000)
-    const recovered = await refreshPrice({ fetchImpl, now: t60s })
+    const t5s = new Date(t0.getTime() + 5_000)
+    const recovered = await refreshPrice({ fetchImpl, now: t5s, state })
     expect(recovered.status).toBe("stored")
     expect(calls).toBe(2)
   })

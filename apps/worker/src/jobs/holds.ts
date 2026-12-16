@@ -18,8 +18,11 @@ import { buyOrder } from "./fulfill.ts"
 import { readCancelled, refundHeld } from "./settle.ts"
 
 export async function expireUnpaidOrders(ctx: JobContext): Promise<void> {
-  await runEach(await listUnpaidQuoteExpired(ctx.now), ctx.result, (order) =>
-    expireUnpaid(ctx, order)
+  await runEach(
+    await listUnpaidQuoteExpired(ctx.now),
+    ctx.result,
+    (order) => expireUnpaid(ctx, order),
+    ctx.concurrency
   )
 }
 
@@ -27,7 +30,12 @@ export async function watchAwaitingPayment(ctx: JobContext): Promise<void> {
   const orders = (await listByStatus("awaiting_payment")).filter(
     (order) => !ctx.seenOrderIds.has(order.id)
   )
-  await runEach(orders, ctx.result, (order) => watch(ctx, order))
+  await runEach(
+    orders,
+    ctx.result,
+    (order) => watch(ctx, order),
+    ctx.concurrency
+  )
 }
 
 async function expireUnpaid(

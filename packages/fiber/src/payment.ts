@@ -1,5 +1,6 @@
 import { FiberRpcError } from "./errors.ts"
 import { isHash256, parseFiberHex } from "./hex.ts"
+import { requireRecord } from "./parse.ts"
 import { isFiberPaymentStatus, type FiberPaymentStatus } from "./types.ts"
 
 export type DryRunPayment = {
@@ -25,7 +26,7 @@ export function readKeysendResult(value: unknown): KeysendResult {
 }
 
 export function readDryRunPayment(value: unknown): DryRunPayment {
-  const record = requireRecord(value)
+  const record = requireRecord(value, "send_payment")
   const paymentHash =
     typeof record.payment_hash === "string"
       ? record.payment_hash.trim().toLowerCase()
@@ -83,15 +84,4 @@ function readHopCount(value: unknown): number | null {
     )
   }
   return nodes.length
-}
-
-function requireRecord(value: unknown): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new FiberRpcError(
-      "Fiber RPC response was not an object",
-      -1,
-      "send_payment"
-    )
-  }
-  return value as Record<string, unknown>
 }

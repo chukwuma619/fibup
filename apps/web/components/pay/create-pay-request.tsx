@@ -54,6 +54,7 @@ import {
   isCurrency,
   type CountryCode,
   type CurrencyCode,
+  type LanguageCode,
 } from "@/lib/markets"
 import { type SerializedPayRequest } from "@/lib/serialize"
 import {
@@ -64,9 +65,10 @@ import {
   type StoreProduct,
 } from "@/lib/store-catalog"
 
-type VariationOption = {
+type LocalVariationOption = {
   code: string
   label: string
+  sublabel?: string
   amount?: number
 }
 
@@ -97,12 +99,13 @@ function storeProductsForService(
 function variationsForStoreProduct(
   item: StoreProduct | undefined,
   product: Product
-): VariationOption[] {
+): LocalVariationOption[] {
   if (!item || product === "airtime") return []
   if (product === "data") {
     return (item.dataPlans ?? []).map((p) => ({
       code: p.code,
-      label: `${p.label}${p.sublabel ? ` (${p.sublabel})` : ""}`,
+      label: p.label,
+      sublabel: p.sublabel,
       amount: p.amountNgn,
     }))
   }
@@ -116,6 +119,7 @@ function variationsForStoreProduct(
   return (item.plans ?? []).map((p) => ({
     code: p.code,
     label: p.label,
+    sublabel: p.sublabel,
     amount: product === "electricity" ? undefined : p.amountNgn,
   }))
 }
@@ -145,6 +149,22 @@ function cleanRecipient(
       : localPhoneDigits(country, trimmed)
   }
   return trimmed.replace(/\D/g, "")
+}
+
+function formatVariationLabel(
+  variation: LocalVariationOption,
+  currency: CurrencyCode,
+  lang: LanguageCode
+): string {
+  const base = variation.sublabel
+    ? `${variation.label} (${variation.sublabel})`
+    : variation.label
+  if (variation.amount === undefined) return base
+  const formattedAmount = formatMoney(variation.amount, currency, lang)
+  if (base === formattedAmount || base.includes(formattedAmount)) {
+    return base
+  }
+  return `${base} — ${formattedAmount}`
 }
 
 export function CreatePayRequest({
@@ -324,7 +344,7 @@ export function CreatePayRequest({
     value: o.slug,
   }))
   const variationItems = variations.map((v) => ({
-    label: v.label,
+    label: formatVariationLabel(v, faceCurrency, lang),
     value: v.code,
   }))
 

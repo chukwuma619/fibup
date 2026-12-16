@@ -11,6 +11,11 @@ import {
   MAX_SAFE_HOLD_MS,
   MIN_HOLD_DEADLINE_MS,
 } from "./lib/hold-window.ts"
+import {
+  DEFAULT_WORKER_CONCURRENCY,
+  MAX_WORKER_CONCURRENCY,
+  MIN_WORKER_CONCURRENCY,
+} from "./types.ts"
 
 const DEFAULT_FIBER_RPC_URL = "http://127.0.0.1:8227"
 const DEFAULT_DEMO_BUYER_MAX_SHANNONS = 5_000_000_000n
@@ -26,6 +31,7 @@ export type WorkerConfig = {
   hashAlgorithm: FiberHashAlgorithm
   pollMs: number
   holdDeadlineMs: number
+  concurrency: number
 }
 
 export function readWorkerConfig(
@@ -52,6 +58,7 @@ export function readWorkerConfig(
     hashAlgorithm: readHashAlgorithm(env.FIBER_HASH_ALGORITHM),
     pollMs: readPoll(env.WORKER_POLL_MS),
     holdDeadlineMs: readHoldDeadline(env.HOLD_DEADLINE_MS),
+    concurrency: readConcurrency(env.WORKER_CONCURRENCY),
   }
 }
 
@@ -136,6 +143,23 @@ function readHoldDeadline(value: string | undefined): number {
   ) {
     throw new Error(
       `HOLD_DEADLINE_MS must be an integer between ${MIN_HOLD_DEADLINE_MS} and ${MAX_SAFE_HOLD_MS}`
+    )
+  }
+  return parsed
+}
+
+function readConcurrency(value: string | undefined): number {
+  if (value === undefined || value.trim() === "") {
+    return DEFAULT_WORKER_CONCURRENCY
+  }
+  const parsed = Number(value)
+  if (
+    !Number.isSafeInteger(parsed) ||
+    parsed < MIN_WORKER_CONCURRENCY ||
+    parsed > MAX_WORKER_CONCURRENCY
+  ) {
+    throw new Error(
+      `WORKER_CONCURRENCY must be an integer between ${MIN_WORKER_CONCURRENCY} and ${MAX_WORKER_CONCURRENCY}`
     )
   }
   return parsed
