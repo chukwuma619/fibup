@@ -102,12 +102,20 @@ function LocaleRefine({
     const detected = detectBrowserLocale()
     const currencyCookie = readCookie(CURRENCY_COOKIE)
     const currency = isCurrency(currencyCookie) ? currencyCookie : undefined
+    const { rest } = splitLocalePath(pathname)
+    // Never redirect deep links for country-specific products, pay links, or order receipts.
+    if (
+      rest.startsWith("/shop/") ||
+      rest.startsWith("/pay/") ||
+      rest.startsWith("/orders/")
+    ) {
+      return
+    }
     if (detected.country === country && detected.lang === lang) {
       writeLocaleCookies(detected, "browser", currency)
       return
     }
     writeLocaleCookies(detected, "browser", currency)
-    const { rest } = splitLocalePath(pathname)
     const query = searchParams.toString()
     const hash = window.location.hash
     router.replace(

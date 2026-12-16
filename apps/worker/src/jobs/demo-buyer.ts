@@ -5,37 +5,49 @@ import {
   recordDemoPayFailure,
 } from "@workspace/db/worker"
 
-import type { JobContext } from "../types.ts"
+import { runWithConcurrency, type JobContext } from "../types.ts"
+
+const DRY_RUN_RETRY_COOLDOWN_MS = 60_000
+const MAX_COOLDOWN_ENTRIES = 500
+const dryRunRetryAfter = new Map<string, number>()
 
 export async function processDemoBuyer(ctx: JobContext): Promise<void> {
   const buyer = ctx.demoBuyerFiber
   if (buyer === undefined) return
 
+  const nowMs = ctx.now.getTime()
   const awaitingDryRun = await listAwaitingDryRun()
-  for (const order of awaitingDryRun) {
-    if (order.invoiceAddress === null) continue
+  await runWithConcurrency(awaitingDryRun, ctx.concurrency, async (order) => {
+    if (order.invoiceAddress === null) return
+    const retryAt = dryRunRetryAfter.get(order.id)
+    if (retryAt !== undefined && nowMs < retryAt) return
     try {
       const preview = await buyer.dryRunPayment(order.invoiceAddress)
+      dryRunRetryAfter.delete(order.id)
       await recordDemoDryRun(order.id, {
         feeShannons: preview.feeShannons,
         hops: preview.hopCount,
         now: ctx.now,
       })
     } catch {
-      // Routing preview is best-effort; invoice can still be paid directly.
+      if (dryRunRetryAfter.size >= MAX_COOLDOWN_ENTRIES) {
+        const oldest = dryRunRetryAfter.keys().next().value
+        if (oldest !== undefined) dryRunRetryAfter.delete(oldest)
+      }
+      dryRunRetryAfter.set(order.id, nowMs + DRY_RUN_RETRY_COOLDOWN_MS)
     }
-  }
+  })
 
   const claimed = await claimDemoPayOrders(ctx.now)
-  for (const order of claimed) {
-    if (order.invoiceAddress === null) continue
+  await runWithConcurrency(claimed, ctx.concurrency, async (order) => {
+    if (order.invoiceAddress === null) return
     if (order.amountShannons > ctx.demoBuyerMaxShannons) {
       await recordDemoPayFailure(
         order.id,
         `order exceeds demo buyer cap of ${ctx.demoBuyerMaxShannons} shannons`,
         ctx.now
       )
-      continue
+      return
     }
     try {
       const result = await buyer.sendInvoicePayment(order.invoiceAddress)
@@ -53,5 +65,5 @@ export async function processDemoBuyer(ctx: JobContext): Promise<void> {
         ctx.now
       )
     }
-  }
+  })
 }

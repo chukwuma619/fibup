@@ -10,6 +10,7 @@ import {
   UserIcon,
 } from "lucide-react"
 
+import { useLocale } from "@/components/locale-provider"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import {
@@ -36,6 +37,7 @@ import type { ServerUser } from "@/lib/session"
 
 export function AccountDialog({ user }: { user: ServerUser | null }) {
   const router = useRouter()
+  const { dict } = useLocale()
   const [open, setOpen] = useState(false)
   const [name, setName] = useState("")
   const [email, setEmail] = useState("")
@@ -209,14 +211,12 @@ export function AccountDialog({ user }: { user: ServerUser | null }) {
       >
         <UserIcon data-icon="inline-start" />
         <span className="max-w-28 truncate text-xs">
-          {isGuest ? "Sign in" : user.email}
+          {isGuest ? dict.signIn : user.email}
         </span>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>
-            {isGuest ? "Sign in to Fibup" : "Fibup Account"}
-          </DialogTitle>
+          <DialogTitle>{isGuest ? dict.signIn : dict.accountTitle}</DialogTitle>
           <DialogDescription>
             {isGuest
               ? "Checkout works as a guest. Sign in to keep orders and saved contacts on your account."
@@ -237,16 +237,22 @@ export function AccountDialog({ user }: { user: ServerUser | null }) {
         )}
 
         {isGuest ? (
-          <Tabs defaultValue="sign-in">
+          <Tabs
+            defaultValue="sign-in"
+            onValueChange={() => {
+              setError(null)
+              setNotice(null)
+            }}
+          >
             <TabsList className="w-full rounded-full">
               <TabsTrigger value="sign-in" className="rounded-full">
-                Sign in
+                {dict.signIn}
               </TabsTrigger>
               <TabsTrigger value="sign-up" className="rounded-full">
-                Sign up
+                {dict.signUp}
               </TabsTrigger>
               <TabsTrigger value="passkey" className="rounded-full">
-                Passkey
+                {dict.passkeyTab}
               </TabsTrigger>
             </TabsList>
 
@@ -286,7 +292,7 @@ export function AccountDialog({ user }: { user: ServerUser | null }) {
                     className="fibup-press h-10 w-full rounded-full"
                   >
                     {busy && <Spinner data-icon="inline-start" />}
-                    Sign in
+                    {dict.signIn}
                   </Button>
                 </FieldGroup>
               </form>
@@ -437,7 +443,7 @@ export function AccountDialog({ user }: { user: ServerUser | null }) {
               className="justify-start rounded-full text-muted-foreground hover:text-foreground"
             >
               <LogOutIcon data-icon="inline-start" />
-              Sign out
+              {dict.signOut}
             </Button>
           </div>
         )}

@@ -2,7 +2,6 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { operatorLabel } from "@workspace/providers/catalog"
 import { CheckCircle2Icon, LockIcon, ZapIcon } from "lucide-react"
 
 import { useLocale } from "@/components/locale-provider"
@@ -18,26 +17,56 @@ import {
 } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { Spinner } from "@/components/ui/spinner"
-import { formatMoney, intlLocale, isCurrency } from "@/lib/markets"
+import {
+  UNITS_PER_USD,
+  formatDateTime,
+  formatMoney,
+  isCurrency,
+} from "@/lib/markets"
 import {
   type SerializedOrder,
   type SerializedPayRequest,
 } from "@/lib/serialize"
+import { brandLabelForOrder } from "@/lib/store-catalog"
 
 export function PayLinkCheckout({
   payRequest,
   latestOrder,
   quoteCkb,
   ngnPerCkb,
+  usdPerCkb,
 }: {
   payRequest: SerializedPayRequest
   latestOrder: SerializedOrder | null
   quoteCkb: string | null
   ngnPerCkb: number | null
+  usdPerCkb: number | null
 }) {
-  const { href, lang } = useLocale()
+  const { dict, href, lang } = useLocale()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const brand = brandLabelForOrder(
+    payRequest.product,
+    payRequest.network,
+    payRequest.currency
+  )
+  const reqCurrency = isCurrency(payRequest.currency)
+    ? payRequest.currency
+    : "NGN"
+  const displayRate =
+    ngnPerCkb !== null
+      ? reqCurrency === "NGN"
+        ? ngnPerCkb
+        : (usdPerCkb ?? ngnPerCkb / UNITS_PER_USD.NGN) *
+          UNITS_PER_USD[reqCurrency]
+      : null
+  const formattedRate =
+    displayRate !== null
+      ? formatMoney(displayRate, reqCurrency, lang, {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 6,
+        })
+      : null
 
   async function handleStartPayment() {
     setBusy(true)
@@ -69,7 +98,7 @@ export function PayLinkCheckout({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Badge variant="secondary" className="rounded-full">
               <LockIcon data-icon="inline-start" />
-              Family Top-Up Request
+              {dict.familyRequestBadge}
             </Badge>
             <Badge variant={payRequest.fulfilledAt ? "default" : "outline"}>
               {payRequest.fulfilledAt ? "Delivered" : "Open Request"}
@@ -82,7 +111,7 @@ export function PayLinkCheckout({
               : payRequest.amount}
           </CardTitle>
           <CardDescription>
-            {operatorLabel(payRequest.network)} · {payRequest.product} ·{" "}
+            {brand} · {payRequest.product} ·{" "}
             <code className="font-mono">{payRequest.recipient}</code>
           </CardDescription>
         </CardHeader>
@@ -111,10 +140,10 @@ export function PayLinkCheckout({
                 {quoteCkb ? `${quoteCkb} CKB` : "Live quote syncing…"}
               </span>
             </div>
-            {ngnPerCkb !== null && (
+            {formattedRate !== null && (
               <span className="text-xs text-muted-foreground">
-                1 CKB = ₦{ngnPerCkb.toFixed(4)} · Powered by Nervos Fiber ·
-                Auto-refunds on failed delivery
+                1 CKB = {formattedRate} · Powered by Nervos Fiber · Auto-refunds
+                on failed delivery
               </span>
             )}
           </div>
@@ -130,17 +159,15 @@ export function PayLinkCheckout({
                     dateTime={payRequest.fulfilledAt}
                     suppressHydrationWarning
                   >
-                    {new Intl.DateTimeFormat(intlLocale(lang), {
-                      dateStyle: "medium",
-                      timeStyle: "short",
-                    }).format(new Date(payRequest.fulfilledAt))}
+                    {formatDateTime(payRequest.fulfilledAt, lang)}
                   </time>
                   .
                 </span>
-                {latestOrder.providerToken && (
-                  <code className="font-mono font-semibold">
-                    Token: {latestOrder.providerToken}
-                  </code>
+                {latestOrder.providerRef && (
+                  <span className="text-xs text-muted-foreground">
+                    Receipt ref:{" "}
+                    <code className="font-mono">{latestOrder.providerRef}</code>
+                  </span>
                 )}
               </AlertDescription>
             </Alert>
@@ -163,7 +190,7 @@ export function PayLinkCheckout({
                 ) : (
                   <ZapIcon data-icon="inline-start" />
                 )}
-                Pay with Fiber Hold Invoice
+                {dict.payWithHoldInvoice}
               </Button>
             </>
           )}

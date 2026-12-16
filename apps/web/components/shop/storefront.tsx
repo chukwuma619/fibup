@@ -16,7 +16,7 @@ import {
 import { BrandCard } from "@/components/shop/brand-card"
 import { useLocale } from "@/components/locale-provider"
 import { Button } from "@/components/ui/button"
-import { countryLabel, fill } from "@/lib/i18n/labels"
+import { countryIn, countryLabel, fill } from "@/lib/i18n/labels"
 import { countryFlag } from "@/lib/markets"
 import {
   POPULAR_BY_COUNTRY,
@@ -45,10 +45,33 @@ export function Storefront({
   initialQuery?: string
 }) {
   const router = useRouter()
-  const { country, dict, href } = useLocale()
-  const [category, setCategory] = useState<TabCategory>(initialCategory)
-  const [search, setSearch] = useState(initialQuery)
+  const { country, lang, dict, href } = useLocale()
+  const [categoryState, setCategoryState] = useState<{
+    prop: TabCategory
+    value: TabCategory
+  } | null>(null)
+  const [searchState, setSearchState] = useState<{
+    prop: string
+    value: string
+  } | null>(null)
   const catalog = useMemo(() => productsForCountry(country), [country])
+
+  const category =
+    categoryState !== null && categoryState.prop === initialCategory
+      ? categoryState.value
+      : initialCategory
+  const search =
+    searchState !== null && searchState.prop === initialQuery
+      ? searchState.value
+      : initialQuery
+
+  function setCategory(next: TabCategory) {
+    setCategoryState({ prop: initialCategory, value: next })
+  }
+
+  function setSearch(next: string) {
+    setSearchState({ prop: initialQuery, value: next })
+  }
 
   const trimmedSearch = search.trim()
 
@@ -105,6 +128,7 @@ export function Storefront({
   }
 
   const countryName = countryLabel(dict, country)
+  const countryPhrase = countryIn(dict, lang, country)
 
   return (
     <main className="relative overflow-x-clip">
@@ -132,7 +156,7 @@ export function Storefront({
           </h1>
 
           <p className="mt-4 max-w-lg text-sm leading-relaxed text-muted-foreground sm:text-base">
-            {fill(dict.heroSubtitle, { country: countryName })}
+            {fill(dict.heroSubtitle, { country: countryPhrase })}
           </p>
 
           {/* Pill Search */}
@@ -199,7 +223,7 @@ export function Storefront({
             <div className="mb-2.5 flex items-center justify-between text-xs font-medium text-muted-foreground">
               <span className="inline-flex items-center gap-1.5">
                 <span aria-hidden="true">{countryFlag(country)}</span>
-                <span>{fill(dict.popularIn, { country: countryName })}</span>
+                <span>{fill(dict.popularIn, { country: countryPhrase })}</span>
               </span>
               <a
                 href="#catalog"

@@ -37,10 +37,46 @@ export default async function OrderPage({
   const country = isCountry(cParam) ? cParam : "ng"
   const lang = isLanguage(lParam) ? lParam : "en"
   const token = typeof query.token === "string" ? query.token.trim() : null
-  const { order, serverNowMs } = await loadOrderPage(id, {
-    capabilityToken: token,
-    userId: session?.user.id,
-  })
+  let order: Awaited<ReturnType<typeof readOrderAuthorized>> = null
+  let serverNowMs = 0
+  let loadFailed = false
+  try {
+    const loaded = await loadOrderPage(id, {
+      capabilityToken: token,
+      userId: session?.user.id,
+    })
+    order = loaded.order
+    serverNowMs = loaded.serverNowMs
+  } catch {
+    loadFailed = true
+  }
+
+  if (loadFailed) {
+    return (
+      <main className="mx-auto flex max-w-lg flex-col gap-4 px-4 py-16">
+        <Card>
+          <CardHeader>
+            <CardTitle>Order temporarily unavailable</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4 text-sm text-muted-foreground">
+            <p>
+              Could not load order details right now. Please refresh in a
+              moment.
+            </p>
+            <div>
+              <Button
+                render={<Link href={localePath(country, lang, "/")} />}
+                nativeButton={false}
+                className="rounded-full"
+              >
+                Back to Top-Up Checkout
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </main>
+    )
+  }
 
   if (order === null) {
     return (

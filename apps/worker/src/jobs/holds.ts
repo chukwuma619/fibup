@@ -8,16 +8,21 @@ import {
 } from "@workspace/db/worker"
 import { FiberRpcError, type InvoiceSnapshot } from "@workspace/fiber"
 
-import { MAX_SAFE_HOLD_MS, holdDeadline } from "../lib/hold-window.ts"
+import {
+  MAX_SAFE_HOLD_MS,
+  holdDeadline,
+  receivedDeadline,
+} from "../lib/hold-window.ts"
 import { holdClosed, quoteClosed, runEach, type JobContext } from "../types.ts"
 import { buyOrder } from "./fulfill.ts"
 import { readCancelled, refundHeld } from "./settle.ts"
 
-const SCHEDULED_DELIVERY_GRACE_MS = 10 * 60_000
-
 export async function expireUnpaidOrders(ctx: JobContext): Promise<void> {
-  await runEach(await listUnpaidQuoteExpired(ctx.now), ctx.result, (order) =>
-    expireUnpaid(ctx, order)
+  await runEach(
+    await listUnpaidQuoteExpired(ctx.now),
+    ctx.result,
+    (order) => expireUnpaid(ctx, order),
+    ctx.concurrency
   )
 }
 
@@ -25,7 +30,12 @@ export async function watchAwaitingPayment(ctx: JobContext): Promise<void> {
   const orders = (await listAwaitingPaymentDue(ctx.now)).filter(
     (order) => !ctx.seenOrderIds.has(order.id)
   )
-  await runEach(orders, ctx.result, (order) => watch(ctx, order))
+  await runEach(
+    orders,
+    ctx.result,
+    (order) => watch(ctx, order),
+    ctx.concurrency
+  )
 }
 
 async function expireUnpaid(
@@ -104,7 +114,7 @@ async function watch(ctx: JobContext, order: WorkerOrder): Promise<void> {
       status: snapshot.status,
       holdDeadlineAt:
         snapshot.status === "Received"
-          ? receivedDeadline(order, ctx)
+          ? receivedDeadline(order.deliverAt, ctx.now, ctx.holdWindowMs)
           : undefined,
       now: ctx.now,
     })
@@ -153,17 +163,4 @@ async function watch(ctx: JobContext, order: WorkerOrder): Promise<void> {
     return
   }
   await buyOrder(ctx, current)
-}
-
-function receivedDeadline(order: WorkerOrder, ctx: JobContext): Date {
-  if (order.deliverAt === null) {
-    return holdDeadline(ctx.now, ctx.holdWindowMs)
-  }
-  const desired = order.deliverAt.getTime() + SCHEDULED_DELIVERY_GRACE_MS
-  const safeMax = ctx.now.getTime() + MAX_SAFE_HOLD_MS
-  const bounded = Math.max(
-    ctx.now.getTime() + 60_000,
-    Math.min(desired, safeMax)
-  )
-  return new Date(bounded)
 }

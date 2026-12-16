@@ -1,6 +1,6 @@
 import {
   attachInvoice,
-  claimCreatingInvoice,
+  claimCreatingInvoices,
   decryptOrderPreimage,
   recordFiberStatus,
   recordOrderError,
@@ -17,32 +17,32 @@ import {
 } from "@workspace/fiber"
 
 import { INVOICE_RETRY_MS } from "../lib/backoff.ts"
-import { holdDeadline } from "../lib/hold-window.ts"
-import type { JobContext } from "../types.ts"
+import { receivedDeadline } from "../lib/hold-window.ts"
+import { runWithConcurrency, type JobContext } from "../types.ts"
 
 const CLAIM_BATCH = 20
 
 export async function createInvoices(ctx: JobContext): Promise<void> {
-  for (let count = 0; count < CLAIM_BATCH; count += 1) {
-    const claimed = await claimCreatingInvoice(ctx.now)
-    if (claimed === null) return
+  const claimed = await claimCreatingInvoices(ctx.now, CLAIM_BATCH)
+  await runWithConcurrency(claimed, ctx.concurrency, async (order) => {
+    ctx.seenOrderIds.add(order.id)
     try {
-      const created = await createInvoice(ctx, claimed)
+      const created = await createInvoice(ctx, order)
       if (created) ctx.result.invoicesCreated += 1
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "invoice creation failed"
-      await releaseInvoiceClaim(claimed.id, {
+      await releaseInvoiceClaim(order.id, {
         error: message,
         nextCheckAt: new Date(ctx.now.getTime() + INVOICE_RETRY_MS),
         now: ctx.now,
       })
       ctx.result.failures.push({
-        orderId: claimed.id,
+        orderId: order.id,
         message,
       })
     }
-  }
+  })
 }
 
 async function createInvoice(
@@ -88,7 +88,11 @@ async function createInvoice(
     if (existing.status === "Received") {
       await recordFiberStatus(attached.id, {
         status: "Received",
-        holdDeadlineAt: holdDeadline(ctx.now, ctx.holdWindowMs),
+        holdDeadlineAt: receivedDeadline(
+          attached.deliverAt,
+          ctx.now,
+          ctx.holdWindowMs
+        ),
         now: ctx.now,
       })
     } else if (

@@ -2,7 +2,6 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { operatorLabel } from "@workspace/providers/catalog"
 import {
   ArrowRightIcon,
   ArrowUpRightIcon,
@@ -19,14 +18,17 @@ import { useLocale } from "@/components/locale-provider"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { toast } from "@/components/ui/toast"
-import { formatMoney, intlLocale, isCurrency } from "@/lib/markets"
+import { formatDateTime, formatMoney, isCurrency } from "@/lib/markets"
 import {
   formatNgn,
   type SerializedOrder,
   type SerializedPayRequest,
   type SerializedSavedRecipient,
 } from "@/lib/serialize"
-import { resolveSlugFromLegacyQuery } from "@/lib/store-catalog"
+import {
+  brandLabelForOrder,
+  resolveSlugFromLegacyQuery,
+} from "@/lib/store-catalog"
 import { cn } from "@/lib/utils"
 
 function statusBadgeVariant(
@@ -84,7 +86,7 @@ export function HistoryView({
   initialPayRequests: SerializedPayRequest[]
   isAnonymous: boolean
 }) {
-  const { href, lang } = useLocale()
+  const { country, dict, href, lang } = useLocale()
   const [serverRecipients, setServerRecipients] = useState(initialRecipients)
   const [activeTab, setActiveTab] = useState<"orders" | "contacts" | "links">(
     "orders"
@@ -123,7 +125,9 @@ export function HistoryView({
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-10 sm:px-8 sm:py-14">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1">
-          <h1 className="text-3xl font-bold tracking-tight">Your Orders</h1>
+          <h1 className="text-3xl font-bold tracking-tight">
+            {dict.ordersTitle}
+          </h1>
           <p className="text-sm text-muted-foreground">
             {isAnonymous
               ? "Tied to your guest browser session. Sign in anytime to sync across devices."
@@ -136,7 +140,7 @@ export function HistoryView({
           nativeButton={false}
           className="fibup-press rounded-full px-5"
         >
-          Browse Store
+          {dict.browseStore}
           <ArrowRightIcon data-icon="inline-end" />
         </Button>
       </div>
@@ -159,7 +163,7 @@ export function HistoryView({
               : "text-muted-foreground hover:text-foreground"
           )}
         >
-          Orders
+          {dict.tabOrders}
           {initialOrders.length > 0 ? ` (${initialOrders.length})` : ""}
         </button>
         <button
@@ -174,7 +178,7 @@ export function HistoryView({
               : "text-muted-foreground hover:text-foreground"
           )}
         >
-          Saved Contacts
+          {dict.tabContacts}
           {serverRecipients.length > 0 ? ` (${serverRecipients.length})` : ""}
         </button>
         {initialPayRequests.length > 0 && (
@@ -190,7 +194,7 @@ export function HistoryView({
                 : "text-muted-foreground hover:text-foreground"
             )}
           >
-            Family Links ({initialPayRequests.length})
+            {dict.tabFamilyLinks} ({initialPayRequests.length})
           </button>
         )}
       </div>
@@ -205,7 +209,7 @@ export function HistoryView({
               </div>
               <div className="flex flex-col gap-1">
                 <p className="text-sm font-semibold text-foreground">
-                  No orders yet
+                  {dict.noOrdersYet}
                 </p>
                 <p className="text-xs text-muted-foreground">
                   Pick a refill, eSIM, gift card, or utility bill from the store
@@ -219,7 +223,7 @@ export function HistoryView({
                 className="fibup-press rounded-full px-5"
               >
                 <ZapIcon data-icon="inline-start" />
-                Explore Store
+                {dict.exploreStore}
               </Button>
             </div>
           ) : (
@@ -231,7 +235,12 @@ export function HistoryView({
                 <div className="flex min-w-0 flex-col gap-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-semibold capitalize">
-                      {order.product} · {operatorLabel(order.network)}
+                      {order.product} ·{" "}
+                      {brandLabelForOrder(
+                        order.product,
+                        order.network,
+                        order.currency
+                      )}
                     </span>
                     <Badge variant={statusBadgeVariant(order.status)}>
                       {formatOrderStatus(order.status)}
@@ -245,10 +254,7 @@ export function HistoryView({
                       suppressHydrationWarning
                       className="tabular-nums"
                     >
-                      {new Intl.DateTimeFormat(intlLocale(lang), {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                      }).format(new Date(order.createdAt))}
+                      {formatDateTime(order.createdAt, lang)}
                     </time>
                   </div>
                 </div>
@@ -271,7 +277,7 @@ export function HistoryView({
                     nativeButton={false}
                     className="fibup-press rounded-full px-4"
                   >
-                    Details
+                    {dict.details}
                     <ArrowUpRightIcon data-icon="inline-end" />
                   </Button>
                 </div>
@@ -297,8 +303,11 @@ export function HistoryView({
           ) : (
             serverRecipients.map((item) => {
               const slug =
-                resolveSlugFromLegacyQuery(item.product, item.network) ??
-                "mtn-nigeria"
+                resolveSlugFromLegacyQuery(
+                  item.product,
+                  item.network,
+                  country
+                ) ?? "mtn-nigeria"
               const params = new URLSearchParams({
                 recipient: item.recipient,
               })
@@ -322,7 +331,12 @@ export function HistoryView({
                       {item.label}
                     </span>
                     <span className="truncate font-mono text-xs text-muted-foreground">
-                      {operatorLabel(item.network)} · {item.recipient}
+                      {brandLabelForOrder(
+                        item.product,
+                        item.network,
+                        item.currency
+                      )}{" "}
+                      · {item.recipient}
                     </span>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
@@ -338,7 +352,7 @@ export function HistoryView({
                       className="fibup-press rounded-full px-4"
                     >
                       <RefreshCwIcon data-icon="inline-start" />
-                      Buy
+                      {dict.buyAgain}
                     </Button>
                     <Button
                       type="button"
@@ -370,7 +384,9 @@ export function HistoryView({
                 <div className="flex items-center gap-2">
                   <UsersIcon className="size-3.5 text-primary" />
                   <span className="font-semibold">
-                    {req.requesterName} · {operatorLabel(req.network)} (
+                    {req.requesterName} ·{" "}
+                    {brandLabelForOrder(req.product, req.network, req.currency)}{" "}
+                    (
                     {isCurrency(req.currency)
                       ? formatMoney(req.amount, req.currency, lang)
                       : req.amount}

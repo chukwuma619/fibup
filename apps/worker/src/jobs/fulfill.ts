@@ -33,19 +33,34 @@ export async function requeryPurchasing(ctx: JobContext): Promise<void> {
   const orders = (await listDuePurchasing(ctx.now)).filter(
     (order) => !ctx.seenOrderIds.has(order.id) && !holdClosed(order, ctx.now)
   )
-  await runEach(orders, ctx.result, (order) => requery(ctx, order))
+  await runEach(
+    orders,
+    ctx.result,
+    (order) => requery(ctx, order),
+    ctx.concurrency
+  )
 }
 
 export async function enforceDeadlines(ctx: JobContext): Promise<void> {
   const orders = (await listHeldPastDeadline(ctx.now)).filter(
     (order) => !ctx.seenOrderIds.has(order.id)
   )
-  await runEach(orders, ctx.result, (order) => deadline(ctx, order))
+  await runEach(
+    orders,
+    ctx.result,
+    (order) => deadline(ctx, order),
+    ctx.concurrency
+  )
 }
 
 export async function reconcileCaptured(ctx: JobContext): Promise<void> {
   const orders = await listDueReconciliation(ctx.now)
-  await runEach(orders, ctx.result, (order) => reconcile(ctx, order))
+  await runEach(
+    orders,
+    ctx.result,
+    (order) => reconcile(ctx, order),
+    ctx.concurrency
+  )
 }
 
 export async function buyOrder(
@@ -160,8 +175,7 @@ async function deadline(ctx: JobContext, order: WorkerOrder): Promise<void> {
   }
   if (
     finalOutcome.kind === "result" &&
-    finalOutcome.result.status === "failed" &&
-    order.providerStatus !== "purchasing"
+    finalOutcome.result.status === "failed"
   ) {
     await refundFailed(ctx, order, finalOutcome.result.ref)
     return

@@ -90,6 +90,10 @@ export class FiberNode {
   holdSettle = false
   failNextNewInvoice = false
   duplicateMessage = "invoice already exists"
+  onRpc?: (
+    method: string,
+    param: Record<string, unknown>
+  ) => Promise<void> | void
   channels: Record<string, unknown>[] = [
     {
       channel_id: `0x${"aa".repeat(32)}`,
@@ -113,6 +117,7 @@ export class FiberNode {
       const param = body.params[0] ?? {}
       this.calls.push({ method: body.method, param })
       try {
+        await this.onRpc?.(body.method, param)
         return Response.json({
           jsonrpc: "2.0",
           id: body.id,
