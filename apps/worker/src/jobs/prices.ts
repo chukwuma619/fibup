@@ -25,15 +25,18 @@ export type PriceRefreshResult = {
 
 /**
  * Writes a verified tick when the newest one is at least 60 seconds old.
- * A failed poll keeps the previous tick. Quoting stops once that tick is
- * older than the cached quote window; this function returns `stale` with the error message.
+ * A failed poll keeps the previous tick and backs off when `state` is provided.
+ * Quoting stops once that tick is older than the cached quote window; this
+ * function returns `stale` with the error message on failed attempts.
  */
-export async function refreshPrice(input: {
-  apiKey: string
-  fetchImpl?: PriceFetch
-  now?: Date
-  state?: RefreshScheduleState
-}): Promise<PriceRefreshResult> {
+export async function refreshPrice(
+  input: {
+    apiKey?: string
+    fetchImpl?: PriceFetch
+    now?: Date
+    state?: RefreshScheduleState
+  } = {}
+): Promise<PriceRefreshResult> {
   const now = input.now ?? new Date()
   const nowMs = now.getTime()
   const { state } = input

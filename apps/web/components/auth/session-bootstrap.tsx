@@ -10,7 +10,11 @@ export function SessionBootstrap({ hasSession }: { hasSession: boolean }) {
   const started = useRef(false)
 
   useEffect(() => {
-    if (hasSession || started.current) return
+    if (hasSession) {
+      started.current = false
+      return
+    }
+    if (started.current) return
     started.current = true
     void authClient.signIn
       .anonymous()
@@ -20,7 +24,7 @@ export function SessionBootstrap({ hasSession }: { hasSession: boolean }) {
         }
       })
       .catch(() => {
-        // Anonymous session bootstrap is best-effort; capability tokens still work.
+        started.current = false
       })
   }, [hasSession, router])
 

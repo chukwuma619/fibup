@@ -17,7 +17,7 @@ import {
 } from "@workspace/fiber"
 
 import { INVOICE_RETRY_MS } from "../lib/backoff.ts"
-import { holdDeadline } from "../lib/hold-window.ts"
+import { receivedDeadline } from "../lib/hold-window.ts"
 import { runWithConcurrency, type JobContext } from "../types.ts"
 
 const CLAIM_BATCH = 20
@@ -88,7 +88,11 @@ async function createInvoice(
     if (existing.status === "Received") {
       await recordFiberStatus(attached.id, {
         status: "Received",
-        holdDeadlineAt: holdDeadline(ctx.now, ctx.holdWindowMs),
+        holdDeadlineAt: receivedDeadline(
+          attached.deliverAt,
+          ctx.now,
+          ctx.holdWindowMs
+        ),
         now: ctx.now,
       })
     } else if (

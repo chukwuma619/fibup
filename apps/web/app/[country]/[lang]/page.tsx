@@ -38,18 +38,24 @@ export default async function HomePage({
     recipient?: string
     variation?: string
     amount?: string
+    currency?: string
   }>
 }) {
   const [route, query] = await Promise.all([params, searchParams])
   const country = isCountry(route.country) ? route.country : "ng"
   const lang = isLanguage(route.lang) ? route.lang : "en"
 
-  const legacySlug = resolveSlugFromLegacyQuery(query.product, query.network)
+  const legacySlug = resolveSlugFromLegacyQuery(
+    query.product,
+    query.network,
+    country
+  )
   if (legacySlug) {
     const params = new URLSearchParams()
     if (query.recipient) params.set("recipient", query.recipient)
     if (query.amount) params.set("amount", query.amount)
     if (query.variation) params.set("variation", query.variation)
+    if (query.currency) params.set("currency", query.currency)
     if (query.product === "data") params.set("mode", "data")
     const qs = params.toString()
     redirect(
@@ -65,10 +71,6 @@ export default async function HomePage({
   const initialQuery = query.q?.trim() ?? ""
 
   return (
-    <Storefront
-      key={`${initialCategory}:${initialQuery}`}
-      initialCategory={initialCategory}
-      initialQuery={initialQuery}
-    />
+    <Storefront initialCategory={initialCategory} initialQuery={initialQuery} />
   )
 }

@@ -19,6 +19,7 @@ export {
   LEGACY_NETWORK_SLUG_MAP,
   PRODUCT_MARKET_BY_SLUG,
   STORE_CATEGORIES,
+  brandLabelForOrder,
   calculateQuote,
   carrierSlugForPhone,
   detectCarrierSummary,
@@ -60,7 +61,7 @@ function toGiftDenominations(
   return variations.map((variation) => ({
     code: variation.code,
     label: variation.label,
-    amountNgn: variation.amountNgn ?? 0,
+    amountNgn: variation.usdFace ?? variation.amountNgn ?? 0,
     ...(variation.usdFace !== undefined ? { usdFace: variation.usdFace } : {}),
   }))
 }
@@ -172,13 +173,40 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     category: "esim",
     subCategory: "esim",
     country: "25+ Countries",
+    currency: "USD",
     image: "/brands/esim-africa.svg",
     description:
       "Seamless roaming across Nigeria, Ghana, Kenya, South Africa, Egypt, Morocco, and 20+ African destinations.",
     deliveryMethod: "Instant eSIM QR & activation code",
     backendProduct: "esim",
     backendNetwork: "africa-esim",
-    plans: toProductPlans(variationsForSelection("esim", "africa-esim")),
+    plans: [
+      {
+        code: "af-1gb-7d",
+        label: "1 GB · 7 Days",
+        sublabel: "$5",
+        amountNgn: 5,
+      },
+      {
+        code: "af-3gb-15d",
+        label: "3 GB · 15 Days",
+        sublabel: "$12",
+        amountNgn: 12,
+      },
+      {
+        code: "af-5gb-30d",
+        label: "5 GB · 30 Days",
+        sublabel: "$19",
+        amountNgn: 19,
+        tag: "Popular",
+      },
+      {
+        code: "af-10gb-30d",
+        label: "10 GB · 30 Days",
+        sublabel: "$34",
+        amountNgn: 34,
+      },
+    ],
   },
   {
     slug: "global-esim",
@@ -187,6 +215,7 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     category: "esim",
     subCategory: "esim",
     country: "140+ Countries",
+    currency: "USD",
     image: "/brands/esim-global.svg",
     badge: "140+ Countries",
     description:
@@ -194,7 +223,39 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     deliveryMethod: "Instant eSIM QR & activation code",
     backendProduct: "esim",
     backendNetwork: "global-esim",
-    plans: toProductPlans(variationsForSelection("esim", "global-esim")),
+    plans: [
+      {
+        code: "gl-1gb-7d",
+        label: "1 GB · 7 Days",
+        sublabel: "$7",
+        amountNgn: 7,
+      },
+      {
+        code: "gl-3gb-15d",
+        label: "3 GB · 15 Days",
+        sublabel: "$16",
+        amountNgn: 16,
+      },
+      {
+        code: "gl-5gb-30d",
+        label: "5 GB · 30 Days",
+        sublabel: "$24",
+        amountNgn: 24,
+        tag: "Best value",
+      },
+      {
+        code: "gl-10gb-30d",
+        label: "10 GB · 30 Days",
+        sublabel: "$42",
+        amountNgn: 42,
+      },
+      {
+        code: "gl-20gb-30d",
+        label: "20 GB · 30 Days",
+        sublabel: "$68",
+        amountNgn: 68,
+      },
+    ],
   },
   {
     slug: "uk-europe-esim",
@@ -203,13 +264,40 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     category: "esim",
     subCategory: "esim",
     country: "38 Countries",
+    currency: "USD",
     image: "/brands/esim-europe.svg",
     description:
       "High-speed 5G coverage across the United Kingdom and 37 European destinations with instant QR setup.",
     deliveryMethod: "Instant eSIM QR & activation code",
     backendProduct: "esim",
     backendNetwork: "europe-esim",
-    plans: toProductPlans(variationsForSelection("esim", "europe-esim")),
+    plans: [
+      {
+        code: "eu-3gb-15d",
+        label: "3 GB · 15 Days",
+        sublabel: "$7",
+        amountNgn: 7,
+      },
+      {
+        code: "eu-5gb-30d",
+        label: "5 GB · 30 Days",
+        sublabel: "$10",
+        amountNgn: 10,
+      },
+      {
+        code: "eu-10gb-30d",
+        label: "10 GB · 30 Days",
+        sublabel: "$17",
+        amountNgn: 17,
+        tag: "Popular",
+      },
+      {
+        code: "eu-20gb-30d",
+        label: "20 GB · 30 Days",
+        sublabel: "$28",
+        amountNgn: 28,
+      },
+    ],
   },
 
   // Gift Cards
@@ -220,6 +308,7 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     category: "gift-cards",
     subCategory: "gift-card",
     country: "United States · USD",
+    currency: "USD",
     image: "/brands/apple.svg",
     badge: "Popular",
     description:
@@ -238,6 +327,7 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     category: "gift-cards",
     subCategory: "gift-card",
     country: "United States · USD",
+    currency: "USD",
     image: "/brands/amazon.svg",
     description:
       "Shop millions of products on Amazon.com with instant digital claim code delivery.",
@@ -255,6 +345,7 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     category: "gift-cards",
     subCategory: "gift-card",
     country: "Global · USD",
+    currency: "USD",
     image: "/brands/steam.svg",
     badge: "Popular",
     description:
@@ -273,6 +364,7 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     category: "gift-cards",
     subCategory: "gift-card",
     country: "United States · USD",
+    currency: "USD",
     image: "/brands/playstation.svg",
     description:
       "Top up your PlayStation Network wallet for PS5/PS4 games, add-ons, and PS Plus.",
@@ -290,6 +382,7 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     category: "gift-cards",
     subCategory: "gift-card",
     country: "Global · USD",
+    currency: "USD",
     image: "/brands/netflix.svg",
     description:
       "Pay for your Netflix subscription or send a digital streaming gift code to friends.",
@@ -307,6 +400,7 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     category: "gift-cards",
     subCategory: "gift-card",
     country: "United States · USD",
+    currency: "USD",
     image: "/brands/spotify.svg",
     description:
       "Enjoy ad-free music and podcasts on Spotify Premium with an instant gift PIN.",
@@ -324,6 +418,7 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     category: "gift-cards",
     subCategory: "gift-card",
     country: "United States · USD",
+    currency: "USD",
     image: "/brands/google-play.svg",
     description:
       "Apps, games, movies, and Google One storage with instant digital code delivery.",
@@ -341,6 +436,7 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     category: "gift-cards",
     subCategory: "gift-card",
     country: "United States · USD",
+    currency: "USD",
     image: "/brands/uber.svg",
     description:
       "Redeem for Uber rides and Uber Eats orders in supported cities worldwide.",
@@ -403,7 +499,7 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     deliveryMethod: "Instant 20-digit meter token",
     quickAmountsNgn: ELECTRICITY_AMOUNTS,
     minAmountNgn: 500,
-    maxAmountNgn: 500000,
+    maxAmountNgn: 200000,
     plans: ELECTRICITY_PLANS,
     backendProduct: "electricity",
     backendNetwork: "ikeja-electric",
@@ -421,7 +517,7 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     deliveryMethod: "Instant 20-digit meter token",
     quickAmountsNgn: ELECTRICITY_AMOUNTS,
     minAmountNgn: 500,
-    maxAmountNgn: 500000,
+    maxAmountNgn: 200000,
     plans: ELECTRICITY_PLANS,
     backendProduct: "electricity",
     backendNetwork: "eko-electric",
@@ -439,7 +535,7 @@ const CORE_STORE_PRODUCTS: StoreProduct[] = [
     deliveryMethod: "Instant 20-digit meter token",
     quickAmountsNgn: ELECTRICITY_AMOUNTS,
     minAmountNgn: 500,
-    maxAmountNgn: 500000,
+    maxAmountNgn: 200000,
     plans: ELECTRICITY_PLANS,
     backendProduct: "electricity",
     backendNetwork: "abuja-electric",

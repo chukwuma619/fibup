@@ -6,17 +6,20 @@ import { describe, test } from "node:test"
 import {
   LEGACY_NETWORK_SLUG_MAP,
   PRODUCT_MARKET_BY_SLUG,
+  brandLabelForOrder,
   detectCarrierSummary,
   isSlugAvailableInCountry,
+  productCurrency,
   productMarket,
   resolveSlugFromLegacyQuery,
 } from "../lib/catalog-index"
-import { COUNTRY_CODES } from "../lib/markets"
+import { COUNTRY_CODES, CURRENCY_CODES } from "../lib/markets"
 import {
   STORE_PRODUCTS,
   detectCarrier,
   getProductBySlug,
   productAvailableIn,
+  productsForCountry,
 } from "../lib/store-catalog"
 
 const WEB_ROOT = path.resolve(import.meta.dirname, "..")
@@ -76,12 +79,86 @@ describe("catalog-index parity", () => {
 
     assert.equal(resolveSlugFromLegacyQuery("airtime"), "mtn-nigeria")
     assert.equal(resolveSlugFromLegacyQuery("data"), "mtn-nigeria")
+    assert.equal(
+      resolveSlugFromLegacyQuery("airtime", "mtn", "gh"),
+      "mtn-ghana"
+    )
+    assert.equal(
+      resolveSlugFromLegacyQuery("airtime", undefined, "ke"),
+      "safaricom"
+    )
     assert.equal(resolveSlugFromLegacyQuery("electricity"), "ikeja-electric")
+    assert.equal(
+      resolveSlugFromLegacyQuery("electricity", undefined, "gh"),
+      "ecg-ghana"
+    )
     assert.equal(resolveSlugFromLegacyQuery("tv"), "dstv")
-    assert.equal(resolveSlugFromLegacyQuery("esim"), "esim-nigeria")
-    assert.equal(resolveSlugFromLegacyQuery("gift-card"), "amazon")
+    assert.equal(resolveSlugFromLegacyQuery("tv", "dstv", "fr"), "canal-plus")
+    assert.equal(resolveSlugFromLegacyQuery("esim"), "nigeria-esim")
+    assert.equal(resolveSlugFromLegacyQuery("gift-card"), "amazon-gift-card")
     assert.equal(resolveSlugFromLegacyQuery(undefined, "toString"), null)
     assert.equal(resolveSlugFromLegacyQuery(), null)
+
+    for (const country of COUNTRY_CODES) {
+      const pool = productsForCountry(country)
+      for (const product of pool) {
+        if (!product.backendNetwork) continue
+        const legacyProduct =
+          product.subCategory === "telco" ? "airtime" : product.subCategory
+        const expected =
+          pool.find(
+            (item) =>
+              item.backendNetwork === product.backendNetwork &&
+              item.subCategory === product.subCategory
+          )?.slug ?? null
+        assert.equal(
+          resolveSlugFromLegacyQuery(
+            legacyProduct,
+            product.backendNetwork,
+            country
+          ),
+          expected,
+          `mismatch for country=${country} product=${legacyProduct} network=${product.backendNetwork}`
+        )
+      }
+    }
+  })
+
+  test("brandLabelForOrder matches STORE_PRODUCTS lookup across all products and currencies", () => {
+    for (const product of STORE_PRODUCTS) {
+      if (!product.backendNetwork) continue
+      const orderProduct =
+        product.subCategory === "telco" ? "airtime" : product.subCategory
+      const currency = productCurrency(product)
+      assert.equal(
+        brandLabelForOrder(orderProduct, product.backendNetwork, currency),
+        STORE_PRODUCTS.find(
+          (item) =>
+            productCurrency(item) === currency &&
+            item.backendNetwork === product.backendNetwork &&
+            item.subCategory === product.subCategory
+        )?.name ?? product.backendNetwork
+      )
+      for (const cur of CURRENCY_CODES) {
+        const expected: string =
+          STORE_PRODUCTS.find(
+            (item) =>
+              productCurrency(item) === cur &&
+              item.backendNetwork === product.backendNetwork &&
+              item.subCategory === product.subCategory
+          )?.name ??
+          STORE_PRODUCTS.find(
+            (item) =>
+              item.backendNetwork === product.backendNetwork &&
+              item.subCategory === product.subCategory
+          )?.name ??
+          product.backendNetwork
+        assert.equal(
+          brandLabelForOrder(orderProduct, product.backendNetwork, cur),
+          expected
+        )
+      }
+    }
   })
 
   test("detectCarrierSummary matches detectCarrier across all supported country prefixes", () => {
@@ -150,6 +227,8 @@ describe("catalog-index client bundle guardrails", () => {
     const protectedFiles = [
       "components/locale-preferences.tsx",
       "components/orders/history-view.tsx",
+      "components/orders/order-live-view.tsx",
+      "components/pay/pay-link-checkout.tsx",
       "components/shop/product-checkout.tsx",
       "components/shop/brand-card.tsx",
     ]

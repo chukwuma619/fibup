@@ -4,6 +4,7 @@ export {
 } from "./catalog-slugs"
 export {
   LEGACY_NETWORK_SLUG_MAP,
+  brandLabelForOrder,
   resolveSlugFromLegacyQuery,
 } from "./catalog-legacy"
 export {

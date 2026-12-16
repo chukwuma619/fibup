@@ -34,8 +34,20 @@ export function PreimageVerifier({
   revealedPreimage: string
   hashAlgorithm: FiberHashAlgorithm
 }) {
-  const [candidate, setCandidate] = useState(revealedPreimage)
+  const [override, setOverride] = useState<{
+    base: string
+    value: string
+  } | null>(null)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
+
+  const candidate =
+    override !== null && override.base === revealedPreimage
+      ? override.value
+      : revealedPreimage
+
+  function setCandidate(next: string) {
+    setOverride({ base: revealedPreimage, value: next })
+  }
 
   const check = useMemo(() => {
     const clean = candidate.trim().toLowerCase()
@@ -55,12 +67,11 @@ export function PreimageVerifier({
   }, [candidate, expectedPaymentHash, hashAlgorithm])
 
   function handleTamper() {
-    const clean = revealedPreimage.trim().toLowerCase()
+    const clean = candidate.trim().toLowerCase()
     if (clean.length < 4) return
-    const flipped = clean.endsWith("0")
-      ? `${clean.slice(0, -1)}1`
-      : `${clean.slice(0, -1)}0`
-    setCandidate(flipped)
+    const last = clean.slice(-1)
+    const nextChar = last === "0" ? "1" : "0"
+    setCandidate(`${clean.slice(0, -1)}${nextChar}`)
   }
 
   async function copyHex(key: string, value: string, label: string) {

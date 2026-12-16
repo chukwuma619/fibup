@@ -3,15 +3,8 @@
 import { useMemo, useState } from "react"
 import Link from "next/link"
 import { MAX_ORDER_AMOUNT_NGN } from "@workspace/db/limits"
+import { PRODUCT_CATALOG } from "@workspace/providers/catalog"
 import {
-  OPERATORS_BY_PRODUCT,
-  PRODUCT_CATALOG,
-  operatorLabel,
-  variationsForSelection,
-  type VariationOption,
-} from "@workspace/providers/catalog"
-import {
-  isNetworkForProduct,
   isProduct,
   type Network,
   type Product,
@@ -54,19 +47,121 @@ import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { formatMoney, isCurrency, type LanguageCode } from "@/lib/markets"
+import { localPhoneDigits } from "@/lib/market-catalog"
+import {
+  UNITS_PER_USD,
+  formatMoney,
+  isCurrency,
+  type CountryCode,
+  type CurrencyCode,
+  type LanguageCode,
+} from "@/lib/markets"
 import { type SerializedPayRequest } from "@/lib/serialize"
+import {
+  brandLabelForOrder,
+  normalizeNigerianPhoneDigits,
+  productCurrency,
+  productsForCountry,
+  type StoreProduct,
+} from "@/lib/store-catalog"
+
+type LocalVariationOption = {
+  code: string
+  label: string
+  sublabel?: string
+  amount?: number
+}
+
+function storeProductsForService(
+  country: CountryCode,
+  product: Product
+): StoreProduct[] {
+  const pool = productsForCountry(country)
+  return pool.filter((item) => {
+    if (!item.backendNetwork) return false
+    switch (product) {
+      case "airtime":
+        return item.subCategory === "telco"
+      case "data":
+        return item.subCategory === "telco" && (item.dataPlans?.length ?? 0) > 0
+      case "electricity":
+        return item.subCategory === "electricity"
+      case "tv":
+        return item.subCategory === "tv"
+      case "esim":
+        return item.subCategory === "esim"
+      case "gift-card":
+        return item.subCategory === "gift-card"
+    }
+  })
+}
+
+function variationsForStoreProduct(
+  item: StoreProduct | undefined,
+  product: Product
+): LocalVariationOption[] {
+  if (!item || product === "airtime") return []
+  if (product === "data") {
+    return (item.dataPlans ?? []).map((p) => ({
+      code: p.code,
+      label: p.label,
+      sublabel: p.sublabel,
+      amount: p.amountNgn,
+    }))
+  }
+  if (product === "gift-card") {
+    return (item.denominations ?? []).map((d) => ({
+      code: d.code,
+      label: d.label,
+      amount: d.amountNgn,
+    }))
+  }
+  return (item.plans ?? []).map((p) => ({
+    code: p.code,
+    label: p.label,
+    sublabel: p.sublabel,
+    amount: product === "electricity" ? undefined : p.amountNgn,
+  }))
+}
+
+function capForCurrency(currency: CurrencyCode): number {
+  if (currency === "NGN") return MAX_ORDER_AMOUNT_NGN
+  return Math.max(
+    1,
+    Math.floor(
+      MAX_ORDER_AMOUNT_NGN / (UNITS_PER_USD.NGN / UNITS_PER_USD[currency])
+    )
+  )
+}
+
+function cleanRecipient(
+  country: CountryCode,
+  product: Product,
+  raw: string
+): string {
+  const trimmed = raw.trim()
+  if (product === "esim" || product === "gift-card") {
+    return trimmed
+  }
+  if (product === "airtime" || product === "data") {
+    return country === "ng"
+      ? normalizeNigerianPhoneDigits(trimmed)
+      : localPhoneDigits(country, trimmed)
+  }
+  return trimmed.replace(/\D/g, "")
+}
 
 function formatVariationLabel(
-  variation: VariationOption,
+  variation: LocalVariationOption,
+  currency: CurrencyCode,
   lang: LanguageCode
 ): string {
   const base = variation.sublabel
     ? `${variation.label} (${variation.sublabel})`
     : variation.label
-  if (variation.amountNgn === undefined) return base
-  const formattedAmount = formatMoney(variation.amountNgn, "NGN", lang)
-  if (base === formattedAmount || variation.label.includes("₦")) {
+  if (variation.amount === undefined) return base
+  const formattedAmount = formatMoney(variation.amount, currency, lang)
+  if (base === formattedAmount || base.includes(formattedAmount)) {
     return base
   }
   return `${base} — ${formattedAmount}`
@@ -84,48 +179,84 @@ export function CreatePayRequest({
     currency?: string
   }
 }) {
-  const { href, lang } = useLocale()
-  const faceCurrency = isCurrency(prefill.currency) ? prefill.currency : "NGN"
-  const amountCap = faceCurrency === "NGN" ? MAX_ORDER_AMOUNT_NGN : 1_000_000
+  const { country, dict, href, lang } = useLocale()
   const initialProduct: Product =
     prefill.product && isProduct(prefill.product) ? prefill.product : "airtime"
-  const ops = OPERATORS_BY_PRODUCT[initialProduct]
-  const candNet = prefill.network as Network | undefined
-  const initialNet =
-    candNet && isNetworkForProduct(initialProduct, candNet)
-      ? candNet
-      : (ops[0]?.id ?? "mtn")
-  const initialVars = variationsForSelection(initialProduct, initialNet)
+  const initialPool = storeProductsForService(country, initialProduct)
+  const prefillCurrency = isCurrency(prefill.currency)
+    ? prefill.currency
+    : undefined
+  const initialStore =
+    initialPool.find(
+      (item) =>
+        item.backendNetwork === prefill.network &&
+        (!prefillCurrency || productCurrency(item) === prefillCurrency)
+    ) ??
+    initialPool.find((item) => item.backendNetwork === prefill.network) ??
+    initialPool[0]
+  const initialVars = variationsForStoreProduct(initialStore, initialProduct)
+  const initialVar =
+    initialVars.find((v) => v.code === prefill.variation) ?? initialVars[0]
+  const initialCurrency = initialStore
+    ? productCurrency(initialStore)
+    : (prefillCurrency ?? "NGN")
 
   const [requesterName, setRequesterName] = useState("")
   const [note, setNote] = useState("")
   const [product, setProduct] = useState<Product>(initialProduct)
-  const [network, setNetwork] = useState<Network>(initialNet)
-  const [recipient, setRecipient] = useState(prefill.recipient?.trim() || "")
-  const [variationCode, setVariationCode] = useState(
-    prefill.variation || initialVars[0]?.code || ""
+  const [selectedSlug, setSelectedSlug] = useState<string>(
+    initialStore?.slug ?? ""
   )
+  const [recipient, setRecipient] = useState(prefill.recipient?.trim() || "")
+  const [variationCode, setVariationCode] = useState(initialVar?.code ?? "")
   const [amountInput, setAmountInput] = useState(
-    prefill.amount || String(initialVars[0]?.amountNgn ?? 2000)
+    prefill.amount ||
+      String(
+        initialVar?.amount ??
+          initialStore?.quickAmountsNgn?.[0] ??
+          initialStore?.minAmountNgn ??
+          (initialCurrency === "NGN" ? 2000 : 10)
+      )
   )
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [created, setCreated] = useState<SerializedPayRequest | null>(null)
   const [copied, setCopied] = useState(false)
 
-  const operators = OPERATORS_BY_PRODUCT[product]
-  const variations = useMemo(
-    () => variationsForSelection(product, network),
-    [product, network]
+  const storeOptions = useMemo(
+    () => storeProductsForService(country, product),
+    [country, product]
   )
+  const activeStore =
+    storeOptions.find((item) => item.slug === selectedSlug) ?? storeOptions[0]
+  const network: Network = activeStore?.backendNetwork ?? "mtn"
+  const faceCurrency: CurrencyCode = activeStore
+    ? productCurrency(activeStore)
+    : (prefillCurrency ?? "NGN")
+  const amountCap = capForCurrency(faceCurrency)
+
+  const variations = useMemo(
+    () => variationsForStoreProduct(activeStore, product),
+    [activeStore, product]
+  )
+
+  function applyStoreSelection(nextProduct: Product, nextStore?: StoreProduct) {
+    setSelectedSlug(nextStore?.slug ?? "")
+    const vars = variationsForStoreProduct(nextStore, nextProduct)
+    setVariationCode(vars[0]?.code ?? "")
+    const nextCurrency = nextStore ? productCurrency(nextStore) : "NGN"
+    const nextAmount =
+      vars[0]?.amount ??
+      nextStore?.quickAmountsNgn?.[0] ??
+      nextStore?.minAmountNgn ??
+      (nextCurrency === "NGN" ? 2000 : 10)
+    setAmountInput(String(nextAmount))
+  }
 
   function switchProduct(next: Product) {
     setProduct(next)
-    const nextNet = OPERATORS_BY_PRODUCT[next][0]?.id ?? "mtn"
-    setNetwork(nextNet)
-    const vars = variationsForSelection(next, nextNet)
-    setVariationCode(vars[0]?.code ?? "")
-    if (vars[0]?.amountNgn) setAmountInput(String(vars[0].amountNgn))
+    const nextPool = storeProductsForService(country, next)
+    applyStoreSelection(next, nextPool[0])
     setRecipient("")
   }
 
@@ -138,7 +269,7 @@ export function CreatePayRequest({
     if (!amountValid) {
       setError(
         faceCurrency === "NGN"
-          ? `Enter a whole naira amount up to ${MAX_ORDER_AMOUNT_NGN.toLocaleString("en-NG")}.`
+          ? `Enter a whole naira amount up to ${amountCap.toLocaleString("en-NG")}.`
           : `Enter a whole ${faceCurrency} amount up to ${amountCap.toLocaleString("en-US")}.`
       )
       return
@@ -154,7 +285,7 @@ export function CreatePayRequest({
           note: note.trim() || undefined,
           product,
           network,
-          recipient,
+          recipient: cleanRecipient(country, product, recipient),
           variationCode: product === "airtime" ? undefined : variationCode,
           amount: Number(amountInput),
           currency: faceCurrency,
@@ -181,26 +312,39 @@ export function CreatePayRequest({
   const shareUrl = created
     ? `${shareOrigin}${href(`/pay/${created.slug}`)}`
     : ""
+  const createdBrand = created
+    ? brandLabelForOrder(created.product, created.network, created.currency)
+    : ""
   const whatsappHref = created
     ? `https://wa.me/?text=${encodeURIComponent(
-        `Hi! Could you help cover this ${formatMoney(created.amount, isCurrency(created.currency) ? created.currency : faceCurrency, lang)} ${operatorLabel(created.network)} ${created.product} top-up for ${created.requesterName}? Pay in CKB over Fiber (auto-refunds if delivery fails): ${shareUrl}`
+        `Hi! Could you help cover this ${formatMoney(created.amount, isCurrency(created.currency) ? created.currency : faceCurrency, lang)} ${createdBrand} ${created.product} top-up for ${created.requesterName}? Pay in CKB over Fiber (auto-refunds if delivery fails): ${shareUrl}`
       )}`
     : "#"
 
   async function copyLink() {
     if (!shareUrl) return
-    await navigator.clipboard.writeText(shareUrl)
-    setCopied(true)
-    toast.add({
-      type: "info",
-      title: "Link copied to clipboard",
-    })
-    setTimeout(() => setCopied(false), 1800)
+    try {
+      await navigator.clipboard.writeText(shareUrl)
+      setCopied(true)
+      toast.add({
+        type: "info",
+        title: "Link copied to clipboard",
+      })
+      setTimeout(() => setCopied(false), 1800)
+    } catch {
+      toast.add({
+        type: "error",
+        title: "Clipboard unavailable — copy the link above manually",
+      })
+    }
   }
 
-  const operatorItems = operators.map((o) => ({ label: o.label, value: o.id }))
+  const operatorItems = storeOptions.map((o) => ({
+    label: o.name,
+    value: o.slug,
+  }))
   const variationItems = variations.map((v) => ({
-    label: formatVariationLabel(v, lang),
+    label: formatVariationLabel(v, faceCurrency, lang),
     value: v.code,
   }))
 
@@ -212,11 +356,10 @@ export function CreatePayRequest({
           No Wallet Needed to Request
         </Badge>
         <h1 className="text-3xl font-bold tracking-tight">
-          Send to Family — Request a Top-Up
+          {dict.payRequestTitle}
         </h1>
         <p className="text-sm text-muted-foreground">
-          Create a payment link for airtime, data, electricity, or TV and share
-          it on WhatsApp. Anyone with a Fiber wallet can cover it in seconds.
+          {dict.payRequestSubtitle}
         </p>
       </div>
 
@@ -231,7 +374,7 @@ export function CreatePayRequest({
                 isCurrency(created.currency) ? created.currency : faceCurrency,
                 lang
               )}{" "}
-              of {operatorLabel(created.network)} {created.product} for{" "}
+              of {createdBrand} {created.product} for{" "}
               <code className="font-mono">{created.recipient}</code>.
             </CardDescription>
           </CardHeader>
@@ -322,7 +465,9 @@ export function CreatePayRequest({
                     variant="outline"
                     className="flex w-full flex-wrap rounded-2xl p-1"
                   >
-                    {PRODUCT_CATALOG.map((p) => (
+                    {PRODUCT_CATALOG.filter(
+                      (p) => storeProductsForService(country, p.id).length > 0
+                    ).map((p) => (
                       <ToggleGroupItem
                         key={p.id}
                         value={p.id}
@@ -339,16 +484,13 @@ export function CreatePayRequest({
                     <FieldLabel>Operator</FieldLabel>
                     <Select
                       items={operatorItems}
-                      value={network}
+                      value={activeStore?.slug ?? ""}
                       onValueChange={(v) => {
                         if (v) {
-                          const nextNet = v as Network
-                          setNetwork(nextNet)
-                          const vars = variationsForSelection(product, nextNet)
-                          setVariationCode(vars[0]?.code ?? "")
-                          if (vars[0]?.amountNgn) {
-                            setAmountInput(String(vars[0].amountNgn))
-                          }
+                          const nextStore = storeOptions.find(
+                            (item) => item.slug === v
+                          )
+                          applyStoreSelection(product, nextStore)
                         }
                       }}
                     >
@@ -367,7 +509,7 @@ export function CreatePayRequest({
                     </Select>
                   </Field>
 
-                  {product !== "airtime" && (
+                  {product !== "airtime" && variationItems.length > 0 && (
                     <Field>
                       <FieldLabel>Plan / Meter Type</FieldLabel>
                       <Select
@@ -377,8 +519,8 @@ export function CreatePayRequest({
                           if (v) {
                             setVariationCode(v)
                             const match = variations.find((x) => x.code === v)
-                            if (match?.amountNgn) {
-                              setAmountInput(String(match.amountNgn))
+                            if (match?.amount) {
+                              setAmountInput(String(match.amount))
                             }
                           }
                         }}
@@ -432,6 +574,7 @@ export function CreatePayRequest({
                       id="req-amount"
                       type="number"
                       min={faceCurrency === "NGN" ? 50 : 1}
+                      max={amountCap}
                       required
                       value={amountInput}
                       onChange={(e) => setAmountInput(e.target.value)}
@@ -441,7 +584,7 @@ export function CreatePayRequest({
                     {amountInput.length > 0 && !amountValid ? (
                       <p className="text-xs text-destructive">
                         {faceCurrency === "NGN"
-                          ? `Enter a whole naira amount up to ${MAX_ORDER_AMOUNT_NGN.toLocaleString("en-NG")}.`
+                          ? `Enter a whole naira amount up to ${amountCap.toLocaleString("en-NG")}.`
                           : `Enter a whole ${faceCurrency} amount up to ${amountCap.toLocaleString("en-US")}.`}
                       </p>
                     ) : null}
@@ -479,7 +622,7 @@ export function CreatePayRequest({
                 className="fibup-press h-11 rounded-full"
               >
                 {busy && <Spinner data-icon="inline-start" />}
-                Create Shareable Pay Link
+                {dict.createPayLink}
               </Button>
             </form>
           </CardContent>

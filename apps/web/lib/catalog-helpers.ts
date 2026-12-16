@@ -11,7 +11,7 @@ import {
   UNITS_PER_USD,
   convertMoney,
   currencyForCountry,
-  faceFee,
+  exactFaceFee,
   formatMoney,
   toNgn,
   type CountryCode,
@@ -279,6 +279,16 @@ export function localPhoneDigits(country: CountryCode, raw: string): string {
   if (country === "fr" && digits.startsWith("33") && digits.length >= 11) {
     digits = `0${digits.slice(2)}`
   }
+  if (
+    (country === "gh" ||
+      country === "ke" ||
+      country === "gb" ||
+      country === "fr") &&
+    digits.length === 9 &&
+    !digits.startsWith("0")
+  ) {
+    digits = `0${digits}`
+  }
   return digits.slice(0, 16)
 }
 
@@ -424,6 +434,22 @@ export function phoneIsValid(country: CountryCode, raw: string): boolean {
   return digits.length >= 10 && digits.length <= 16
 }
 
+const SHANNONS_PER_CKB = 100_000_000n
+const RATE_SCALE = 100_000_000n
+
+function ceilingDiv(numerator: bigint, denominator: bigint): bigint {
+  return (numerator + denominator - 1n) / denominator
+}
+
+function formatCkbFromShannons(shannons: bigint): string {
+  const whole = shannons / SHANNONS_PER_CKB
+  const frac = (shannons % SHANNONS_PER_CKB).toString().padStart(8, "0")
+  const trimmed = frac.slice(0, 4).replace(/0+$/, "")
+  return trimmed.length > 0
+    ? `${whole.toLocaleString("en-US")}.${trimmed}`
+    : whole.toLocaleString("en-US")
+}
+
 export function calculateQuote(
   amount: number,
   currency: CurrencyCode,
@@ -432,26 +458,29 @@ export function calculateQuote(
   const ngnPerCkb = rates.ngnPerCkb > 0 ? rates.ngnPerCkb : DEFAULT_NGN_PER_CKB
   const usdPerCkb =
     rates.usdPerCkb > 0 ? rates.usdPerCkb : ngnPerCkb / UNITS_PER_USD.NGN
-  const fee = faceFee(amount, currency)
-  const total = amount + fee
   const principalNgn = toNgn(amount, currency, { ngnPerCkb, usdPerCkb })
-  const totalNgn = toNgn(total, currency, { ngnPerCkb, usdPerCkb })
-  const amountCkbNum = totalNgn / ngnPerCkb
+  const feeNgn = Math.ceil(principalNgn * 0.02)
+  const totalNgn = principalNgn + feeNgn
+  const scaledRate = BigInt(Math.max(1, Math.round(ngnPerCkb * 1e8)))
+  const amountShannons = ceilingDiv(
+    BigInt(totalNgn) * SHANNONS_PER_CKB * RATE_SCALE,
+    scaledRate
+  )
+  const fee = currency === "NGN" ? feeNgn : exactFaceFee(amount)
+  const total = Number((amount + fee).toFixed(2))
   return {
     amount,
     fee,
     total,
     currency,
     amountNgn: principalNgn,
-    feeNgn: Math.max(0, totalNgn - principalNgn),
+    feeNgn,
     totalNgn,
     ngnPerCkb,
     usdPerCkb,
     fiatPerCkb:
       currency === "NGN" ? ngnPerCkb : usdPerCkb * UNITS_PER_USD[currency],
-    amountCkb: amountCkbNum.toLocaleString("en-US", {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }),
+    amountShannons: amountShannons.toString(),
+    amountCkb: formatCkbFromShannons(amountShannons),
   }
 }
