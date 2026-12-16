@@ -18,15 +18,16 @@ import {
   localPhoneDigits,
 } from "./market-catalog"
 import {
-  UNITS_PER_USD,
   convertMoney,
   currencyForCountry,
+  defaultLiveRates,
   exactFaceFee,
   formatMoney,
   toNgn,
   type CountryCode,
   type CurrencyCode,
   type LanguageCode,
+  type LiveRates,
 } from "./markets"
 
 export type StoreCategory =
@@ -98,7 +99,7 @@ function toProductPlans(
     ...(variation.sublabel !== undefined
       ? { sublabel: variation.sublabel }
       : {}),
-    amountNgn: variation.amountNgn ?? defaultAmountNgn,
+    amountNgn: variation.faceAmount ?? variation.amountNgn ?? defaultAmountNgn,
     ...(variation.tag !== undefined ? { tag: variation.tag } : {}),
   }))
 }
@@ -1060,6 +1061,8 @@ function validateNigerianPhone(raw: string): boolean {
 
 const SHANNONS_PER_CKB = 100_000_000n
 const RATE_SCALE = 100_000_000n
+const BPS_DENOMINATOR = 10_000n
+const SPREAD_BPS = 200n
 
 function ceilingDiv(numerator: bigint, denominator: bigint): bigint {
   return (numerator + denominator - 1n) / denominator
@@ -1077,19 +1080,37 @@ function formatCkbFromShannons(shannons: bigint): string {
 export function calculateQuote(
   amount: number,
   currency: CurrencyCode,
-  rates: { ngnPerCkb: number; usdPerCkb: number }
+  rates: LiveRates
 ) {
-  const ngnPerCkb = rates.ngnPerCkb > 0 ? rates.ngnPerCkb : DEFAULT_NGN_PER_CKB
-  const usdPerCkb =
-    rates.usdPerCkb > 0 ? rates.usdPerCkb : ngnPerCkb / UNITS_PER_USD.NGN
-  const principalNgn = toNgn(amount, currency, { ngnPerCkb, usdPerCkb })
+  const fallback = defaultLiveRates(DEFAULT_NGN_PER_CKB)
+  const ngnPerCkb = rates.NGN > 0 ? rates.NGN : fallback.NGN
+  const usdPerCkb = rates.USD > 0 ? rates.USD : fallback.USD
+  const fiatPerCkb = rates[currency] > 0 ? rates[currency] : fallback[currency]
+  const effectiveRates: LiveRates = {
+    USD: usdPerCkb,
+    NGN: ngnPerCkb,
+    GHS: rates.GHS > 0 ? rates.GHS : fallback.GHS,
+    KES: rates.KES > 0 ? rates.KES : fallback.KES,
+    GBP: rates.GBP > 0 ? rates.GBP : fallback.GBP,
+    EUR: rates.EUR > 0 ? rates.EUR : fallback.EUR,
+  }
+  const principalNgn = toNgn(amount, currency, effectiveRates)
   const feeNgn = Math.ceil(principalNgn * 0.02)
   const totalNgn = principalNgn + feeNgn
-  const scaledRate = BigInt(Math.max(1, Math.round(ngnPerCkb * 1e8)))
-  const amountShannons = ceilingDiv(
-    BigInt(totalNgn) * SHANNONS_PER_CKB * RATE_SCALE,
-    scaledRate
-  )
+  const scaledRate = BigInt(Math.max(1, Math.round(fiatPerCkb * 1e8)))
+  const amountShannons =
+    currency === "NGN"
+      ? ceilingDiv(
+          BigInt(totalNgn) * SHANNONS_PER_CKB * RATE_SCALE,
+          BigInt(Math.max(1, Math.round(ngnPerCkb * 1e8)))
+        )
+      : ceilingDiv(
+          BigInt(Math.max(1, Math.round(amount))) *
+            (BPS_DENOMINATOR + SPREAD_BPS) *
+            SHANNONS_PER_CKB *
+            RATE_SCALE,
+          BPS_DENOMINATOR * scaledRate
+        )
   const fee = currency === "NGN" ? feeNgn : exactFaceFee(amount)
   const total = Number((amount + fee).toFixed(2))
   return {
@@ -1102,8 +1123,7 @@ export function calculateQuote(
     totalNgn,
     ngnPerCkb,
     usdPerCkb,
-    fiatPerCkb:
-      currency === "NGN" ? ngnPerCkb : usdPerCkb * UNITS_PER_USD[currency],
+    fiatPerCkb,
     amountShannons: amountShannons.toString(),
     amountCkb: formatCkbFromShannons(amountShannons),
   }

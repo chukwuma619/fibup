@@ -819,7 +819,7 @@ describe("worker money-safety", () => {
         amountNgn: 100,
         feeNgn: 10,
         spread: 0.02,
-        ngnPerCkb: 2000,
+        fiatPerCkb: 2000,
         amountShannons: 5_000_000n,
         priceTickId: tick.id,
         quotedAt: createdAt,
@@ -975,7 +975,16 @@ describe("worker money-safety", () => {
           return new Response("throttled", { status: 429 })
         }
         return new Response(
-          JSON.stringify({ "nervos-network": { usd: 0.002, ngn: 3.0 } }),
+          JSON.stringify({
+            "nervos-network": {
+              usd: 0.002,
+              ngn: 3.0,
+              ghs: 0.024,
+              kes: 0.258,
+              gbp: 0.00158,
+              eur: 0.00184,
+            },
+          }),
           { status: 200, headers: { "content-type": "application/json" } }
         )
       }

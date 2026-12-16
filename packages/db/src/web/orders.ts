@@ -13,7 +13,7 @@ import {
   type SQL,
 } from "drizzle-orm"
 
-import { lockQuote } from "@workspace/pricing"
+import { lockCurrencyQuote } from "@workspace/pricing"
 import {
   isFiatCurrency,
   normalizeTarget,
@@ -139,16 +139,26 @@ export async function createOrder(
     throw new OrderConflict("price tick does not exist")
   }
   const stored = toPriceTick(tick)
-  const quote = lockQuote({
-    amountNgn: input.amountNgn,
+  const quote = lockCurrencyQuote({
+    amount: input.amount,
+    currency: input.currency,
     tick: {
       coingeckoUsd: stored.coingeckoUsd,
       coingeckoNgn: stored.coingeckoNgn,
+      coingeckoGhs: stored.coingeckoGhs,
+      coingeckoKes: stored.coingeckoKes,
+      coingeckoGbp: stored.coingeckoGbp,
+      coingeckoEur: stored.coingeckoEur,
       binanceCkbUsdt: stored.binanceCkbUsdt,
       fetchedAt: stored.fetchedAt,
     },
     quotedAt,
   })
+  if (quote.amountNgn > MAX_ORDER_AMOUNT_NGN) {
+    throw new OrderConflict(
+      `amountNgn exceeds the maximum order of ₦${MAX_ORDER_AMOUNT_NGN.toLocaleString("en-NG")}`
+    )
+  }
   if (quote.quoteExpiresAt.getTime() <= now.getTime()) {
     throw new OrderConflict("quote has already expired")
   }
@@ -220,7 +230,7 @@ export async function createOrder(
         ${columnIdent(orders.amountNgn)},
         ${columnIdent(orders.feeNgn)},
         ${columnIdent(orders.spread)},
-        ${columnIdent(orders.ngnPerCkb)},
+        ${columnIdent(orders.fiatPerCkb)},
         ${columnIdent(orders.amountShannons)},
         ${columnIdent(orders.priceTickId)},
         ${columnIdent(orders.quotedAt)},
@@ -244,7 +254,7 @@ export async function createOrder(
         ${quote.amountNgn},
         ${quote.feeNgn},
         ${quote.spread},
-        ${quote.ngnPerCkb},
+        ${quote.fiatPerCkb},
         ${quote.amountShannons.toString()},
         ${stored.id},
         ${quote.quotedAt},
