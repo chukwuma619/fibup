@@ -21,28 +21,25 @@ import { PreimageVerifier } from "@/components/orders/preimage-verifier"
 import { InvoiceQrCode } from "@/components/orders/qr-code"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
 import type { Dictionary } from "@/lib/i18n/en"
 import {
-  UNITS_PER_USD,
-  exactFaceFee,
   formatMoney,
   formatMoneyPrecise,
   intlLocale,
   isCurrency,
   localePath,
 } from "@/lib/markets"
-import { formatNgn, type SerializedOrder } from "@/lib/serialize"
+import type { SerializedOrder } from "@/lib/serialize"
 import {
   brandLabelForOrder,
   resolveMarketRouteForOrder,
@@ -237,16 +234,16 @@ export function OrderLiveView({
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-8 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            render={<Link href={href("/")} />}
-            nativeButton={false}
-            className="rounded-full"
+          <Link
+            href={href("/")}
+            className={cn(
+              buttonVariants({ variant: "ghost", size: "sm" }),
+              "rounded-full"
+            )}
           >
             <ArrowLeftIcon data-icon="inline-start" />
             {dict.backToStore}
-          </Button>
+          </Link>
           <button
             type="button"
             onClick={() => copyText("orderId", order.id)}
@@ -295,23 +292,19 @@ export function OrderLiveView({
         <CardHeader>
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="flex flex-col gap-1">
-              <CardTitle className="text-xl">{statusMeta.headline}</CardTitle>
+              <h1 className="font-heading text-xl font-semibold tracking-tight">
+                {statusMeta.headline}
+              </h1>
               <CardDescription>{statusMeta.detail}</CardDescription>
             </div>
-            <div className="text-right tabular-nums">
+            <div className="text-left tabular-nums sm:text-right">
               <div className="font-mono text-2xl font-bold tracking-tight">
                 {order.amountCkb} CKB
               </div>
               <div className="text-xs text-muted-foreground">
                 {isCurrency(order.currency)
-                  ? `${formatMoney(order.amount, order.currency, lang)} + ${formatMoneyPrecise(
-                      order.currency === "NGN"
-                        ? order.feeNgn
-                        : exactFaceFee(order.amount, order.spread),
-                      order.currency,
-                      lang
-                    )} fee · `
-                  : `${formatNgn(order.amountNgn)} + ${formatNgn(order.feeNgn)} fee · `}
+                  ? `${formatMoneyPrecise(order.amount, order.currency, lang)} + ${formatMoneyPrecise(order.fee, order.currency, lang)} fee · `
+                  : `${order.amount} + ${order.fee} ${order.currency} fee · `}
                 {brand && brand.trim() !== ""
                   ? brand
                   : brandLabelForOrder(
@@ -423,9 +416,9 @@ export function OrderLiveView({
         <Card className="fibup-enter ring-primary/20">
           <CardHeader>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <CardTitle className="text-base">
+              <h2 className="font-heading text-base font-medium">
                 Pay Fiber Hold Invoice
-              </CardTitle>
+              </h2>
               <Badge variant="secondary" className="tabular-nums">
                 <ClockIcon data-icon="inline-start" />
                 Quote expires in {formatSeconds(quoteRemainingSec)}
@@ -526,9 +519,9 @@ export function OrderLiveView({
             <Card>
               <CardHeader>
                 <div className="flex items-center justify-between gap-2">
-                  <CardTitle className="text-base">
+                  <h2 className="font-heading text-base font-medium">
                     Fiber Hold Invoice
-                  </CardTitle>
+                  </h2>
                   <Badge variant="outline">
                     {order.fiberStatus ?? order.status}
                   </Badge>
@@ -628,8 +621,12 @@ export function OrderLiveView({
             <Card>
               <CardHeader>
                 <div className="flex items-center justify-between gap-2">
-                  <CardTitle className="text-base">Delivery Status</CardTitle>
-                  <Badge variant="outline">{order.providerStatus}</Badge>
+                  <h2 className="font-heading text-base font-medium">
+                    Delivery Status
+                  </h2>
+                  <Badge variant="outline">
+                    {formatProviderStatus(order.providerStatus)}
+                  </Badge>
                 </div>
                 <CardDescription>
                   Attempted strictly after Fiber holds your incoming HTLC.
@@ -722,7 +719,9 @@ export function OrderLiveView({
         <Card>
           <CardHeader>
             <div className="flex items-center justify-between gap-2">
-              <CardTitle className="text-base">Order Progress</CardTitle>
+              <h2 className="font-heading text-base font-medium">
+                Order Progress
+              </h2>
               <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
             </div>
             <CardDescription>
@@ -849,41 +848,37 @@ export function OrderLiveView({
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            render={<Link href={reorderHref} />}
-            nativeButton={false}
-            className="fibup-press rounded-full px-5"
+          <Link
+            href={reorderHref}
+            className={cn(
+              buttonVariants({ variant: "outline" }),
+              "fibup-press rounded-full px-5"
+            )}
           >
             <RefreshCwIcon data-icon="inline-start" />
             {dict.repeatTopUp}
-          </Button>
-          <Button
-            variant="ghost"
-            render={<Link href={href("/orders")} />}
-            nativeButton={false}
-            className="rounded-full px-4"
+          </Link>
+          <Link
+            href={href("/orders")}
+            className={cn(
+              buttonVariants({ variant: "ghost" }),
+              "rounded-full px-4"
+            )}
           >
             {dict.viewAllOrders}
-          </Button>
+          </Link>
         </div>
         <span className="font-mono text-xs text-muted-foreground">
           Quote rate: 1 CKB ={" "}
-          {isCurrency(order.currency) && order.currency !== "NGN"
-            ? formatMoney(
-                (order.ngnPerCkb / UNITS_PER_USD.NGN) *
-                  UNITS_PER_USD[order.currency],
-                order.currency,
-                lang,
-                {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 6,
-                }
-              )
-            : formatMoney(order.ngnPerCkb, "NGN", lang, {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 4,
-              })}
+          {formatMoney(
+            order.fiatPerCkb,
+            isCurrency(order.currency) ? order.currency : "NGN",
+            lang,
+            {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: order.currency === "NGN" ? 4 : 6,
+            }
+          )}
         </span>
       </div>
     </main>
@@ -1052,6 +1047,27 @@ function describeOrderStatus(
     default: {
       const exhaustive: never = order.status
       throw new Error(`unsupported order status: ${String(exhaustive)}`)
+    }
+  }
+}
+
+function formatProviderStatus(
+  status: SerializedOrder["providerStatus"]
+): string {
+  switch (status) {
+    case "waiting":
+      return "Waiting"
+    case "purchasing":
+      return "Purchasing"
+    case "pending":
+      return "Pending"
+    case "delivered":
+      return "Delivered"
+    case "failed":
+      return "Failed"
+    default: {
+      const exhaustive: never = status
+      return String(exhaustive)
     }
   }
 }

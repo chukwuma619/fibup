@@ -1,23 +1,28 @@
-import { MAX_ORDER_AMOUNT_NGN } from "@workspace/db/limits"
+import {
+  MAX_ORDER_AMOUNT_USD,
+  MAX_ORDER_AMOUNT_USD_CENTS,
+} from "@workspace/db/limits"
 import {
   createPayRequest,
   freshPriceTick,
   latestPriceTick,
   listPayRequestsForUser,
 } from "@workspace/db/web"
+import { toMinorUnits } from "@workspace/pricing"
 import {
-  ProviderError,
   isFiatCurrency,
   normalizeTarget,
   type Network,
   type Product,
 } from "@workspace/providers"
 
-import { UNITS_PER_USD, toNgn } from "@/lib/markets"
+import { defaultLiveRates, toUsdCents } from "@/lib/markets"
 import {
   NO_STORE_HEADERS,
   errorResponse,
+  optionalTextField,
   readJsonObject,
+  requireTextField,
   validateOrderCatalogPricing,
 } from "@/lib/orders-api"
 import { serializePayRequest } from "@/lib/serialize"
@@ -53,12 +58,7 @@ export async function POST(request: Request): Promise<Response> {
       )
     }
     const amount = Number(body.amount)
-    if (!Number.isSafeInteger(amount) || amount <= 0) {
-      throw new ProviderError(
-        "amount must be a positive whole number in the face currency",
-        "invalid"
-      )
-    }
+    const amountMinor = toMinorUnits(amount)
     const target = normalizeTarget({
       product: String(body.product ?? "") as Product,
       network: String(body.network ?? "") as Network,
@@ -74,28 +74,32 @@ export async function POST(request: Request): Promise<Response> {
       currency,
     })
     const tick = (await freshPriceTick(new Date())) ?? (await latestPriceTick())
-    const amountNgn = toNgn(amount, currency, {
-      ngnPerCkb: tick?.coingeckoNgn ?? UNITS_PER_USD.NGN,
-      usdPerCkb: tick?.coingeckoUsd ?? 1,
-    })
-    if (amountNgn > MAX_ORDER_AMOUNT_NGN) {
+    const rates = tick ? tick.rates : defaultLiveRates()
+    const amountUsdCents = toUsdCents(amountMinor, currency, rates)
+    if (amountUsdCents > MAX_ORDER_AMOUNT_USD_CENTS) {
       return Response.json(
         {
-          error: `Requested amount exceeds the maximum order cap of ₦${MAX_ORDER_AMOUNT_NGN.toLocaleString("en-NG")}`,
+          error: `Requested amount exceeds the maximum order cap of $${MAX_ORDER_AMOUNT_USD}`,
         },
         { status: 400, headers: NO_STORE_HEADERS }
       )
     }
+    const requesterName = requireTextField(
+      body.requesterName,
+      "requesterName",
+      60
+    )
+    const note = optionalTextField(body.note, "note", 140)
     const created = await createPayRequest({
       creatorUserId: session?.user.id,
-      requesterName: String(body.requesterName ?? ""),
-      note: typeof body.note === "string" ? body.note : undefined,
+      requesterName,
+      note,
       product: target.product,
       network: target.network,
       recipient: target.recipient,
       variationCode: target.variationCode,
       currency,
-      amount,
+      amountMinor,
     })
     return Response.json(
       {

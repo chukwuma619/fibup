@@ -1,3 +1,4 @@
+import { networkCountry } from "./catalog.ts"
 import { fulfillDemo } from "./demo.ts"
 import { ProviderError } from "./errors.ts"
 import { normalizeTopup, sameTopup } from "./purchase.ts"
@@ -121,11 +122,16 @@ export class MockProvider implements Provider {
         "invalid"
       )
     }
+    const inferredCountry = networkCountry(request.network)
+    const country =
+      request.country?.trim().toLowerCase() ||
+      (inferredCountry === "global" ? "ng" : inferredCountry)
     const billersCode = request.recipient.trim()
     if (!/^\d{10,16}$/.test(billersCode)) {
       throw new ProviderError("recipient must be 10 to 16 digits", "invalid")
     }
     if (request.product === "electricity") {
+      const electricityProfile = electricitySandboxProfile(country)
       if (billersCode === SANDBOX_PREPAID_METER) {
         if (request.variationCode === "postpaid") {
           return {
@@ -136,8 +142,8 @@ export class MockProvider implements Provider {
         }
         return {
           valid: true,
-          customerName: "ADEBISI OLUMIDE (SANDBOX)",
-          address: "14 Adeola Odeku St, Victoria Island, Lagos",
+          customerName: electricityProfile.prepaid.customerName,
+          address: electricityProfile.prepaid.address,
           meterType: "PREPAID",
         }
       }
@@ -151,8 +157,8 @@ export class MockProvider implements Provider {
         }
         return {
           valid: true,
-          customerName: "CHINEDU OKAFOR (SANDBOX)",
-          address: "22 Ahmadu Bello Way, Victoria Island, Lagos",
+          customerName: electricityProfile.postpaid.customerName,
+          address: electricityProfile.postpaid.address,
           meterType: "POSTPAID",
         }
       }
@@ -162,17 +168,7 @@ export class MockProvider implements Provider {
       }
     }
     if (billersCode === SANDBOX_SMARTCARD) {
-      const bouquetByNetwork: Record<string, string> = {
-        dstv: "DStv Yanga",
-        gotv: "GOtv Jolli",
-        startimes: "StarTimes Basic",
-        showmax: "Showmax Entertainment",
-      }
-      return {
-        valid: true,
-        customerName: "ZAINAB BELLO (SANDBOX)",
-        currentBouquet: bouquetByNetwork[request.network] ?? "DStv Yanga",
-      }
+      return tvSandboxProfile(country, request.network)
     }
     return {
       valid: false,
@@ -259,5 +255,94 @@ function sandboxStatus(
       }
     default:
       return "failed"
+  }
+}
+
+function electricitySandboxProfile(country: string): {
+  prepaid: { customerName: string; address: string }
+  postpaid: { customerName: string; address: string }
+} {
+  switch (country) {
+    case "gh":
+      return {
+        prepaid: {
+          customerName: "KWAME MENSAH (SANDBOX)",
+          address: "18 Independence Ave, Osu, Accra",
+        },
+        postpaid: {
+          customerName: "AKOSUA BOATENG (SANDBOX)",
+          address: "7 Liberation Rd, Airport Residential, Accra",
+        },
+      }
+    case "ke":
+      return {
+        prepaid: {
+          customerName: "WANJIKU KAMAU (SANDBOX)",
+          address: "12 Kenyatta Ave, Kilimani, Nairobi",
+        },
+        postpaid: {
+          customerName: "BRIAN OTIENO (SANDBOX)",
+          address: "45 Waiyaki Way, Westlands, Nairobi",
+        },
+      }
+    default:
+      return {
+        prepaid: {
+          customerName: "ADEBISI OLUMIDE (SANDBOX)",
+          address: "14 Adeola Odeku St, Victoria Island, Lagos",
+        },
+        postpaid: {
+          customerName: "CHINEDU OKAFOR (SANDBOX)",
+          address: "22 Ahmadu Bello Way, Victoria Island, Lagos",
+        },
+      }
+  }
+}
+
+function tvSandboxProfile(
+  country: string,
+  network: string
+): VerifyRecipientResult {
+  switch (country) {
+    case "gh":
+      return {
+        valid: true,
+        customerName: "KOFI ASANTE (SANDBOX)",
+        currentBouquet: "DStv Compact (GH)",
+      }
+    case "ke":
+      return {
+        valid: true,
+        customerName: "AMINA HASSAN (SANDBOX)",
+        currentBouquet:
+          network === "gotv" || network === "gotv-kenya"
+            ? "GOtv Plus (KE)"
+            : "DStv Compact (KE)",
+      }
+    case "gb":
+      return {
+        valid: true,
+        customerName: "OLIVER SMITH (SANDBOX)",
+        currentBouquet: "Sky Entertainment",
+      }
+    case "fr":
+      return {
+        valid: true,
+        customerName: "CAMILLE LAURENT (SANDBOX)",
+        currentBouquet: "Canal+ Sport",
+      }
+    default: {
+      const bouquetByNetwork: Record<string, string> = {
+        dstv: "DStv Yanga",
+        gotv: "GOtv Jolli",
+        startimes: "StarTimes Basic",
+        showmax: "Showmax Entertainment",
+      }
+      return {
+        valid: true,
+        customerName: "ZAINAB BELLO (SANDBOX)",
+        currentBouquet: bouquetByNetwork[network] ?? "DStv Yanga",
+      }
+    }
   }
 }

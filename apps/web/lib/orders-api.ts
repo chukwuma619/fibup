@@ -1,13 +1,22 @@
-import { MAX_ORDER_AMOUNT_NGN } from "@workspace/db/limits"
+import {
+  MAX_ORDER_AMOUNT_USD,
+  MAX_ORDER_AMOUNT_USD_CENTS,
+} from "@workspace/db/limits"
 import {
   OrderConflict,
   createOrder,
   freshPriceTick,
   getNodeLiquidity,
   latestPriceTick,
+  priceSourcesFromTick,
   type PublicOrder,
 } from "@workspace/db/web"
-import { PriceError, lockQuote } from "@workspace/pricing"
+import {
+  PriceError,
+  fromMinorUnits,
+  lockMinorQuote,
+  toMinorUnits,
+} from "@workspace/pricing"
 import {
   ProviderError,
   normalizeTarget,
@@ -20,14 +29,7 @@ import {
   variationsForSelection,
 } from "@workspace/providers/catalog"
 
-import {
-  UNITS_PER_USD,
-  exactFaceFee,
-  faceFee,
-  isCurrency,
-  toNgn,
-  type CurrencyCode,
-} from "@/lib/markets"
+import { UNITS_PER_USD, isCurrency, type CurrencyCode } from "@/lib/markets"
 import { STORE_PRODUCTS, productCurrency } from "@/lib/store-catalog"
 
 import {
@@ -40,6 +42,16 @@ import {
 export const NO_STORE_HEADERS = { "Cache-Control": "no-store" } as const
 const MAX_LIQUIDITY_AGE_MS = 5 * 60_000
 
+export function buildFiberChallengeHeader(
+  order: ReturnType<typeof serializeOrder>
+): string | null {
+  if (order.invoiceAddress === null) return null
+  const fiberNetwork = order.invoiceAddress.toLowerCase().startsWith("fibb")
+    ? "mainnet"
+    : "testnet"
+  return `Fiber invoice="${order.invoiceAddress}", payment_hash="${order.paymentHash ?? ""}", amount_shannons="${order.amountShannons}", asset="CKB", network="${fiberNetwork}", expires="${order.quoteExpiresAt}", order="${order.id}"`
+}
+
 export async function readJsonObject(
   request: Request
 ): Promise<Record<string, unknown>> {
@@ -48,6 +60,38 @@ export async function readJsonObject(
     throw new ProviderError("Request body must be a JSON object", "invalid")
   }
   return body as Record<string, unknown>
+}
+
+export function requireTextField(
+  value: unknown,
+  name: string,
+  max: number
+): string {
+  if (typeof value !== "string") {
+    throw new ProviderError(`${name} is required`, "invalid")
+  }
+  const trimmed = value.trim()
+  if (trimmed.length === 0 || trimmed.length > max) {
+    throw new ProviderError(`${name} must be 1-${max} characters`, "invalid")
+  }
+  return trimmed
+}
+
+export function optionalTextField(
+  value: unknown,
+  name: string,
+  max: number
+): string | undefined {
+  if (value === undefined || value === null) return undefined
+  if (typeof value !== "string") {
+    throw new ProviderError(`${name} must be a string`, "invalid")
+  }
+  const trimmed = value.trim()
+  if (trimmed.length === 0) return undefined
+  if (trimmed.length > max) {
+    throw new ProviderError(`${name} must be 1-${max} characters`, "invalid")
+  }
+  return trimmed
 }
 
 export function validateOrderCatalogPricing(input: {
@@ -69,15 +113,12 @@ export function validateOrderCatalogPricing(input: {
     )
     if (
       storeMatch &&
-      storeMatch.minAmountNgn !== undefined &&
-      storeMatch.maxAmountNgn !== undefined
+      storeMatch.minAmount !== undefined &&
+      storeMatch.maxAmount !== undefined
     ) {
-      if (
-        amount < storeMatch.minAmountNgn ||
-        amount > storeMatch.maxAmountNgn
-      ) {
+      if (amount < storeMatch.minAmount || amount > storeMatch.maxAmount) {
         throw new ProviderError(
-          `amount must be between ${storeMatch.minAmountNgn} and ${storeMatch.maxAmountNgn} ${currency}`,
+          `amount must be between ${storeMatch.minAmount} and ${storeMatch.maxAmount} ${currency}`,
           "invalid"
         )
       }
@@ -85,13 +126,18 @@ export function validateOrderCatalogPricing(input: {
     }
     const catalogEntry = PRODUCT_CATALOG.find((entry) => entry.id === product)
     if (catalogEntry) {
+      const approxUsdCents = Math.round(
+        (amount * 100) / UNITS_PER_USD[currency]
+      )
       const approxNgn = Math.round(
         (amount / UNITS_PER_USD[currency]) * UNITS_PER_USD.NGN
       )
-      const cap = Math.min(catalogEntry.maxAmountNgn, MAX_ORDER_AMOUNT_NGN)
-      if (approxNgn < catalogEntry.minAmountNgn || approxNgn > cap) {
+      if (
+        approxNgn < catalogEntry.minAmountNgn ||
+        approxUsdCents > MAX_ORDER_AMOUNT_USD_CENTS
+      ) {
         throw new ProviderError(
-          `amount must be equivalent to between ₦${catalogEntry.minAmountNgn} and ₦${cap}`,
+          `amount must be between ₦${catalogEntry.minAmountNgn} equivalent and $${MAX_ORDER_AMOUNT_USD}`,
           "invalid"
         )
       }
@@ -124,7 +170,7 @@ export function validateOrderCatalogPricing(input: {
           : store.plans
     const matched = plans?.find((plan) => plan.code === variationCode)
     if (matched) {
-      candidates.push({ currency: storeCurrency, amount: matched.amountNgn })
+      candidates.push({ currency: storeCurrency, amount: matched.amount })
     }
   }
 
@@ -134,8 +180,9 @@ export function validateOrderCatalogPricing(input: {
     )
     if (fallback) {
       const expectedCurrency: CurrencyCode =
-        fallback.usdFace !== undefined ? "USD" : "NGN"
-      const expectedAmount = fallback.usdFace ?? fallback.amountNgn
+        fallback.currency ?? (fallback.usdFace !== undefined ? "USD" : "NGN")
+      const expectedAmount =
+        fallback.faceAmount ?? fallback.usdFace ?? fallback.amountNgn
       if (expectedAmount !== undefined) {
         candidates.push({ currency: expectedCurrency, amount: expectedAmount })
       }
@@ -149,9 +196,11 @@ export function validateOrderCatalogPricing(input: {
     )
   }
 
+  const amountMinor = toMinorUnits(amount)
   const exact = candidates.some(
     (candidate) =>
-      candidate.currency === currency && candidate.amount === amount
+      candidate.currency === currency &&
+      Math.round(candidate.amount * 100) === amountMinor
   )
   if (!exact) {
     const expectedList = candidates
@@ -241,12 +290,7 @@ export type QuoteOrderInput = {
 
 export async function previewQuote(input: QuoteOrderInput) {
   const currency = requireCurrency(input.currency)
-  if (!Number.isSafeInteger(input.amount) || input.amount <= 0) {
-    throw new ProviderError(
-      "amount must be a positive whole number in the face currency",
-      "invalid"
-    )
-  }
+  const amountMinor = toMinorUnits(input.amount)
   const target = normalizeTarget({
     product: input.product as Product,
     network: input.network as Network,
@@ -268,26 +312,18 @@ export async function previewQuote(input: QuoteOrderInput) {
       "stale"
     )
   }
-  const amountNgn = toNgn(input.amount, currency, {
-    ngnPerCkb: tick.coingeckoNgn,
-    usdPerCkb: tick.coingeckoUsd,
+  const quote = lockMinorQuote({
+    amountMinor,
+    currency,
+    tick: priceSourcesFromTick(tick),
+    quotedAt: now,
   })
-  if (amountNgn > MAX_ORDER_AMOUNT_NGN) {
+  if (quote.amountUsdCents > MAX_ORDER_AMOUNT_USD_CENTS) {
     throw new ProviderError(
-      `Order amount exceeds maximum allowed (₦${MAX_ORDER_AMOUNT_NGN.toLocaleString("en-NG")} equivalent)`,
+      `Order amount exceeds maximum allowed ($${MAX_ORDER_AMOUNT_USD} USD equivalent)`,
       "invalid"
     )
   }
-  const quote = lockQuote({
-    amountNgn,
-    tick: {
-      coingeckoUsd: tick.coingeckoUsd,
-      coingeckoNgn: tick.coingeckoNgn,
-      binanceCkbUsdt: tick.binanceCkbUsdt,
-      fetchedAt: tick.fetchedAt,
-    },
-    quotedAt: now,
-  })
   const rawLiquidity = await getNodeLiquidity("CKB")
   const liquidityFresh =
     rawLiquidity !== null &&
@@ -304,13 +340,14 @@ export async function previewQuote(input: QuoteOrderInput) {
     tick: serializePriceTick(tick),
     quote: {
       currency,
-      amount: input.amount,
-      fee: currency === "NGN" ? quote.feeNgn : exactFaceFee(input.amount),
-      amountNgn: quote.amountNgn,
-      feeNgn: quote.feeNgn,
-      totalNgn: quote.amountNgn + quote.feeNgn,
+      amount: fromMinorUnits(quote.amountMinor),
+      fee: fromMinorUnits(quote.feeMinor),
+      amountMinor: quote.amountMinor,
+      feeMinor: quote.feeMinor,
+      amountUsdCents: quote.amountUsdCents,
       spread: quote.spread,
-      ngnPerCkb: quote.ngnPerCkb,
+      fiatPerCkb: quote.fiatPerCkb,
+      rates: tick.rates,
       amountShannons: quote.amountShannons.toString(),
       amountCkb: formatShannonsToCkb(quote.amountShannons),
       quotedAt: quote.quotedAt.toISOString(),
@@ -361,9 +398,7 @@ export async function placeTopupOrder(
     recipient: preview.target.recipient,
     variationCode: preview.target.variationCode,
     currency,
-    amount: input.amount,
-    fee: faceFee(input.amount, currency),
-    amountNgn: preview.quote.amountNgn,
+    amountMinor: preview.quote.amountMinor,
     priceTickId: preview.tick.id,
     provider: activeProvider(),
     userId: input.userId,

@@ -1,4 +1,7 @@
+import { freshPriceTick, latestPriceTick } from "@workspace/db/web"
+
 import { CreatePayRequest } from "@/components/pay/create-pay-request"
+import { defaultLiveRates, type LiveRates } from "@/lib/markets"
 
 export const dynamic = "force-dynamic"
 
@@ -15,5 +18,12 @@ export default async function PayCreatorPage({
   }>
 }) {
   const prefill = await searchParams
-  return <CreatePayRequest prefill={prefill} />
+  let rates: LiveRates = defaultLiveRates()
+  try {
+    const tick = (await freshPriceTick(new Date())) ?? (await latestPriceTick())
+    if (tick) rates = tick.rates
+  } catch {
+    // Database may not be running in frontend-only mode; keep fallback rates.
+  }
+  return <CreatePayRequest prefill={prefill} rates={rates} />
 }

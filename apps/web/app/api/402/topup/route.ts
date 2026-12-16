@@ -1,9 +1,9 @@
 import { readOrder } from "@workspace/db/web"
 
-import { exactFaceFee } from "@/lib/markets"
 import { getOrderEventHub } from "@/lib/order-stream"
 import {
   NO_STORE_HEADERS,
+  buildFiberChallengeHeader,
   errorResponse,
   placeTopupOrder,
   readJsonObject,
@@ -56,16 +56,9 @@ export async function POST(request: Request): Promise<Response> {
       ...NO_STORE_HEADERS,
       "X-Order-Id": serialized.id,
     })
-    if (serialized.invoiceAddress !== null) {
-      const fiberNetwork = serialized.invoiceAddress
-        .toLowerCase()
-        .startsWith("fibb")
-        ? "mainnet"
-        : "testnet"
-      headers.set(
-        "WWW-Authenticate",
-        `Fiber invoice="${serialized.invoiceAddress}", amount="${serialized.amountShannons}", asset="CKB", network="${fiberNetwork}", order="${serialized.id}"`
-      )
+    const challenge = buildFiberChallengeHeader(serialized)
+    if (challenge !== null) {
+      headers.set("WWW-Authenticate", challenge)
     }
 
     return Response.json(
@@ -82,12 +75,10 @@ export async function POST(request: Request): Promise<Response> {
         amountCkb: serialized.amountCkb,
         currency: serialized.currency,
         amount: serialized.amount,
-        fee:
-          serialized.currency === "NGN"
-            ? serialized.feeNgn
-            : exactFaceFee(serialized.amount, serialized.spread),
-        amountNgn: serialized.amountNgn,
-        feeNgn: serialized.feeNgn,
+        fee: serialized.fee,
+        amountMinor: serialized.amountMinor,
+        feeMinor: serialized.feeMinor,
+        amountUsdCents: serialized.amountUsdCents,
         quoteExpiresAt: serialized.quoteExpiresAt,
         accessToken: created.capabilityToken,
         pollUrl: `/api/402/orders/${serialized.id}`,

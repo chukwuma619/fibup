@@ -137,6 +137,7 @@ services:
       BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:3000}
       FIBER_CURRENCY: ${FIBER_CURRENCY:-Fibt}
       DEMO_BUYER_ENABLED: ${DEMO_BUYER_ENABLED:-false}
+      DEMO_BUYER_MAX_SHANNONS: ${DEMO_BUYER_MAX_SHANNONS:-5000000000}
     healthcheck:
       test:
         ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:3000/api/health"]

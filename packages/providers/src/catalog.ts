@@ -5,6 +5,8 @@ import {
   SANDBOX_SMARTCARD,
   SANDBOX_SUCCESS_PHONE,
   SANDBOX_TIMEOUT_PHONE,
+  type FiatCurrency,
+  type MarketCountry,
   type Network,
   type Product,
 } from "./types.ts"
@@ -23,6 +25,8 @@ export type OperatorOption = {
   id: Network
   label: string
   shortLabel: string
+  country?: MarketCountry
+  currency?: FiatCurrency
 }
 
 export type VariationOption = {
@@ -30,6 +34,8 @@ export type VariationOption = {
   label: string
   sublabel?: string
   amountNgn?: number
+  faceAmount?: number
+  currency?: FiatCurrency
   tag?: string
   usdFace?: number
 }
@@ -52,7 +58,7 @@ export const PRODUCT_CATALOG: readonly ProductCatalogEntry[] = [
   {
     id: "airtime",
     label: "Airtime",
-    description: "Instant mobile recharge across Nigerian GSM networks",
+    description: "Instant mobile recharge across supported carriers",
     recipientLabel: "Phone number",
     recipientPlaceholder: "08011111111",
     minAmountNgn: 50,
@@ -107,10 +113,125 @@ export const PRODUCT_CATALOG: readonly ProductCatalogEntry[] = [
 ] as const
 
 const TELCO_OPTIONS: readonly OperatorOption[] = [
-  { id: "mtn", label: "MTN Nigeria", shortLabel: "MTN" },
-  { id: "airtel", label: "Airtel Nigeria", shortLabel: "Airtel" },
-  { id: "glo", label: "Glo Mobile", shortLabel: "Glo" },
-  { id: "etisalat", label: "9mobile", shortLabel: "9mobile" },
+  {
+    id: "mtn",
+    label: "MTN Nigeria",
+    shortLabel: "MTN",
+    country: "ng",
+    currency: "NGN",
+  },
+  {
+    id: "airtel",
+    label: "Airtel Nigeria",
+    shortLabel: "Airtel",
+    country: "ng",
+    currency: "NGN",
+  },
+  {
+    id: "glo",
+    label: "Glo Mobile",
+    shortLabel: "Glo",
+    country: "ng",
+    currency: "NGN",
+  },
+  {
+    id: "etisalat",
+    label: "9mobile",
+    shortLabel: "9mobile",
+    country: "ng",
+    currency: "NGN",
+  },
+  {
+    id: "mtn-ghana",
+    label: "MTN Ghana",
+    shortLabel: "MTN",
+    country: "gh",
+    currency: "GHS",
+  },
+  {
+    id: "telecel-ghana",
+    label: "Telecel Ghana",
+    shortLabel: "Telecel",
+    country: "gh",
+    currency: "GHS",
+  },
+  {
+    id: "airteltigo-ghana",
+    label: "AirtelTigo Ghana",
+    shortLabel: "AT",
+    country: "gh",
+    currency: "GHS",
+  },
+  {
+    id: "safaricom",
+    label: "Safaricom",
+    shortLabel: "Safaricom",
+    country: "ke",
+    currency: "KES",
+  },
+  {
+    id: "airtel-kenya",
+    label: "Airtel Kenya",
+    shortLabel: "Airtel",
+    country: "ke",
+    currency: "KES",
+  },
+  {
+    id: "ee-uk",
+    label: "EE",
+    shortLabel: "EE",
+    country: "gb",
+    currency: "GBP",
+  },
+  {
+    id: "o2-uk",
+    label: "O2",
+    shortLabel: "O2",
+    country: "gb",
+    currency: "GBP",
+  },
+  {
+    id: "vodafone-uk",
+    label: "Vodafone UK",
+    shortLabel: "Vodafone",
+    country: "gb",
+    currency: "GBP",
+  },
+  {
+    id: "three-uk",
+    label: "Three",
+    shortLabel: "Three",
+    country: "gb",
+    currency: "GBP",
+  },
+  {
+    id: "orange-france",
+    label: "Orange France",
+    shortLabel: "Orange",
+    country: "fr",
+    currency: "EUR",
+  },
+  {
+    id: "sfr-france",
+    label: "SFR",
+    shortLabel: "SFR",
+    country: "fr",
+    currency: "EUR",
+  },
+  {
+    id: "bouygues-france",
+    label: "Bouygues Telecom",
+    shortLabel: "Bouygues",
+    country: "fr",
+    currency: "EUR",
+  },
+  {
+    id: "free-france",
+    label: "Free Mobile",
+    shortLabel: "Free",
+    country: "fr",
+    currency: "EUR",
+  },
 ]
 
 const ELECTRICITY_OPTIONS: readonly OperatorOption[] = [
@@ -118,35 +239,152 @@ const ELECTRICITY_OPTIONS: readonly OperatorOption[] = [
     id: "ikeja-electric",
     label: "Ikeja Electric (IKEDC)",
     shortLabel: "Ikeja",
+    country: "ng",
+    currency: "NGN",
   },
-  { id: "eko-electric", label: "Eko Electric (EKEDC)", shortLabel: "Eko" },
-  { id: "abuja-electric", label: "Abuja Electric (AEDC)", shortLabel: "Abuja" },
+  {
+    id: "eko-electric",
+    label: "Eko Electric (EKEDC)",
+    shortLabel: "Eko",
+    country: "ng",
+    currency: "NGN",
+  },
+  {
+    id: "abuja-electric",
+    label: "Abuja Electric (AEDC)",
+    shortLabel: "Abuja",
+    country: "ng",
+    currency: "NGN",
+  },
   {
     id: "ibadan-electric",
     label: "Ibadan Electric (IBEDC)",
     shortLabel: "Ibadan",
+    country: "ng",
+    currency: "NGN",
   },
-  { id: "enugu-electric", label: "Enugu Electric (EEDC)", shortLabel: "Enugu" },
+  {
+    id: "enugu-electric",
+    label: "Enugu Electric (EEDC)",
+    shortLabel: "Enugu",
+    country: "ng",
+    currency: "NGN",
+  },
   {
     id: "portharcourt-electric",
     label: "Port Harcourt (PHED)",
     shortLabel: "PHED",
+    country: "ng",
+    currency: "NGN",
   },
-  { id: "kano-electric", label: "Kano Electric (KEDCO)", shortLabel: "Kano" },
+  {
+    id: "kano-electric",
+    label: "Kano Electric (KEDCO)",
+    shortLabel: "Kano",
+    country: "ng",
+    currency: "NGN",
+  },
   {
     id: "kaduna-electric",
     label: "Kaduna Electric (KAEDCO)",
     shortLabel: "Kaduna",
+    country: "ng",
+    currency: "NGN",
   },
-  { id: "jos-electric", label: "Jos Electric (JED)", shortLabel: "Jos" },
-  { id: "benin-electric", label: "Benin Electric (BEDC)", shortLabel: "Benin" },
+  {
+    id: "jos-electric",
+    label: "Jos Electric (JED)",
+    shortLabel: "Jos",
+    country: "ng",
+    currency: "NGN",
+  },
+  {
+    id: "benin-electric",
+    label: "Benin Electric (BEDC)",
+    shortLabel: "Benin",
+    country: "ng",
+    currency: "NGN",
+  },
+  {
+    id: "ecg-ghana",
+    label: "ECG Ghana",
+    shortLabel: "ECG",
+    country: "gh",
+    currency: "GHS",
+  },
+  {
+    id: "kplc-kenya",
+    label: "Kenya Power (KPLC)",
+    shortLabel: "KPLC",
+    country: "ke",
+    currency: "KES",
+  },
 ]
 
 const TV_OPTIONS: readonly OperatorOption[] = [
-  { id: "dstv", label: "DStv", shortLabel: "DStv" },
-  { id: "gotv", label: "GOtv", shortLabel: "GOtv" },
-  { id: "startimes", label: "StarTimes", shortLabel: "StarTimes" },
-  { id: "showmax", label: "Showmax", shortLabel: "Showmax" },
+  {
+    id: "dstv",
+    label: "DStv",
+    shortLabel: "DStv",
+    country: "ng",
+    currency: "NGN",
+  },
+  {
+    id: "gotv",
+    label: "GOtv",
+    shortLabel: "GOtv",
+    country: "ng",
+    currency: "NGN",
+  },
+  {
+    id: "startimes",
+    label: "StarTimes",
+    shortLabel: "StarTimes",
+    country: "ng",
+    currency: "NGN",
+  },
+  {
+    id: "showmax",
+    label: "Showmax",
+    shortLabel: "Showmax",
+    country: "ng",
+    currency: "NGN",
+  },
+  {
+    id: "dstv-ghana",
+    label: "DStv Ghana",
+    shortLabel: "DStv",
+    country: "gh",
+    currency: "GHS",
+  },
+  {
+    id: "dstv-kenya",
+    label: "DStv Kenya",
+    shortLabel: "DStv",
+    country: "ke",
+    currency: "KES",
+  },
+  {
+    id: "gotv-kenya",
+    label: "GOtv Kenya",
+    shortLabel: "GOtv",
+    country: "ke",
+    currency: "KES",
+  },
+  {
+    id: "sky-uk",
+    label: "Sky TV",
+    shortLabel: "Sky",
+    country: "gb",
+    currency: "GBP",
+  },
+  {
+    id: "canal-plus",
+    label: "Canal+",
+    shortLabel: "Canal+",
+    country: "fr",
+    currency: "EUR",
+  },
 ]
 
 const ESIM_OPTIONS: readonly OperatorOption[] = [
@@ -293,6 +531,309 @@ export const DATA_VARIATIONS: Record<string, readonly VariationOption[]> = {
       amountNgn: 2000,
     },
   ],
+  "mtn-ghana": [
+    {
+      code: "gh-mtn-1gb",
+      label: "1GB Daily",
+      sublabel: "1 Day",
+      faceAmount: 5,
+      currency: "GHS",
+    },
+    {
+      code: "gh-mtn-3gb",
+      label: "3GB Weekly",
+      sublabel: "7 Days",
+      faceAmount: 15,
+      currency: "GHS",
+    },
+    {
+      code: "gh-mtn-10gb",
+      label: "10GB Monthly",
+      sublabel: "30 Days",
+      faceAmount: 40,
+      currency: "GHS",
+      tag: "Best value",
+    },
+  ],
+  "telecel-ghana": [
+    {
+      code: "gh-tel-1gb",
+      label: "1.2GB",
+      sublabel: "5 Days",
+      faceAmount: 6,
+      currency: "GHS",
+    },
+    {
+      code: "gh-tel-4gb",
+      label: "4GB",
+      sublabel: "30 Days",
+      faceAmount: 20,
+      currency: "GHS",
+    },
+    {
+      code: "gh-tel-12gb",
+      label: "12GB",
+      sublabel: "30 Days",
+      faceAmount: 45,
+      currency: "GHS",
+    },
+  ],
+  "airteltigo-ghana": [
+    {
+      code: "gh-at-1gb",
+      label: "1GB",
+      sublabel: "3 Days",
+      faceAmount: 4,
+      currency: "GHS",
+    },
+    {
+      code: "gh-at-5gb",
+      label: "5GB",
+      sublabel: "30 Days",
+      faceAmount: 22,
+      currency: "GHS",
+    },
+    {
+      code: "gh-at-15gb",
+      label: "15GB",
+      sublabel: "30 Days",
+      faceAmount: 50,
+      currency: "GHS",
+    },
+  ],
+  safaricom: [
+    {
+      code: "ke-saf-1gb",
+      label: "1GB Daily",
+      sublabel: "1 Day",
+      faceAmount: 99,
+      currency: "KES",
+    },
+    {
+      code: "ke-saf-5gb",
+      label: "5GB Monthly",
+      sublabel: "30 Days",
+      faceAmount: 500,
+      currency: "KES",
+    },
+    {
+      code: "ke-saf-15gb",
+      label: "15GB Monthly",
+      sublabel: "30 Days",
+      faceAmount: 1000,
+      currency: "KES",
+      tag: "Best value",
+    },
+  ],
+  "airtel-kenya": [
+    {
+      code: "ke-air-1gb",
+      label: "1GB",
+      sublabel: "1 Day",
+      faceAmount: 50,
+      currency: "KES",
+    },
+    {
+      code: "ke-air-6gb",
+      label: "6GB",
+      sublabel: "30 Days",
+      faceAmount: 500,
+      currency: "KES",
+    },
+    {
+      code: "ke-air-20gb",
+      label: "20GB",
+      sublabel: "30 Days",
+      faceAmount: 1000,
+      currency: "KES",
+    },
+  ],
+  "ee-uk": [
+    {
+      code: "gb-ee-1gb",
+      label: "1GB",
+      sublabel: "30 Days",
+      faceAmount: 5,
+      currency: "GBP",
+    },
+    {
+      code: "gb-ee-5gb",
+      label: "5GB",
+      sublabel: "30 Days",
+      faceAmount: 12,
+      currency: "GBP",
+    },
+    {
+      code: "gb-ee-20gb",
+      label: "20GB",
+      sublabel: "30 Days",
+      faceAmount: 20,
+      currency: "GBP",
+      tag: "Best value",
+    },
+  ],
+  "o2-uk": [
+    {
+      code: "gb-o2-1gb",
+      label: "1GB",
+      sublabel: "30 Days",
+      faceAmount: 6,
+      currency: "GBP",
+    },
+    {
+      code: "gb-o2-6gb",
+      label: "6GB",
+      sublabel: "30 Days",
+      faceAmount: 13,
+      currency: "GBP",
+    },
+    {
+      code: "gb-o2-25gb",
+      label: "25GB",
+      sublabel: "30 Days",
+      faceAmount: 22,
+      currency: "GBP",
+    },
+  ],
+  "vodafone-uk": [
+    {
+      code: "gb-vf-2gb",
+      label: "2GB",
+      sublabel: "30 Days",
+      faceAmount: 8,
+      currency: "GBP",
+    },
+    {
+      code: "gb-vf-8gb",
+      label: "8GB",
+      sublabel: "30 Days",
+      faceAmount: 15,
+      currency: "GBP",
+    },
+    {
+      code: "gb-vf-20gb",
+      label: "20GB",
+      sublabel: "30 Days",
+      faceAmount: 20,
+      currency: "GBP",
+    },
+  ],
+  "three-uk": [
+    {
+      code: "gb-3-1gb",
+      label: "1GB",
+      sublabel: "30 Days",
+      faceAmount: 5,
+      currency: "GBP",
+    },
+    {
+      code: "gb-3-10gb",
+      label: "10GB",
+      sublabel: "30 Days",
+      faceAmount: 12,
+      currency: "GBP",
+    },
+    {
+      code: "gb-3-30gb",
+      label: "30GB",
+      sublabel: "30 Days",
+      faceAmount: 20,
+      currency: "GBP",
+    },
+  ],
+  "orange-france": [
+    {
+      code: "fr-orange-1gb",
+      label: "1 GB",
+      sublabel: "7 Days",
+      faceAmount: 5,
+      currency: "EUR",
+    },
+    {
+      code: "fr-orange-10gb",
+      label: "10 GB",
+      sublabel: "30 Days",
+      faceAmount: 15,
+      currency: "EUR",
+    },
+    {
+      code: "fr-orange-30gb",
+      label: "30 GB",
+      sublabel: "30 Days",
+      faceAmount: 25,
+      currency: "EUR",
+      tag: "Best value",
+    },
+  ],
+  "sfr-france": [
+    {
+      code: "fr-sfr-2gb",
+      label: "2 GB",
+      sublabel: "7 Days",
+      faceAmount: 6,
+      currency: "EUR",
+    },
+    {
+      code: "fr-sfr-10gb",
+      label: "10 GB",
+      sublabel: "30 Days",
+      faceAmount: 15,
+      currency: "EUR",
+    },
+    {
+      code: "fr-sfr-40gb",
+      label: "40 GB",
+      sublabel: "30 Days",
+      faceAmount: 25,
+      currency: "EUR",
+    },
+  ],
+  "bouygues-france": [
+    {
+      code: "fr-by-2gb",
+      label: "2 GB",
+      sublabel: "7 Days",
+      faceAmount: 5,
+      currency: "EUR",
+    },
+    {
+      code: "fr-by-15gb",
+      label: "15 GB",
+      sublabel: "30 Days",
+      faceAmount: 15,
+      currency: "EUR",
+    },
+    {
+      code: "fr-by-40gb",
+      label: "40 GB",
+      sublabel: "30 Days",
+      faceAmount: 25,
+      currency: "EUR",
+    },
+  ],
+  "free-france": [
+    {
+      code: "fr-free-5gb",
+      label: "5 GB",
+      sublabel: "30 Days",
+      faceAmount: 10,
+      currency: "EUR",
+    },
+    {
+      code: "fr-free-20gb",
+      label: "20 GB",
+      sublabel: "30 Days",
+      faceAmount: 15,
+      currency: "EUR",
+    },
+    {
+      code: "fr-free-50gb",
+      label: "50 GB",
+      sublabel: "30 Days",
+      faceAmount: 20,
+      currency: "EUR",
+    },
+  ],
 }
 
 export const ELECTRICITY_VARIATIONS: readonly VariationOption[] = [
@@ -396,6 +937,125 @@ export const TV_VARIATIONS: Record<string, readonly VariationOption[]> = {
       sublabel: "1 Month",
       amountNgn: 3200,
       tag: "Live Sports",
+    },
+  ],
+  "dstv-ghana": [
+    {
+      code: "gh-dstv-access",
+      label: "DStv Access",
+      sublabel: "1 Month",
+      faceAmount: 70,
+      currency: "GHS",
+    },
+    {
+      code: "gh-dstv-compact",
+      label: "DStv Compact",
+      sublabel: "1 Month",
+      faceAmount: 150,
+      currency: "GHS",
+      tag: "Popular",
+    },
+    {
+      code: "gh-dstv-compact-plus",
+      label: "DStv Compact Plus",
+      sublabel: "1 Month",
+      faceAmount: 250,
+      currency: "GHS",
+    },
+  ],
+  "dstv-kenya": [
+    {
+      code: "ke-dstv-access",
+      label: "DStv Access",
+      sublabel: "1 Month",
+      faceAmount: 1500,
+      currency: "KES",
+    },
+    {
+      code: "ke-dstv-compact",
+      label: "DStv Compact",
+      sublabel: "1 Month",
+      faceAmount: 3100,
+      currency: "KES",
+      tag: "Popular",
+    },
+    {
+      code: "ke-dstv-premium",
+      label: "DStv Premium",
+      sublabel: "1 Month",
+      faceAmount: 9500,
+      currency: "KES",
+    },
+  ],
+  "gotv-kenya": [
+    {
+      code: "ke-gotv-lite",
+      label: "GOtv Lite",
+      sublabel: "1 Month",
+      faceAmount: 350,
+      currency: "KES",
+    },
+    {
+      code: "ke-gotv-plus",
+      label: "GOtv Plus",
+      sublabel: "1 Month",
+      faceAmount: 1100,
+      currency: "KES",
+    },
+    {
+      code: "ke-gotv-supa",
+      label: "GOtv Supa",
+      sublabel: "1 Month",
+      faceAmount: 1900,
+      currency: "KES",
+    },
+  ],
+  "sky-uk": [
+    {
+      code: "gb-sky-essential",
+      label: "Sky Essential",
+      sublabel: "1 Month",
+      faceAmount: 20,
+      currency: "GBP",
+    },
+    {
+      code: "gb-sky-entertainment",
+      label: "Sky Entertainment",
+      sublabel: "1 Month",
+      faceAmount: 35,
+      currency: "GBP",
+      tag: "Popular",
+    },
+    {
+      code: "gb-sky-sports",
+      label: "Sky Sports",
+      sublabel: "1 Month",
+      faceAmount: 50,
+      currency: "GBP",
+    },
+  ],
+  "canal-plus": [
+    {
+      code: "fr-canal-essentiel",
+      label: "Canal+ Essentiel",
+      sublabel: "1 Month",
+      faceAmount: 20,
+      currency: "EUR",
+    },
+    {
+      code: "fr-canal-sport",
+      label: "Canal+ Sport",
+      sublabel: "1 Month",
+      faceAmount: 30,
+      currency: "EUR",
+      tag: "Popular",
+    },
+    {
+      code: "fr-canal-total",
+      label: "Canal+ Total",
+      sublabel: "1 Month",
+      faceAmount: 45,
+      currency: "EUR",
     },
   ],
 }
@@ -664,4 +1324,28 @@ export function operatorLabel(network: Network): string {
     if (match !== undefined) return match.label
   }
   return network
+}
+
+export function networkCountry(network: Network): MarketCountry | "global" {
+  for (const list of Object.values(OPERATORS_BY_PRODUCT)) {
+    const match = list.find((item) => item.id === network)
+    if (match?.country !== undefined) return match.country
+  }
+  if (
+    network === "nigeria-esim" ||
+    network === "jumia" ||
+    network === "shoprite"
+  ) {
+    return "ng"
+  }
+  return "global"
+}
+
+export function networkCurrency(network: Network): FiatCurrency {
+  for (const list of Object.values(OPERATORS_BY_PRODUCT)) {
+    const match = list.find((item) => item.id === network)
+    if (match?.currency !== undefined) return match.currency
+  }
+  if (network === "jumia" || network === "shoprite") return "NGN"
+  return "USD"
 }

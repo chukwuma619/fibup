@@ -1,4 +1,8 @@
-import { verifyTick, type PriceSources } from "@workspace/pricing"
+import {
+  ratesFromTick,
+  verifyTick,
+  type PriceSources,
+} from "@workspace/pricing"
 
 import { getDb } from "../client.ts"
 import { requiredRow, toPriceTick } from "../mappers.ts"
@@ -15,9 +19,8 @@ export async function insertPriceTick(
     .insert(priceTicks)
     .values({
       coingeckoUsd: verified.coingeckoUsd,
-      coingeckoNgn: verified.coingeckoNgn,
       binanceCkbUsdt: verified.binanceCkbUsdt,
-      impliedBinanceNgn: verified.impliedBinanceNgn,
+      rates: ratesFromTick(verified),
       fetchedAt: verified.fetchedAt,
     })
     .returning()

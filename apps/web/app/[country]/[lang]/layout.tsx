@@ -32,6 +32,15 @@ const fontMono = Geist_Mono({
   variable: "--font-mono",
 })
 
+function resolveMetadataBase(): URL {
+  const raw = process.env.BETTER_AUTH_URL?.trim() || "http://localhost:3000"
+  try {
+    return new URL(raw)
+  } catch {
+    return new URL("http://localhost:3000")
+  }
+}
+
 export async function generateMetadata({
   params,
 }: {
@@ -40,6 +49,7 @@ export async function generateMetadata({
   const { lang } = await params
   const dict = getDictionary(isLanguage(lang) ? lang : "en")
   return {
+    metadataBase: resolveMetadataBase(),
     title: {
       default: dict.metaTitle,
       template: "%s | Fibup",

@@ -19,7 +19,6 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -97,14 +96,14 @@ export function PreimageVerifier({
     <Card className="fibup-enter">
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle className="flex items-center gap-2 text-base">
+          <h2 className="flex items-center gap-2 font-heading text-base font-medium">
             {check.matches ? (
               <CheckCircle2Icon className="size-4 text-primary" />
             ) : (
               <ShieldAlertIcon className="size-4 text-destructive" />
             )}
             Cryptographic Receipt Verifier
-          </CardTitle>
+          </h2>
           <Badge variant={check.matches ? "default" : "destructive"}>
             {check.matches ? `Verified (${hashAlgorithm})` : "Hash Mismatch"}
           </Badge>
@@ -152,15 +151,22 @@ export function PreimageVerifier({
               <span className="text-[11px] tracking-wide text-muted-foreground uppercase">
                 Invoice Payment Hash
               </span>
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="xs"
                 onClick={() =>
                   copyHex("hash", expectedPaymentHash, "Payment hash")
                 }
-                className="text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+                className="rounded-full"
               >
+                {copiedKey === "hash" ? (
+                  <CheckIcon data-icon="inline-start" />
+                ) : (
+                  <CopyIcon data-icon="inline-start" />
+                )}
                 {copiedKey === "hash" ? "Copied" : "Copy"}
-              </button>
+              </Button>
             </div>
             <span className="break-all">{expectedPaymentHash}</span>
           </div>

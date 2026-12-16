@@ -1,5 +1,7 @@
-/** Single top-up cap. Large enough for a household bill, small enough that one order cannot drain the provider float. */
-export const MAX_ORDER_AMOUNT_NGN = 200_000
+/** Single top-up cap in USD cents ($150.00). Large enough for a household bill, small enough that one order cannot drain the provider float. */
+export const MAX_ORDER_AMOUNT_USD_CENTS = 15_000
+/** Convenience major-unit representation of the single top-up cap. */
+export const MAX_ORDER_AMOUNT_USD = MAX_ORDER_AMOUNT_USD_CENTS / 100
 
 /** Active pre-capture open payments per signed-in or guest session (`reconciling` orders do not block new holds). */
 export const MAX_OPEN_HOLDS_PER_PAYER = 3

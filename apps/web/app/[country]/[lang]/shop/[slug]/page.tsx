@@ -7,7 +7,7 @@ import {
 } from "@workspace/db/web"
 
 import { ProductCheckout } from "@/components/shop/product-checkout"
-import { isCountry } from "@/lib/markets"
+import { defaultLiveRates, isCountry, type LiveRates } from "@/lib/markets"
 import {
   serializeSavedRecipient,
   type SerializedSavedRecipient,
@@ -21,8 +21,6 @@ import {
 } from "@/lib/store-catalog"
 
 export const dynamic = "force-dynamic"
-
-const DEFAULT_USD_PER_CKB = DEFAULT_NGN_PER_CKB / 1580
 
 export async function generateMetadata({
   params,
@@ -69,8 +67,7 @@ export default async function ShopProductPage({
     notFound()
   }
 
-  let ngnPerCkb = DEFAULT_NGN_PER_CKB
-  let usdPerCkb = DEFAULT_USD_PER_CKB
+  let rates: LiveRates = defaultLiveRates(DEFAULT_NGN_PER_CKB)
   let initialSavedRecipients: SerializedSavedRecipient[] = []
 
   try {
@@ -80,11 +77,8 @@ export default async function ShopProductPage({
       session ? listSavedRecipients(session.user.id) : Promise.resolve([]),
     ])
     const displayTick = freshTick ?? latestTick
-    if (displayTick && displayTick.coingeckoNgn > 0) {
-      ngnPerCkb = displayTick.coingeckoNgn
-    }
-    if (displayTick && displayTick.coingeckoUsd > 0) {
-      usdPerCkb = displayTick.coingeckoUsd
+    if (displayTick) {
+      rates = displayTick.rates
     }
     if (product.backendNetwork) {
       const nativeCurrency = productCurrency(product)
@@ -103,8 +97,7 @@ export default async function ShopProductPage({
   return (
     <ProductCheckout
       product={product}
-      ngnPerCkb={ngnPerCkb}
-      usdPerCkb={usdPerCkb}
+      rates={rates}
       prefill={query}
       initialSavedRecipients={initialSavedRecipients}
     />
