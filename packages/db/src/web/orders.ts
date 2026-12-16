@@ -228,23 +228,7 @@ export async function readOrder(
   id: string,
   capabilityToken: string
 ): Promise<PublicOrder | null> {
-  if (!isUuid(id)) return null
-  const row = await getPublicOrderRow(id)
-  if (row === null) return null
-  if (!capabilityTokenMatches(capabilityToken, row.capabilityTokenHash)) {
-    return null
-  }
-  return toPublicOrder(row)
-}
-
-export async function readOrderForUser(
-  id: string,
-  userId: string
-): Promise<PublicOrder | null> {
-  if (!isUuid(id) || userId.trim().length === 0) return null
-  const row = await getPublicOrderRow(id)
-  if (row === null || row.userId !== userId) return null
-  return toPublicOrder(row)
+  return readOrderAuthorized(id, { capabilityToken })
 }
 
 export async function readOrderAuthorized(

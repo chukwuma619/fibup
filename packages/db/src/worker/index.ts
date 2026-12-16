@@ -32,7 +32,6 @@ export {
   listDuePurchasing,
   listDueReconciliation,
   listHeldPastDeadline,
-  listLatePayments,
   listSettlingActive,
   listUnpaidQuoteExpired,
   markDelivered,

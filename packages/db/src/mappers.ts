@@ -183,10 +183,6 @@ export function toWorkerOrder(row: OrderRow): WorkerOrder {
   }
 }
 
-export function workerOrNull(row: OrderRow | null): WorkerOrder | null {
-  return row === null ? null : toWorkerOrder(row)
-}
-
 export function requiredRow<T>(row: T | undefined, message: string): T {
   if (row === undefined) throw new Error(message)
   return row
