@@ -10,11 +10,19 @@ export const MAX_OPEN_HOLDS_PER_RECIPIENT = 1
 /** Keyless HTTP 402 and session-less checkout share this bucket. */
 export const MAX_OPEN_ANONYMOUS_HOLDS = 10
 
-export const OPEN_HOLD_STATUSES = [
+/** Per-payer cap for hosted testnet demo wallet requests per 10-minute window. */
+export const DEMO_PAY_MAX_PER_PAYER = 5
+
+/** Active pre-capture statuses that hold Fiber/provider slots and block duplicate holds. */
+export const ACTIVE_HOLD_STATUSES = [
   "creating_invoice",
   "awaiting_payment",
   "purchasing",
   "settling",
   "refunding",
+] as const
+
+export const OPEN_HOLD_STATUSES = [
+  ...ACTIVE_HOLD_STATUSES,
   "reconciling",
 ] as const

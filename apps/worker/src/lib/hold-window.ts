@@ -23,6 +23,8 @@ export const MIN_HOLD_DEADLINE_MS = 30_000
 /** Buyer-friendly 5-minute default hold window for instant airtime/data top-ups. */
 export const DEFAULT_HOLD_DEADLINE_MS = 5 * 60 * 1000
 
+const SCHEDULED_DELIVERY_GRACE_MS = 10 * 60_000
+
 export function holdDeadline(
   receivedAt: Date,
   windowMs: number = DEFAULT_HOLD_DEADLINE_MS
@@ -37,4 +39,18 @@ export function holdDeadline(
     )
   }
   return new Date(receivedAt.getTime() + windowMs)
+}
+
+export function receivedDeadline(
+  deliverAt: Date | null,
+  now: Date,
+  windowMs: number = DEFAULT_HOLD_DEADLINE_MS
+): Date {
+  if (deliverAt === null) {
+    return holdDeadline(now, windowMs)
+  }
+  const desired = deliverAt.getTime() + SCHEDULED_DELIVERY_GRACE_MS
+  const safeMax = now.getTime() + MAX_SAFE_HOLD_MS
+  const bounded = Math.max(now.getTime() + 60_000, Math.min(desired, safeMax))
+  return new Date(bounded)
 }

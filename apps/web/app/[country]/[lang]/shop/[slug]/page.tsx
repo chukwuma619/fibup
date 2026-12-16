@@ -17,6 +17,7 @@ import {
   DEFAULT_NGN_PER_CKB,
   getProductBySlug,
   productAvailableIn,
+  productCurrency,
 } from "@/lib/store-catalog"
 
 export const dynamic = "force-dynamic"
@@ -86,8 +87,13 @@ export default async function ShopProductPage({
       usdPerCkb = displayTick.coingeckoUsd
     }
     if (product.backendNetwork) {
+      const nativeCurrency = productCurrency(product)
       initialSavedRecipients = recipients
-        .filter((item) => item.network === product.backendNetwork)
+        .filter(
+          (item) =>
+            item.network === product.backendNetwork &&
+            item.currency === nativeCurrency
+        )
         .map(serializeSavedRecipient)
     }
   } catch {

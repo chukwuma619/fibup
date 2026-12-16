@@ -123,7 +123,7 @@ export function SiteHeader({
                   )}
                 >
                   <BotIcon className="size-3.5" />
-                  402 API
+                  {dict.agents}
                 </Link>
               )}
             </nav>
@@ -225,7 +225,7 @@ export function SiteHeader({
                   : "text-muted-foreground hover:text-foreground"
               )}
             >
-              402 API
+              {dict.agents}
             </Link>
           )}
         </nav>
