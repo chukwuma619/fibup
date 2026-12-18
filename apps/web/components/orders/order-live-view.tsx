@@ -8,6 +8,7 @@ import {
   CheckIcon,
   ClockIcon,
   CopyIcon,
+  ExternalLinkIcon,
   RefreshCwIcon,
   RotateCcwIcon,
   ShieldCheckIcon,
@@ -18,6 +19,12 @@ import {
 import { useLocale } from "@/components/locale-provider"
 import { PreimageVerifier } from "@/components/orders/preimage-verifier"
 import { InvoiceQrCode } from "@/components/orders/qr-code"
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -52,6 +59,27 @@ type OrderLiveViewProps = {
   brand?: string
   serverNowMs: number
 }
+
+const FIBER_TESTNET_PEERS = [
+  {
+    id: "studio-lsp",
+    label: "Studio LSP (Recommended)",
+    multiaddr:
+      "/ip4/89.167.51.39/tcp/8228/p2p/QmbR399QwPLJTfW8QE3LukD1f5aHZENqw6CkaT2AYhZZZS",
+  },
+  {
+    id: "public-node-1",
+    label: "Public node1",
+    multiaddr:
+      "/dns4/bottle.fiber.channel/tcp/8119/p2p/QmXen3eUHhywmutEzydCsW4hXBoeVmdET2FJvMX69XJ1Eo",
+  },
+  {
+    id: "public-node-2",
+    label: "Public node2",
+    multiaddr:
+      "/dns4/bracer.fiber.channel/tcp/8119/p2p/QmbKyzq9qUmymW2Gi8Zq7kKVpPiNA1XUJ6uMvsUC4F3p89",
+  },
+] as const
 
 const TERMINAL_STATUSES = new Set<SerializedOrder["status"]>([
   "delivered",
@@ -505,6 +533,122 @@ export function OrderLiveView({
                   )}
                 </div>
               </div>
+            )}
+
+            {order.invoiceAddress !== null && (
+              <Accordion className="mt-5 bg-muted/20">
+                <AccordionItem value="how-to-pay">
+                  <AccordionTrigger className="py-3 text-xs sm:text-sm">
+                    First time paying on Fiber testnet? How to connect &amp; pay
+                  </AccordionTrigger>
+                  <AccordionContent className="text-xs leading-relaxed text-muted-foreground">
+                    <ol className="list-decimal space-y-2.5 pl-4">
+                      <li>
+                        <span className="font-medium text-foreground">
+                          Get a Fiber testnet wallet:
+                        </span>{" "}
+                        Use{" "}
+                        <a
+                          href="https://getfiberstudio.com"
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-0.5 font-medium text-foreground"
+                        >
+                          Fiber Studio
+                          <ExternalLinkIcon className="size-3" />
+                        </a>{" "}
+                        (recommended Fiber wallet) or run your own{" "}
+                        <code className="font-mono text-foreground">fnn</code>{" "}
+                        testnet node, then claim testnet CKB from the{" "}
+                        <a
+                          href="https://faucet.nervos.org"
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-0.5 font-medium text-foreground"
+                        >
+                          Nervos Pudge Faucet
+                          <ExternalLinkIcon className="size-3" />
+                        </a>
+                        .
+                      </li>
+                      <li>
+                        <span className="font-medium text-foreground">
+                          Open a channel:
+                        </span>{" "}
+                        <span className="font-medium text-foreground">
+                          Fiber Studio
+                        </span>{" "}
+                        connects to{" "}
+                        <span className="font-medium text-foreground">
+                          Studio LSP
+                        </span>{" "}
+                        automatically on startup—open a CKB channel (at least{" "}
+                        <code className="font-mono text-foreground">
+                          100 CKB
+                        </code>{" "}
+                        funding) to{" "}
+                        <span className="font-medium text-foreground">
+                          Studio LSP
+                        </span>{" "}
+                        or{" "}
+                        <span className="font-medium text-foreground">
+                          Public node1 / node2
+                        </span>
+                        . On standalone{" "}
+                        <code className="font-mono text-foreground">fnn</code>,
+                        connect and open a channel with one of these testnet
+                        peers:
+                        <div className="mt-2 flex flex-col gap-2">
+                          {FIBER_TESTNET_PEERS.map((node) => (
+                            <div
+                              key={node.id}
+                              className="flex items-center justify-between gap-2 rounded-xl border bg-background/80 px-3 py-2"
+                            >
+                              <div className="min-w-0">
+                                <div className="text-[11px] font-medium text-foreground">
+                                  {node.label}
+                                </div>
+                                <code className="block font-mono text-[11px] break-all text-muted-foreground">
+                                  {node.multiaddr}
+                                </code>
+                              </div>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                  copyText(node.id, node.multiaddr)
+                                }
+                                className="h-7 shrink-0 rounded-full px-2.5 text-[11px]"
+                              >
+                                {copiedKey === node.id ? (
+                                  <CheckIcon data-icon="inline-start" />
+                                ) : (
+                                  <CopyIcon data-icon="inline-start" />
+                                )}
+                                {copiedKey === node.id ? dict.copied : "Copy"}
+                              </Button>
+                            </div>
+                          ))}
+                        </div>
+                      </li>
+                      <li>
+                        <span className="font-medium text-foreground">
+                          Pay &amp; verify:
+                        </span>{" "}
+                        Paste or scan the hold invoice above and send payment.
+                        Funds stay{" "}
+                        <span className="font-medium text-foreground">
+                          Inflight
+                        </span>{" "}
+                        until delivery completes (or a 20-digit electricity
+                        token is issued), and auto-refund to your wallet if
+                        delivery fails.
+                      </li>
+                    </ol>
+                  </AccordionContent>
+                </AccordionItem>
+              </Accordion>
             )}
           </CardContent>
         </Card>

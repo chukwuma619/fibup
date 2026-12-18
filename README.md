@@ -2,7 +2,7 @@
 
 Pay-on-delivery airtime, data bundles, eSIMs, gift cards, electricity, and cable TV top-ups, paid in CKB over [Fiber Network](https://github.com/nervosnetwork/fiber).
 
-You pay from your own Fiber wallet — [Fiber Studio](https://getfiberstudio.com) and Studio LSP are the recommended pair. Fibup never holds buyer keys.
+You pay from any non-custodial Fiber wallet; **Studio LSP** provides inbound liquidity so Fibup can receive payments. Fibup never holds buyer keys.
 
 ## Live deployment
 
@@ -12,6 +12,8 @@ Fibup is deployed live at **[https://fibup.backr.site](https://fibup.backr.site)
 - **HTTP 402 Agent Inspector:** [https://fibup.backr.site/agents](https://fibup.backr.site/agents)
 - **Family Pay-for-Me Links:** [https://fibup.backr.site/pay](https://fibup.backr.site/pay)
 - **Health & Market APIs:** [`/api/health`](https://fibup.backr.site/api/health), [`/api/market`](https://fibup.backr.site/api/market)
+
+> **Testing on Fiber testnet:** **[Fiber Studio](https://getfiberstudio.com)** is the recommended wallet for testing (or run your own `fnn` node) — fund from the Pudge faucet, open a channel to **Studio LSP** or a public Fiber testnet node, and follow [`docs/testing-guide.md`](./docs/testing-guide.md).
 
 ## How it works
 
@@ -44,7 +46,7 @@ sequenceDiagram
   Worker->>DB: Save invoice_address + encrypted preimage (awaiting_payment)
   Web->>DB: Poll / SSE order updates
   Web-->>Buyer: Hold invoice (copy/QR or demo wallet trigger)
-  Buyer->>Wallet: Pay invoice (Fiber Studio or Demo Buyer via Studio LSP)
+  Buyer->>Wallet: Pay invoice (any Fiber wallet or Demo Buyer via Studio LSP)
   Wallet->>Fnn: HTLC held, wallet shows Inflight
   Fnn-->>Worker: get_invoice status Received
   Worker->>Provider: purchase (only after funds are held & quote valid)
@@ -228,7 +230,7 @@ bun run fnn:info     # query local fnn node info
 Hold-invoice CLI spike (requires a running `fnn` node with inbound liquidity):
 
 ```bash
-bun run hold-spike create    # prints invoice_address; pay it from Fiber Studio
+bun run hold-spike create    # prints invoice_address; pay it from any Fiber wallet
 bun run hold-spike wait
 bun run hold-spike settle    # or `cancel` on a second run to test auto-refund
 ```
@@ -301,13 +303,14 @@ FIBUP_DOMAIN=:80                     # Domain for Caddy when running --profile p
 
 ## Documentation
 
-| Document                                           | Focus                                                                                        |
-| -------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| [`docs/architecture.md`](./docs/architecture.md)   | Web/worker/Postgres trust boundaries, routes, and SSE updates                                |
-| [`docs/state-machine.md`](./docs/state-machine.md) | Dual-track order state machine, worker pass order, hold windows, and `MockProvider` fixtures |
-| [`docs/threat-model.md`](./docs/threat-model.md)   | Money-safety invariants, AES-256-GCM preimages, quote expiry, and idempotent requery         |
-| [`docs/api-402.md`](./docs/api-402.md)             | HTTP `402 Payment Required` agent API specification and `curl` quickstart                    |
+| Document                                           | Focus                                                                                              |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| [`docs/testing-guide.md`](./docs/testing-guide.md) | Step-by-step buyer and judge guide for paying on Fiber testnet (Fiber Studio recommended or `fnn`) |
+| [`docs/architecture.md`](./docs/architecture.md)   | Web/worker/Postgres trust boundaries, routes, and SSE updates                                      |
+| [`docs/state-machine.md`](./docs/state-machine.md) | Dual-track order state machine, worker pass order, hold windows, and `MockProvider` fixtures       |
+| [`docs/threat-model.md`](./docs/threat-model.md)   | Money-safety invariants, AES-256-GCM preimages, quote expiry, and idempotent requery               |
+| [`docs/api-402.md`](./docs/api-402.md)             | HTTP `402 Payment Required` agent API specification and `curl` quickstart                          |
 
 ## Acknowledgments
 
-Built on [Fiber Network](https://github.com/nervosnetwork/fiber) (`fnn`), with [Fiber Studio](https://getfiberstudio.com) and Studio LSP as the recommended buyer wallet and LSP pair.
+Built on [Fiber Network](https://github.com/nervosnetwork/fiber) (`fnn`), using Studio LSP as our inbound liquidity provider.
