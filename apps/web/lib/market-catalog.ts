@@ -6,7 +6,7 @@ import {
 import type { Network, Product } from "@workspace/providers/types"
 
 import type { CountryCode, CurrencyCode } from "./markets"
-import type { ProductPlan, StoreProduct } from "./store-catalog"
+import type { ProductPlan, StoreProduct } from "./catalog-index"
 
 type TelcoInput = {
   slug: string
@@ -412,77 +412,4 @@ export const EXTRA_STORE_PRODUCTS: readonly StoreProduct[] = [
   }),
 ]
 
-const GH_PREFIXES: Record<string, string> = {
-  "024": "mtn-ghana",
-  "025": "mtn-ghana",
-  "053": "mtn-ghana",
-  "054": "mtn-ghana",
-  "055": "mtn-ghana",
-  "059": "mtn-ghana",
-  "020": "telecel-ghana",
-  "050": "telecel-ghana",
-  "026": "airteltigo-ghana",
-  "027": "airteltigo-ghana",
-  "056": "airteltigo-ghana",
-  "057": "airteltigo-ghana",
-}
-
-const KE_SAFARICOM = new Set(["010", "011", "070", "071", "072", "074", "079"])
-const KE_AIRTEL = new Set(["073", "075", "078"])
-
-export function localPhoneDigits(country: CountryCode, raw: string): string {
-  let digits = raw.replace(/\D/g, "")
-  if (country === "gh" && digits.startsWith("233") && digits.length >= 12) {
-    digits = `0${digits.slice(3)}`
-  }
-  if (country === "ke" && digits.startsWith("254") && digits.length >= 12) {
-    digits = `0${digits.slice(3)}`
-  }
-  if (country === "gb" && digits.startsWith("44") && digits.length >= 12) {
-    digits = `0${digits.slice(2)}`
-  }
-  if (country === "fr" && digits.startsWith("33") && digits.length >= 11) {
-    digits = `0${digits.slice(2)}`
-  }
-  if (
-    (country === "gh" ||
-      country === "ke" ||
-      country === "gb" ||
-      country === "fr") &&
-    digits.length === 9 &&
-    !digits.startsWith("0")
-  ) {
-    digits = `0${digits}`
-  }
-  return digits.slice(0, 16)
-}
-
-/** Carrier slug for a typed number. Nigeria keeps its own prefix table. */
-export function carrierSlugForPhone(
-  country: CountryCode,
-  raw: string
-): string | null {
-  if (country === "ng") return null
-  const digits = localPhoneDigits(country, raw)
-  if (digits.length < 3) return null
-  switch (country) {
-    case "gh": {
-      if (digits.length < 10) return null
-      return GH_PREFIXES[digits.slice(0, 3)] ?? null
-    }
-    case "ke": {
-      if (digits.length < 10) return null
-      const prefix = digits.slice(0, 3)
-      if (KE_SAFARICOM.has(prefix)) return "safaricom"
-      if (KE_AIRTEL.has(prefix)) return "airtel-kenya"
-      return null
-    }
-    case "gb":
-    case "fr":
-      return null
-    default: {
-      const unreachable: never = country
-      return unreachable
-    }
-  }
-}
+export { carrierSlugForPhone, localPhoneDigits } from "./catalog-index"

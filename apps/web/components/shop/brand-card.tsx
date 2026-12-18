@@ -5,7 +5,7 @@ import Link from "next/link"
 import { ArrowUpRightIcon } from "lucide-react"
 
 import { useLocale } from "@/components/locale-provider"
-import { priceRangeLabel, type StoreProduct } from "@/lib/store-catalog"
+import { priceRangeLabel, type StoreProduct } from "@/lib/catalog-index"
 
 export function BrandCard({ product }: { product: StoreProduct }) {
   const { href, lang, currency } = useLocale()

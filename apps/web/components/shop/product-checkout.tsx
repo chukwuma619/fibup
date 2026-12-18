@@ -52,8 +52,19 @@ import { Separator } from "@/components/ui/separator"
 import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import {
+  STORE_CATEGORIES,
+  calculateQuote,
+  detectCarrierSummary,
+  dialCode,
+  localPhoneDigits,
+  normalizeNigerianPhoneDigits,
+  phoneIsValid,
+  phonePlaceholder,
+  productCurrency,
+  type StoreProduct,
+} from "@/lib/catalog-index"
 import { fill } from "@/lib/i18n/labels"
-import { localPhoneDigits } from "@/lib/market-catalog"
 import {
   convertMoney,
   formatMoney,
@@ -63,19 +74,6 @@ import {
   type LiveRates,
 } from "@/lib/markets"
 import type { SerializedSavedRecipient } from "@/lib/serialize"
-import {
-  STORE_CATEGORIES,
-  STORE_PRODUCTS,
-  calculateQuote,
-  detectCarrier,
-  dialCode,
-  normalizeNigerianPhoneDigits,
-  phoneIsValid,
-  phonePlaceholder,
-  productAvailableIn,
-  productCurrency,
-  type StoreProduct,
-} from "@/lib/store-catalog"
 import { cn } from "@/lib/utils"
 
 export type ProductPrefill = {
@@ -101,11 +99,13 @@ const SANDBOX_TEST_NUMBERS = new Set<string>([
 
 export function ProductCheckout({
   product,
+  siblingProducts,
   rates,
   prefill,
   initialSavedRecipients,
 }: {
   product: StoreProduct
+  siblingProducts: StoreProduct[]
   rates: LiveRates
   prefill: ProductPrefill
   initialSavedRecipients: SerializedSavedRecipient[]
@@ -202,17 +202,6 @@ export function ProductCheckout({
             : (STORE_CATEGORIES.find((c) => c.id === product.category)?.label ??
               "Store")
 
-  const siblingProducts = useMemo(
-    () =>
-      STORE_PRODUCTS.filter(
-        (item) =>
-          productAvailableIn(item, country) &&
-          item.category === product.category &&
-          item.slug !== product.slug
-      ).slice(0, 4),
-    [country, product.category, product.slug]
-  )
-
   const detectedCarrier = useMemo(() => {
     if (product.subCategory !== "telco") return null
     const trimmed = recipient.trim()
@@ -223,7 +212,7 @@ export function ProductCheckout({
     ) {
       return null
     }
-    return detectCarrier(country, recipient)
+    return detectCarrierSummary(country, recipient)
   }, [country, product.subCategory, recipient])
 
   const carrierMismatch =

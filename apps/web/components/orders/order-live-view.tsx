@@ -49,7 +49,7 @@ import type { SerializedOrder } from "@/lib/serialize"
 import {
   brandLabelForOrder,
   resolveMarketRouteForOrder,
-} from "@/lib/store-catalog"
+} from "@/lib/catalog-index"
 import { cn } from "@/lib/utils"
 
 type OrderLiveViewProps = {

@@ -34,7 +34,7 @@ import {
   brandLabelForOrder,
   productDisplayName,
   resolveMarketRouteForOrder,
-} from "@/lib/store-catalog"
+} from "@/lib/catalog-index"
 import { cn } from "@/lib/utils"
 
 function statusBadgeVariant(

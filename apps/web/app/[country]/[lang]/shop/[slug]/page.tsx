@@ -15,6 +15,7 @@ import {
 import { getServerSession } from "@/lib/session"
 import {
   DEFAULT_NGN_PER_CKB,
+  STORE_PRODUCTS,
   getProductBySlug,
   productAvailableIn,
   productCurrency,
@@ -94,9 +95,17 @@ export default async function ShopProductPage({
     // Database may not be running in frontend-only mode; keep defaults.
   }
 
+  const siblingProducts = STORE_PRODUCTS.filter(
+    (item) =>
+      productAvailableIn(item, country) &&
+      item.category === product.category &&
+      item.slug !== product.slug
+  ).slice(0, 4)
+
   return (
     <ProductCheckout
       product={product}
+      siblingProducts={siblingProducts}
       rates={rates}
       prefill={query}
       initialSavedRecipients={initialSavedRecipients}

@@ -32,7 +32,7 @@ import {
   type CurrencyCode,
   type LanguageCode,
 } from "@/lib/markets"
-import { getProductBySlug, productAvailableIn } from "@/lib/store-catalog"
+import { isSlugAvailableInCountry } from "@/lib/catalog-index"
 
 import { useLocale } from "./locale-provider"
 
@@ -71,11 +71,8 @@ function LocalePreferencesInner() {
     const suffix = query ? `?${query}` : ""
     const shopMatch = /^\/shop\/([^/?#]+)/.exec(restPath)
     const slug = shopMatch?.[1]
-    if (slug) {
-      const product = getProductBySlug(slug)
-      if (!product || !productAvailableIn(product, draftCountry)) {
-        return localePath(draftCountry, draftLang, "/")
-      }
+    if (slug && !isSlugAvailableInCountry(slug, draftCountry)) {
+      return localePath(draftCountry, draftLang, "/")
     }
     return localePath(draftCountry, draftLang, `${restPath || "/"}${suffix}`)
   }, [draftCountry, draftLang, restPath, searchParams])

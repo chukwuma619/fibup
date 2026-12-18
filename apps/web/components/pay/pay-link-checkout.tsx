@@ -28,7 +28,7 @@ import {
   type PublicPayRequestOrderSummary,
   type SerializedPayRequest,
 } from "@/lib/serialize"
-import { brandLabelForOrder, productDisplayName } from "@/lib/store-catalog"
+import { brandLabelForOrder, productDisplayName } from "@/lib/catalog-index"
 
 export function PayLinkCheckout({
   payRequest,
