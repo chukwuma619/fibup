@@ -16,6 +16,7 @@ import {
   XIcon,
 } from "lucide-react"
 
+import { useDeveloperMode } from "@/components/developer-mode-provider"
 import { useLocale } from "@/components/locale-provider"
 import { PreimageVerifier } from "@/components/orders/preimage-verifier"
 import { InvoiceQrCode } from "@/components/orders/qr-code"
@@ -95,6 +96,7 @@ export function OrderLiveView({
   serverNowMs,
 }: OrderLiveViewProps) {
   const { country, dict, href, lang } = useLocale()
+  const { enabled: devMode } = useDeveloperMode()
   const [order, setOrder] = useState<SerializedOrder>(initialOrder)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
   const [demoBusy, setDemoBusy] = useState(false)
@@ -251,7 +253,7 @@ export function OrderLiveView({
     return href(`/?${params.toString()}`)
   }, [country, href, lang, order])
 
-  const statusMeta = describeOrderStatus(order, dict)
+  const statusMeta = describeOrderStatus(order, dict, devMode)
   const showInvoiceCard =
     order.status === "creating_invoice" ||
     (order.status === "awaiting_payment" && order.fiberStatus !== "Received")
@@ -654,58 +656,254 @@ export function OrderLiveView({
         </Card>
       )}
 
-      {/* Dual-Track Live Timeline */}
-      <div className="grid gap-4 md:grid-cols-2">
+      {devMode ? (
+        <>
+          {/* Dual-Track Live Timeline (Developer Mode) */}
+          <div className="grid gap-4 md:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="font-heading text-base font-medium">
+                    Fiber Hold Invoice
+                  </h2>
+                  <Badge variant="outline">
+                    {order.fiberStatus ?? order.status}
+                  </Badge>
+                </div>
+                <CardDescription>
+                  HTLC funds move only after provider delivery confirmation.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-col">
+                <TrackStep
+                  done={order.invoiceAddress !== null}
+                  active={order.status === "creating_invoice"}
+                  title="1. Hold invoice created"
+                  detail={
+                    order.paymentHash
+                      ? `Payment hash ${order.paymentHash.slice(0, 14)}…`
+                      : "Generating invoice on Fibup's Fiber node…"
+                  }
+                />
+                <TrackStep
+                  done={
+                    order.receivedAt !== null ||
+                    order.fiberStatus === "Received" ||
+                    order.fiberStatus === "Paid"
+                  }
+                  active={
+                    order.status === "awaiting_payment" &&
+                    order.fiberStatus !== "Received"
+                  }
+                  title="2. Payment held in flight (HTLC)"
+                  detail={
+                    order.receivedAt !== null &&
+                    (order.fiberStatus === "Cancelled" ||
+                      order.fiberStatus === "Expired")
+                      ? "Hold released cleanly; funds returned to buyer."
+                      : order.fiberStatus === "Received"
+                        ? "Wallet shows Inflight — funds are locked safely without settling."
+                        : order.fiberStatus === "Paid"
+                          ? "Held HTLC settled with revealed preimage."
+                          : order.fiberStatus === "Cancelled" ||
+                              order.fiberStatus === "Expired" ||
+                              order.status === "expired"
+                            ? "Invoice closed before payment; no funds taken."
+                            : "Waiting for incoming Fiber HTLC."
+                  }
+                />
+                <TrackStep
+                  isLast
+                  done={
+                    order.status === "delivered" ||
+                    order.status === "refunded" ||
+                    order.status === "expired" ||
+                    (order.status === "reconciling" &&
+                      order.fiberStatus === "Paid")
+                  }
+                  active={
+                    order.status === "settling" ||
+                    order.status === "refunding" ||
+                    order.status === "reconciling"
+                  }
+                  destructive={
+                    order.status === "refunding" ||
+                    order.status === "refunded" ||
+                    (order.status === "reconciling" &&
+                      order.providerStatus === "failed")
+                  }
+                  title={
+                    order.status === "expired"
+                      ? "3. Quote expired (no payment)"
+                      : order.status === "refunding" ||
+                          order.status === "refunded"
+                        ? "3. Cancelled & refunded automatically"
+                        : order.status === "reconciling"
+                          ? "3. Payment captured"
+                          : "3. Settled via preimage reveal"
+                  }
+                  detail={
+                    order.status === "delivered"
+                      ? "Preimage revealed on Fiber; invoice Paid."
+                      : order.status === "expired"
+                        ? "Quote expired before payment arrived; no funds captured."
+                        : order.status === "reconciling" &&
+                            order.providerStatus === "failed"
+                          ? "Invoice Paid. Delivery failed afterward — Fibup will reconcile this from its float."
+                          : order.status === "reconciling"
+                            ? "Invoice Paid while the provider is still confirming delivery."
+                            : order.status === "refunded"
+                              ? "Invoice cancelled; held CKB failed back to buyer wallet."
+                              : order.status === "refunding"
+                                ? "Cancelling hold invoice on Fiber node…"
+                                : "Waiting for provider outcome before settling."
+                  }
+                />
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="font-heading text-base font-medium">
+                    Delivery Status
+                  </h2>
+                  <Badge variant="outline">
+                    {formatProviderStatus(order.providerStatus)}
+                  </Badge>
+                </div>
+                <CardDescription>
+                  Attempted strictly after Fiber holds your incoming HTLC.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-col">
+                <TrackStep
+                  done={order.providerStatus !== "waiting"}
+                  active={
+                    order.providerStatus === "waiting" &&
+                    order.fiberStatus === "Received"
+                  }
+                  title="1. Triggered on HTLC hold"
+                  detail={`Simulated fulfillment${order.attemptCount > 0 ? ` · attempts: ${order.attemptCount}` : ""}`}
+                />
+                <TrackStep
+                  done={
+                    order.providerStatus === "delivered" ||
+                    order.providerStatus === "failed" ||
+                    order.status === "expired"
+                  }
+                  active={
+                    order.providerStatus === "purchasing" ||
+                    order.providerStatus === "pending"
+                  }
+                  title="2. Provider processing"
+                  detail={
+                    order.status === "expired"
+                      ? "Skipped — quote expired before payment."
+                      : order.providerStatus === "delivered"
+                        ? "Provider accepted and fulfilled the top-up."
+                        : order.providerStatus === "failed"
+                          ? "Provider rejected the top-up or timed out."
+                          : order.providerStatus === "pending" &&
+                              order.status === "reconciling"
+                            ? "Payment captured. Still requerying the same request id."
+                            : order.providerStatus === "pending"
+                              ? "Requerying idempotent requestId before hold deadline."
+                              : order.providerStatus === "purchasing"
+                                ? "Submitting the simulated top-up…"
+                                : "Waiting for held HTLC."
+                  }
+                />
+                <TrackStep
+                  isLast
+                  done={
+                    order.providerStatus === "delivered" ||
+                    order.providerStatus === "failed" ||
+                    order.status === "expired"
+                  }
+                  active={false}
+                  destructive={order.providerStatus === "failed"}
+                  title={
+                    order.status === "expired"
+                      ? "3. Expired before fulfillment"
+                      : order.providerStatus === "failed" &&
+                          order.status === "reconciling"
+                        ? "3. Provider failed after capture"
+                        : order.providerStatus === "failed"
+                          ? "3. Delivery failed — refund triggered"
+                          : order.providerStatus === "delivered"
+                            ? "3. Delivery confirmed"
+                            : "3. Waiting for provider confirmation"
+                  }
+                  detail={
+                    order.status === "expired"
+                      ? "No provider request was placed."
+                      : order.providerRef
+                        ? `Provider reference: ${order.providerRef}`
+                        : (order.lastError ?? "Pending provider confirmation.")
+                  }
+                />
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Preimage Cryptographic Verifier (once delivered, Developer Mode only) */}
+          {(order.status === "delivered" || order.status === "reconciling") &&
+            order.revealedPreimage &&
+            order.paymentHash && (
+              <PreimageVerifier
+                expectedPaymentHash={order.paymentHash}
+                revealedPreimage={order.revealedPreimage}
+                hashAlgorithm={order.hashAlgorithm}
+              />
+            )}
+        </>
+      ) : (
+        /* Plain-Language Consumer Order Progress */
         <Card>
           <CardHeader>
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-heading text-base font-medium">
-                Fiber Hold Invoice
+                Order Progress
               </h2>
-              <Badge variant="outline">
-                {order.fiberStatus ?? order.status}
-              </Badge>
+              <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
             </div>
             <CardDescription>
-              HTLC funds move only after provider delivery confirmation.
+              Your payment stays protected until your order is delivered.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col">
             <TrackStep
               done={order.invoiceAddress !== null}
               active={order.status === "creating_invoice"}
-              title="1. Hold invoice created"
+              title="1. Order created"
               detail={
-                order.paymentHash
-                  ? `Payment hash ${order.paymentHash.slice(0, 14)}…`
-                  : "Generating invoice on Fibup's Fiber node…"
+                order.invoiceAddress !== null
+                  ? "Your payment invoice is ready."
+                  : "Preparing your payment invoice…"
               }
             />
             <TrackStep
               done={
                 order.receivedAt !== null ||
                 order.fiberStatus === "Received" ||
-                order.fiberStatus === "Paid"
+                order.fiberStatus === "Paid" ||
+                order.status === "delivered" ||
+                order.status === "refunded"
               }
               active={
                 order.status === "awaiting_payment" &&
                 order.fiberStatus !== "Received"
               }
-              title="2. Payment held in flight (HTLC)"
+              title="2. Payment received"
               detail={
-                order.receivedAt !== null &&
-                (order.fiberStatus === "Cancelled" ||
-                  order.fiberStatus === "Expired")
-                  ? "Hold released cleanly; funds returned to buyer."
+                order.fiberStatus === "Paid" || order.status === "delivered"
+                  ? "Payment confirmed."
                   : order.fiberStatus === "Received"
-                    ? "Wallet shows Inflight — funds are locked safely without settling."
-                    : order.fiberStatus === "Paid"
-                      ? "Held HTLC settled with revealed preimage."
-                      : order.fiberStatus === "Cancelled" ||
-                          order.fiberStatus === "Expired" ||
-                          order.status === "expired"
-                        ? "Invoice closed before payment; no funds taken."
-                        : "Waiting for incoming Fiber HTLC."
+                    ? "Payment received and protected while we complete delivery."
+                    : order.status === "refunded" || order.status === "expired"
+                      ? "No payment was charged."
+                      : "Waiting for your payment."
               }
             />
             <TrackStep
@@ -714,12 +912,15 @@ export function OrderLiveView({
                 order.status === "delivered" ||
                 order.status === "refunded" ||
                 order.status === "expired" ||
-                (order.status === "reconciling" && order.fiberStatus === "Paid")
+                (order.status === "reconciling" &&
+                  order.providerStatus === "failed")
               }
               active={
+                order.status === "purchasing" ||
                 order.status === "settling" ||
                 order.status === "refunding" ||
-                order.status === "reconciling"
+                (order.status === "reconciling" &&
+                  order.providerStatus !== "failed")
               }
               destructive={
                 order.status === "refunding" ||
@@ -728,129 +929,39 @@ export function OrderLiveView({
                   order.providerStatus === "failed")
               }
               title={
-                order.status === "expired"
-                  ? "3. Quote expired (no payment)"
+                order.status === "delivered"
+                  ? "3. Delivered"
                   : order.status === "refunding" || order.status === "refunded"
-                    ? "3. Cancelled & refunded automatically"
-                    : order.status === "reconciling"
-                      ? "3. Payment captured"
-                      : "3. Settled via preimage reveal"
+                    ? "3. Automatically refunded"
+                    : order.status === "expired"
+                      ? "3. Order expired"
+                      : order.status === "reconciling" &&
+                          order.providerStatus === "failed"
+                        ? "3. Follow-up required"
+                        : "3. Delivering your order"
               }
               detail={
                 order.status === "delivered"
-                  ? "Preimage revealed on Fiber; invoice Paid."
-                  : order.status === "expired"
-                    ? "Quote expired before payment arrived; no funds captured."
-                    : order.status === "reconciling" &&
-                        order.providerStatus === "failed"
-                      ? "Invoice Paid. Delivery failed afterward — Fibup will reconcile this from its float."
-                      : order.status === "reconciling"
-                        ? "Invoice Paid while the provider is still confirming delivery."
-                        : order.status === "refunded"
-                          ? "Invoice cancelled; held CKB failed back to buyer wallet."
-                          : order.status === "refunding"
-                            ? "Cancelling hold invoice on Fiber node…"
-                            : "Waiting for provider outcome before settling."
+                  ? "Your order has been delivered successfully."
+                  : order.status === "refunded"
+                    ? "Delivery could not be completed, so your payment was automatically returned."
+                    : order.status === "refunding"
+                      ? "Delivery could not be completed — returning your payment automatically."
+                      : order.status === "expired"
+                        ? "The payment window expired before payment arrived."
+                        : order.status === "reconciling" &&
+                            order.providerStatus === "failed"
+                          ? "Payment was received, but delivery needs follow-up from our support team."
+                          : order.status === "purchasing" ||
+                              order.status === "settling" ||
+                              order.status === "reconciling"
+                            ? "Sending your order now…"
+                            : "Starts automatically as soon as payment is received."
               }
             />
           </CardContent>
         </Card>
-
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="font-heading text-base font-medium">
-                Delivery Status
-              </h2>
-              <Badge variant="outline">
-                {formatProviderStatus(order.providerStatus)}
-              </Badge>
-            </div>
-            <CardDescription>
-              Attempted strictly after Fiber holds your incoming HTLC.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col">
-            <TrackStep
-              done={order.providerStatus !== "waiting"}
-              active={
-                order.providerStatus === "waiting" &&
-                order.fiberStatus === "Received"
-              }
-              title="1. Triggered on HTLC hold"
-              detail={`Simulated fulfillment${order.attemptCount > 0 ? ` · attempts: ${order.attemptCount}` : ""}`}
-            />
-            <TrackStep
-              done={
-                order.providerStatus === "delivered" ||
-                order.providerStatus === "failed" ||
-                order.status === "expired"
-              }
-              active={
-                order.providerStatus === "purchasing" ||
-                order.providerStatus === "pending"
-              }
-              title="2. Provider processing"
-              detail={
-                order.status === "expired"
-                  ? "Skipped — quote expired before payment."
-                  : order.providerStatus === "delivered"
-                    ? "Provider accepted and fulfilled the top-up."
-                    : order.providerStatus === "failed"
-                      ? "Provider rejected the top-up or timed out."
-                      : order.providerStatus === "pending" &&
-                          order.status === "reconciling"
-                        ? "Payment captured. Still requerying the same request id."
-                        : order.providerStatus === "pending"
-                          ? "Requerying idempotent requestId before hold deadline."
-                          : order.providerStatus === "purchasing"
-                            ? "Submitting the simulated top-up…"
-                            : "Waiting for held HTLC."
-              }
-            />
-            <TrackStep
-              isLast
-              done={
-                order.providerStatus === "delivered" ||
-                order.providerStatus === "failed" ||
-                order.status === "expired"
-              }
-              active={false}
-              destructive={order.providerStatus === "failed"}
-              title={
-                order.status === "expired"
-                  ? "3. Expired before fulfillment"
-                  : order.providerStatus === "failed" &&
-                      order.status === "reconciling"
-                    ? "3. Provider failed after capture"
-                    : order.providerStatus === "failed"
-                      ? "3. Delivery failed — refund triggered"
-                      : order.providerStatus === "delivered"
-                        ? "3. Delivery confirmed"
-                        : "3. Waiting for provider confirmation"
-              }
-              detail={
-                order.status === "expired"
-                  ? "No provider request was placed."
-                  : order.providerRef
-                    ? `Provider reference: ${order.providerRef}`
-                    : (order.lastError ?? "Pending provider confirmation.")
-              }
-            />
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Preimage Cryptographic Verifier (once delivered) */}
-      {(order.status === "delivered" || order.status === "reconciling") &&
-        order.revealedPreimage &&
-        order.paymentHash && (
-          <PreimageVerifier
-            expectedPaymentHash={order.paymentHash}
-            revealedPreimage={order.revealedPreimage}
-            hashAlgorithm={order.hashAlgorithm}
-          />
-        )}
+      )}
 
       {/* Refund / Expired Notice & Actions */}
       {(order.status === "refunded" || order.status === "expired") && (
@@ -980,7 +1091,8 @@ function TrackStep({
 
 function describeOrderStatus(
   order: SerializedOrder,
-  dict: Dictionary
+  dict: Dictionary,
+  devMode: boolean
 ): {
   label: string
   headline: string
@@ -1033,7 +1145,9 @@ function describeOrderStatus(
       return {
         label: dict.statusDelivered,
         headline: "Top-up delivered and settled!",
-        detail: "Check the cryptographic receipt proof below.",
+        detail: devMode
+          ? "Check the cryptographic receipt proof below."
+          : "Your order has been delivered successfully.",
         variant: "default",
       }
     case "reconciling":

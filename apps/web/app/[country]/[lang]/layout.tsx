@@ -9,6 +9,7 @@ import "../../globals.css"
 import { AppProviders } from "@/components/app-providers"
 import { SessionBootstrap } from "@/components/auth/session-bootstrap"
 import { FibupLogo } from "@/components/brand-logo"
+import { DeveloperModeFooterToggle } from "@/components/developer-mode-provider"
 import { LocaleProvider } from "@/components/locale-provider"
 import { SiteHeader } from "@/components/site-header"
 import { getDictionary } from "@/lib/i18n"
@@ -189,6 +190,7 @@ export default async function RootLayout({
                     >
                       {dict.agents}
                     </Link>
+                    <DeveloperModeFooterToggle />
                   </div>
                 </div>
 

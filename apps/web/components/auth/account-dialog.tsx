@@ -7,9 +7,11 @@ import {
   KeyRoundIcon,
   LogOutIcon,
   SparklesIcon,
+  TerminalIcon,
   UserIcon,
 } from "lucide-react"
 
+import { useDeveloperMode } from "@/components/developer-mode-provider"
 import { useLocale } from "@/components/locale-provider"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -34,9 +36,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { toast } from "@/components/ui/toast"
 import { authClient } from "@/lib/auth-client"
 import type { ServerUser } from "@/lib/session"
+import { cn } from "@/lib/utils"
 
 export function AccountDialog({ user }: { user: ServerUser | null }) {
   const router = useRouter()
+  const { enabled: devMode, toggle: toggleDevMode } = useDeveloperMode()
   const { dict } = useLocale()
   const [open, setOpen] = useState(false)
   const [name, setName] = useState("")
@@ -386,6 +390,13 @@ export function AccountDialog({ user }: { user: ServerUser | null }) {
                 </Button>
               </div>
             </TabsContent>
+
+            <Separator className="my-4" />
+
+            <DeveloperModeSwitchRow
+              enabled={devMode}
+              onToggle={toggleDevMode}
+            />
           </Tabs>
         ) : (
           <div className="flex flex-col gap-4">
@@ -409,35 +420,42 @@ export function AccountDialog({ user }: { user: ServerUser | null }) {
               </Button>
             </div>
 
-            <form onSubmit={handleSavePubkey}>
-              <FieldGroup>
-                <Field>
-                  <FieldLabel htmlFor="fibup-pubkey">
-                    Fiber Node Pubkey (optional)
-                  </FieldLabel>
-                  <Input
-                    id="fibup-pubkey"
-                    placeholder="02... or 03... (66 hex chars)"
-                    className="h-10 rounded-xl font-mono text-xs"
-                    value={fiberPubkey}
-                    onChange={(e) => setFiberPubkey(e.target.value)}
-                  />
-                  <FieldDescription>
-                    Saved on your profile for upcoming keysend cashback and
-                    agent payouts (roadmap).
-                  </FieldDescription>
-                </Field>
-                <Button
-                  type="submit"
-                  variant="secondary"
-                  size="sm"
-                  disabled={busy}
-                  className="fibup-press rounded-full px-4"
-                >
-                  Save Pubkey
-                </Button>
-              </FieldGroup>
-            </form>
+            <DeveloperModeSwitchRow
+              enabled={devMode}
+              onToggle={toggleDevMode}
+            />
+
+            {devMode && (
+              <form onSubmit={handleSavePubkey}>
+                <FieldGroup>
+                  <Field>
+                    <FieldLabel htmlFor="fibup-pubkey">
+                      Fiber Node Pubkey (optional)
+                    </FieldLabel>
+                    <Input
+                      id="fibup-pubkey"
+                      placeholder="02... or 03... (66 hex chars)"
+                      className="h-10 rounded-xl font-mono text-xs"
+                      value={fiberPubkey}
+                      onChange={(e) => setFiberPubkey(e.target.value)}
+                    />
+                    <FieldDescription>
+                      Saved on your profile for upcoming keysend cashback and
+                      agent payouts (roadmap).
+                    </FieldDescription>
+                  </Field>
+                  <Button
+                    type="submit"
+                    variant="secondary"
+                    size="sm"
+                    disabled={busy}
+                    className="fibup-press rounded-full px-4"
+                  >
+                    Save Pubkey
+                  </Button>
+                </FieldGroup>
+              </form>
+            )}
 
             <Separator />
 
@@ -456,5 +474,47 @@ export function AccountDialog({ user }: { user: ServerUser | null }) {
         )}
       </DialogContent>
     </Dialog>
+  )
+}
+
+function DeveloperModeSwitchRow({
+  enabled,
+  onToggle,
+}: {
+  enabled: boolean
+  onToggle: () => void
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-2xl border bg-muted/35 p-3.5">
+      <div className="flex items-start gap-2.5">
+        <TerminalIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+        <div className="flex flex-col gap-0.5">
+          <span className="text-xs font-medium">Developer Mode</span>
+          <span className="text-xs text-muted-foreground">
+            Show 402 API, sandbox controls, and protocol tools
+          </span>
+        </div>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={enabled}
+        aria-label="Toggle Developer Mode"
+        onClick={onToggle}
+        className={cn(
+          "relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+          enabled
+            ? "border-primary bg-primary"
+            : "border-border bg-muted-foreground/25"
+        )}
+      >
+        <span
+          className={cn(
+            "pointer-events-none block size-4 rounded-full bg-background shadow-xs transition-transform",
+            enabled ? "translate-x-5.5" : "translate-x-0.5"
+          )}
+        />
+      </button>
+    </div>
   )
 }
