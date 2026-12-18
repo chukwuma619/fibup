@@ -220,6 +220,9 @@ export const orders = pgTable(
       table.demoPayRequestedAt
     ),
     index("orders_status_created_at_idx").on(table.status, table.createdAt),
+    index("orders_awaiting_payment_due_idx")
+      .on(table.createdAt)
+      .where(sql`${table.status} = 'awaiting_payment'`),
     index("orders_status_next_check_at_idx").on(
       table.status,
       table.nextCheckAt

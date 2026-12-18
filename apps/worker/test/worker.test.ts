@@ -7,7 +7,7 @@ import {
   test,
 } from "bun:test"
 
-import { user } from "@workspace/db/schema"
+import { orders, user } from "@workspace/db/schema"
 import type { TestDatabase } from "@workspace/db/testing"
 import { getDb } from "@workspace/db/web"
 import {
@@ -16,6 +16,7 @@ import {
   decryptOrderPreimage,
   decryptPreimage,
   getWorkerOrder,
+  insertPriceTick,
   recordFiberStatus,
   storePreimage,
 } from "@workspace/db/worker"
@@ -701,6 +702,170 @@ describe("worker money-safety", () => {
     ).rejects.toThrow(/3 open payments/)
   })
 
+  test("skips getInvoice RPCs for held scheduled orders until deliverAt", async () => {
+    const deliverAt = new Date(QUOTED_AT.getTime() + 45 * 60_000)
+    const scheduled = await placeOrder("08011111111", QUOTED_AT, "mock", {
+      deliverAt,
+    })
+    const node = new FiberNode()
+    let now = QUOTED_AT
+    const provider = new RecordingProvider(new MockProvider(() => now))
+
+    await runOnce({
+      appSecret: APP_SECRET,
+      fiber: node.client(),
+      providers: { mock: provider },
+      now,
+    })
+    const open = await getWorkerOrder(scheduled.id)
+    node.setStatus(open!.paymentHash!, "Received")
+
+    const spy = countingFiber(node)
+
+    // First poll observes Received and holds without purchasing.
+    now = new Date(QUOTED_AT.getTime() + 2_000)
+    const observed = await runOnce({
+      appSecret: APP_SECRET,
+      fiber: spy.client,
+      providers: { mock: provider },
+      now,
+    })
+    expect(spy.getInvoiceHashes).toEqual([open!.paymentHash!])
+    expect(observed.purchased).toBe(0)
+    expect(observed.refunded).toBe(0)
+    const held = await getWorkerOrder(scheduled.id)
+    expect(held?.status).toBe("awaiting_payment")
+    expect(held?.fiberStatus).toBe("Received")
+
+    // 10 subsequent 2-second ticks before deliverAt issue zero getInvoice RPCs.
+    spy.reset()
+    for (let tick = 1; tick <= 10; tick += 1) {
+      now = new Date(QUOTED_AT.getTime() + (tick + 1) * 2_000)
+      const idle = await runOnce({
+        appSecret: APP_SECRET,
+        fiber: spy.client,
+        providers: { mock: provider },
+        now,
+      })
+      expect(idle.purchased).toBe(0)
+      expect(idle.refunded).toBe(0)
+    }
+    expect(spy.getInvoiceHashes).toEqual([])
+    expect(provider.purchases).toEqual([])
+
+    // Reaching deliverAt verifies getInvoice once in watch before buyOrder, then once in settleOrder to confirm Paid.
+    now = deliverAt
+    const atSchedule = await runOnce({
+      appSecret: APP_SECRET,
+      fiber: spy.client,
+      providers: { mock: provider },
+      now,
+    })
+    expect(spy.getInvoiceHashes).toEqual([
+      open!.paymentHash!,
+      open!.paymentHash!,
+    ])
+    expect(atSchedule.purchased).toBe(1)
+    expect(atSchedule.settled).toBe(1)
+    expect(atSchedule.refunded).toBe(0)
+    expect(provider.purchases).toHaveLength(1)
+    expect((await getWorkerOrder(scheduled.id))?.status).toBe("delivered")
+  })
+
+  test("does not let 100 older held scheduled orders starve a 101st paid instant order", async () => {
+    const node = new FiberNode()
+    let now = QUOTED_AT
+    const provider = new RecordingProvider(new MockProvider(() => now))
+
+    await getDb().insert(user).values({
+      id: "scheduled-payer",
+      name: "Scheduled Payer",
+      email: "scheduled@example.com",
+    })
+    const tick = await insertPriceTick({
+      coingeckoUsd: 20,
+      coingeckoNgn: 2000,
+      binanceCkbUsdt: 21,
+      fetchedAt: new Date(QUOTED_AT.getTime() - 1_000),
+    })
+
+    const deliverAt = new Date(QUOTED_AT.getTime() + 45 * 60_000)
+    const holdDeadlineAt = new Date(QUOTED_AT.getTime() + 55 * 60_000)
+    const quoteExpiresAt = new Date(QUOTED_AT.getTime() + QUOTE_TTL_MS)
+
+    const scheduledRows = Array.from({ length: 100 }, (_, index) => {
+      const hash = `0x${(index + 1).toString(16).padStart(64, "0")}`
+      const invoice = node.createRawInvoice({
+        paymentHash: hash,
+        amount: "0x5f5e100",
+        status: "Received",
+      })
+      const createdAt = new Date(QUOTED_AT.getTime() - (100 - index) * 1_000)
+      const tokenHash = new Uint8Array(32)
+      tokenHash[0] = (index >> 8) & 0xff
+      tokenHash[1] = index & 0xff
+      tokenHash[31] = 1
+      return {
+        capabilityTokenHash: tokenHash,
+        userId: "scheduled-payer",
+        deliverAt,
+        status: "awaiting_payment" as const,
+        product: "airtime" as const,
+        network: "mtn" as const,
+        recipient: `0809${String(index).padStart(7, "0")}`,
+        currency: "NGN" as const,
+        amountMinor: 10_000,
+        feeMinor: 1_000,
+        amountUsdCents: 7,
+        spread: 0.02,
+        fiatPerCkb: 2000,
+        amountShannons: 5_000_000n,
+        priceTickId: tick.id,
+        quotedAt: createdAt,
+        quoteExpiresAt,
+        paymentHash: hash,
+        invoiceAddress: invoice.address,
+        fiberStatus: "Received" as const,
+        receivedAt: createdAt,
+        holdDeadlineAt,
+        provider: "mock" as const,
+        createdAt,
+        updatedAt: createdAt,
+      }
+    })
+    await getDb().insert(orders).values(scheduledRows)
+
+    const instant = await placeOrder("08011111111", QUOTED_AT)
+    await runOnce({
+      appSecret: APP_SECRET,
+      fiber: node.client(),
+      providers: { mock: provider },
+      now,
+    })
+    const openInstant = await getWorkerOrder(instant.id)
+    node.setStatus(openInstant!.paymentHash!, "Received")
+
+    const spy = countingFiber(node)
+    now = new Date(QUOTED_AT.getTime() + 2_000)
+    const pass = await runOnce({
+      appSecret: APP_SECRET,
+      fiber: spy.client,
+      providers: { mock: provider },
+      now,
+    })
+
+    // Only the 101st instant order is polled (watch + post-settle confirmation); 0 RPCs for the 100 held scheduled orders.
+    expect(spy.getInvoiceHashes).toEqual([
+      openInstant!.paymentHash!,
+      openInstant!.paymentHash!,
+    ])
+    expect(pass.purchased).toBe(1)
+    expect(pass.settled).toBe(1)
+    expect(pass.refunded).toBe(0)
+    expect(pass.failures).toEqual([])
+    expect((await getWorkerOrder(instant.id))?.status).toBe("delivered")
+  })
+
   test("reconciling orders do not block new holds and explicit failures at deadline refund even from purchasing", async () => {
     const node = new FiberNode()
     let calls = 0
@@ -948,3 +1113,27 @@ describe("worker money-safety", () => {
     )
   })
 })
+
+function countingFiber(node: FiberNode) {
+  const base = node.client()
+  const getInvoiceHashes: string[] = []
+  const client = new Proxy(base, {
+    get(target, prop, receiver) {
+      if (prop === "getInvoice") {
+        return async (...args: Parameters<typeof base.getInvoice>) => {
+          getInvoiceHashes.push(args[0])
+          return target.getInvoice(...args)
+        }
+      }
+      const value = Reflect.get(target, prop, receiver)
+      return typeof value === "function" ? value.bind(target) : value
+    },
+  })
+  return {
+    client,
+    getInvoiceHashes,
+    reset() {
+      getInvoiceHashes.length = 0
+    },
+  }
+}

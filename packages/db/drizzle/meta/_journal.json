@@ -78,6 +78,13 @@
       "when": 1797422861228,
       "tag": "0010_curved_naoko",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797424800426,
+      "tag": "0011_wealthy_cobalt_man",
+      "breakpoints": true
     }
   ]
 }

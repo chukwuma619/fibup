@@ -9,7 +9,6 @@ import {
   lt,
   lte,
   ne,
-  not,
   notInArray,
   or,
   sql,
@@ -1050,12 +1049,11 @@ export async function listAwaitingPaymentDue(
   return listOrdersWhere(
     and(
       eq(orders.status, "awaiting_payment"),
-      not(
-        and(
-          eq(orders.fiberStatus, "Received"),
-          isNotNull(orders.deliverAt),
-          gt(orders.deliverAt, now)
-        )!
+      or(
+        isNull(orders.fiberStatus),
+        ne(orders.fiberStatus, "Received"),
+        isNull(orders.deliverAt),
+        lte(orders.deliverAt, now)
       )
     ),
     limit
