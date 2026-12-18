@@ -288,7 +288,7 @@ export type QuoteOrderInput = {
   deliverInMinutes?: number
 }
 
-export async function previewQuote(input: QuoteOrderInput) {
+async function computeQuotePreview(input: QuoteOrderInput) {
   const currency = requireCurrency(input.currency)
   const amountMinor = toMinorUnits(input.amount)
   const target = normalizeTarget({
@@ -305,7 +305,11 @@ export async function previewQuote(input: QuoteOrderInput) {
     currency,
   })
   const now = new Date()
-  const tick = (await freshPriceTick(now)) ?? (await latestPriceTick())
+  const [freshTick, rawLiquidity] = await Promise.all([
+    freshPriceTick(now),
+    getNodeLiquidity("CKB"),
+  ])
+  const tick = freshTick ?? (await latestPriceTick())
   if (tick === null) {
     throw new PriceError(
       "No cached CKB price yet. Ensure apps/worker is running.",
@@ -324,7 +328,6 @@ export async function previewQuote(input: QuoteOrderInput) {
       "invalid"
     )
   }
-  const rawLiquidity = await getNodeLiquidity("CKB")
   const liquidityFresh =
     rawLiquidity !== null &&
     now.getTime() - rawLiquidity.checkedAt.getTime() <= MAX_LIQUIDITY_AGE_MS
@@ -336,27 +339,35 @@ export async function previewQuote(input: QuoteOrderInput) {
         liquidity.maxInboundShannons >= quote.amountShannons
 
   return {
-    target,
-    tick: serializePriceTick(tick),
-    quote: {
-      currency,
-      amount: fromMinorUnits(quote.amountMinor),
-      fee: fromMinorUnits(quote.feeMinor),
-      amountMinor: quote.amountMinor,
-      feeMinor: quote.feeMinor,
-      amountUsdCents: quote.amountUsdCents,
-      spread: quote.spread,
-      fiatPerCkb: quote.fiatPerCkb,
-      rates: tick.rates,
-      amountShannons: quote.amountShannons.toString(),
-      amountCkb: formatShannonsToCkb(quote.amountShannons),
-      quotedAt: quote.quotedAt.toISOString(),
-      quoteExpiresAt: quote.quoteExpiresAt.toISOString(),
-      rateLabel: quote.rateLabel,
+    rawTick: tick,
+    preview: {
+      target,
+      tick: serializePriceTick(tick),
+      quote: {
+        currency,
+        amount: fromMinorUnits(quote.amountMinor),
+        fee: fromMinorUnits(quote.feeMinor),
+        amountMinor: quote.amountMinor,
+        feeMinor: quote.feeMinor,
+        amountUsdCents: quote.amountUsdCents,
+        spread: quote.spread,
+        fiatPerCkb: quote.fiatPerCkb,
+        rates: tick.rates,
+        amountShannons: quote.amountShannons.toString(),
+        amountCkb: formatShannonsToCkb(quote.amountShannons),
+        quotedAt: quote.quotedAt.toISOString(),
+        quoteExpiresAt: quote.quoteExpiresAt.toISOString(),
+        rateLabel: quote.rateLabel,
+      },
+      liquidity: rawLiquidity ? serializeNodeLiquidity(rawLiquidity) : null,
+      hasCapacity,
     },
-    liquidity: rawLiquidity ? serializeNodeLiquidity(rawLiquidity) : null,
-    hasCapacity,
   }
+}
+
+export async function previewQuote(input: QuoteOrderInput) {
+  const { preview } = await computeQuotePreview(input)
+  return preview
 }
 
 export async function placeTopupOrder(
@@ -369,7 +380,7 @@ export async function placeTopupOrder(
   capabilityToken: string
   serialized: ReturnType<typeof serializeOrder>
 }> {
-  const preview = await previewQuote(input)
+  const { preview, rawTick } = await computeQuotePreview(input)
   if (preview.liquidity !== null && preview.hasCapacity === false) {
     throw new OrderConflict(
       `Requested amount (${preview.quote.amountCkb} CKB) exceeds current Fiber node max inbound channel capacity (${preview.liquidity.maxInboundCkb} CKB).`
@@ -400,6 +411,7 @@ export async function placeTopupOrder(
     currency,
     amountMinor: preview.quote.amountMinor,
     priceTickId: preview.tick.id,
+    priceTick: rawTick,
     provider: activeProvider(),
     userId: input.userId,
     payRequestId: input.payRequestId,

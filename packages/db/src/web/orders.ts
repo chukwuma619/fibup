@@ -5,12 +5,10 @@ import {
   eq,
   gt,
   gte,
-  inArray,
   isNotNull,
   isNull,
   or,
   sql,
-  type SQL,
 } from "drizzle-orm"
 
 import { lockMinorQuote } from "@workspace/pricing"
@@ -23,7 +21,7 @@ import {
 import { getDb } from "../client.ts"
 import { OrderConflict } from "../errors.ts"
 import { notifyOrderEvent } from "../events.ts"
-import { getPublicOrderRow } from "../internal.ts"
+import { getPublicOrderRow, type PublicOrderRow } from "../internal.ts"
 import { publicOrderColumns } from "../order-columns.ts"
 import {
   capabilityTokenMatches,
@@ -31,7 +29,6 @@ import {
   isUuid,
   newCapabilityToken,
   priceSourcesFromTick,
-  requiredRow,
   toPriceTick,
   toPublicOrder,
 } from "../mappers.ts"
@@ -52,15 +49,26 @@ import {
   type FiberAsset,
 } from "../schema/index.ts"
 import type { Database } from "../client.ts"
-import type { NewOrder, PublicOrder } from "../types.ts"
+import type { NewOrder, PriceTick, PublicOrder } from "../types.ts"
 
 export const MAX_SCHEDULE_LEAD_MS = 50 * 60 * 1_000
+
+const activeHoldStatusSql = sql.raw(
+  ACTIVE_HOLD_STATUSES.map((status) => `'${status}'`).join(", ")
+)
 
 function columnIdent(column: { name: string }) {
   return sql.identifier(column.name)
 }
 
-function insertedOrderId(result: unknown): string | undefined {
+const returningPublicOrderColumns = sql.join(
+  Object.entries(publicOrderColumns).map(
+    ([key, column]) => sql`${columnIdent(column)} as ${sql.identifier(key)}`
+  ),
+  sql`, `
+)
+
+function firstReturnedRow<T>(result: unknown): T | undefined {
   const rows = Array.isArray(result)
     ? result
     : typeof result === "object" &&
@@ -70,9 +78,7 @@ function insertedOrderId(result: unknown): string | undefined {
       ? result.rows
       : []
   const row = rows[0]
-  if (typeof row !== "object" || row === null || !("id" in row))
-    return undefined
-  return typeof row.id === "string" ? row.id : undefined
+  return typeof row === "object" && row !== null ? (row as T) : undefined
 }
 const DEMO_PAY_WINDOW_MS = 10 * 60 * 1_000
 const DEMO_PAY_MAX_PER_WINDOW = 15
@@ -120,16 +126,24 @@ export async function createOrder(
     }
   }
 
-  const ticks = await getDb()
-    .select()
-    .from(priceTicks)
-    .where(eq(priceTicks.id, input.priceTickId))
-    .limit(1)
-  const tick = ticks[0]
-  if (tick === undefined) {
-    throw new OrderConflict("price tick does not exist")
+  let stored: PriceTick
+  if (
+    input.priceTick !== undefined &&
+    input.priceTick.id === input.priceTickId
+  ) {
+    stored = input.priceTick
+  } else {
+    const ticks = await getDb()
+      .select()
+      .from(priceTicks)
+      .where(eq(priceTicks.id, input.priceTickId))
+      .limit(1)
+    const tick = ticks[0]
+    if (tick === undefined) {
+      throw new OrderConflict("price tick does not exist")
+    }
+    stored = toPriceTick(tick)
   }
-  const stored = toPriceTick(tick)
   const quote = lockMinorQuote({
     amountMinor: input.amountMinor,
     currency: input.currency,
@@ -149,7 +163,7 @@ export async function createOrder(
   // Name only the columns fibup_web may insert. Drizzle's insert lists every
   // column as DEFAULT, and Postgres then rejects the statement because the
   // website role cannot write Fiber secret columns.
-  const insertedId = await getDb().transaction(async (tx) => {
+  const row = await getDb().transaction(async (tx) => {
     if (input.payRequestId !== undefined) {
       const locked = await tx
         .select({
@@ -195,7 +209,7 @@ export async function createOrder(
       userId: normalizedUserId,
       recipient: target.recipient,
     })
-    const inserted = await tx.execute<{ id: string }>(sql`
+    const inserted = await tx.execute<PublicOrderRow>(sql`
       insert into ${orders} (
         ${columnIdent(orders.capabilityTokenHash)},
         ${columnIdent(orders.userId)},
@@ -243,24 +257,20 @@ export async function createOrder(
         ${now},
         ${now}
       )
-      returning ${columnIdent(orders.id)}
+      returning ${returningPublicOrderColumns}
     `)
-    const newId = insertedOrderId(inserted)
-    if (newId !== undefined && input.payRequestId !== undefined) {
+    const created = firstReturnedRow<PublicOrderRow>(inserted)
+    if (created !== undefined && input.payRequestId !== undefined) {
       await tx
         .update(payRequests)
-        .set({ latestOrderId: newId, updatedAt: now })
+        .set({ latestOrderId: created.id, updatedAt: now })
         .where(eq(payRequests.id, input.payRequestId))
     }
-    return newId
+    return created
   })
-  if (insertedId === undefined) {
+  if (row === undefined) {
     throw new OrderConflict("order insert returned no row")
   }
-  const row = requiredRow(
-    (await getPublicOrderRow(insertedId)) ?? undefined,
-    "order insert returned no row"
-  )
   try {
     await notifyOrderEvent({
       orderId: row.id,
@@ -496,14 +506,6 @@ export async function requestDemoPay(
   return { ok: true, order: toPublicOrder(row) }
 }
 
-async function countOpenHolds(db: DbExecutor, filter: SQL): Promise<number> {
-  const rows = await db
-    .select({ value: count() })
-    .from(orders)
-    .where(and(filter, inArray(orders.status, [...ACTIVE_HOLD_STATUSES])))
-  return Number(rows[0]?.value ?? 0)
-}
-
 type DbExecutor = Pick<Database, "select" | "execute">
 
 function lockKey32(value: string): number {
@@ -534,35 +536,38 @@ async function assertOpenHoldCapacity(
   }
 ): Promise<void> {
   const payerId = input.userId?.trim() ?? ""
-  if (payerId.length > 0) {
-    if (
-      (await countOpenHolds(db, eq(orders.userId, payerId))) >=
-      MAX_OPEN_HOLDS_PER_PAYER
-    ) {
+  const isSignedIn = payerId.length > 0
+  const payerCondition = isSignedIn
+    ? eq(orders.userId, payerId)
+    : isNull(orders.userId)
+  const recipientCondition = eq(orders.recipient, input.recipient)
+
+  const rows = await db
+    .select({
+      payerCount: sql<number>`count(*)::int`,
+      recipientCount: sql<number>`count(*) filter (where ${recipientCondition})::int`,
+    })
+    .from(orders)
+    .where(
+      and(sql`${orders.status} in (${activeHoldStatusSql})`, payerCondition)
+    )
+
+  const payerCount = Number(rows[0]?.payerCount ?? 0)
+  const recipientCount = Number(rows[0]?.recipientCount ?? 0)
+
+  if (isSignedIn) {
+    if (payerCount >= MAX_OPEN_HOLDS_PER_PAYER) {
       throw new OrderConflict(
         `You already have ${MAX_OPEN_HOLDS_PER_PAYER} open payments. Finish one before starting another.`
       )
     }
-  } else {
-    if (
-      (await countOpenHolds(db, isNull(orders.userId))) >=
-      MAX_OPEN_ANONYMOUS_HOLDS
-    ) {
-      throw new OrderConflict(
-        "Too many open payments right now. Wait for one to finish and try again."
-      )
-    }
+  } else if (payerCount >= MAX_OPEN_ANONYMOUS_HOLDS) {
+    throw new OrderConflict(
+      "Too many open payments right now. Wait for one to finish and try again."
+    )
   }
 
-  if (
-    (await countOpenHolds(
-      db,
-      and(
-        payerId.length > 0 ? eq(orders.userId, payerId) : isNull(orders.userId),
-        eq(orders.recipient, input.recipient)
-      )!
-    )) >= MAX_OPEN_HOLDS_PER_RECIPIENT
-  ) {
+  if (recipientCount >= MAX_OPEN_HOLDS_PER_RECIPIENT) {
     throw new OrderConflict(
       "This number or meter already has an open payment. Wait for it to finish before starting another."
     )

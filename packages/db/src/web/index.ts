@@ -35,6 +35,7 @@ export {
   createPayRequest,
   getPayRequestBySlug,
   listPayRequestsForUser,
+  type GetPayRequestOptions,
   type PayRequestWithOrder,
 } from "./pay-requests.ts"
 export {

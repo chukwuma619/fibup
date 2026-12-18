@@ -43,6 +43,7 @@ export type NewOrder = {
   currency: FiatCurrency
   amountMinor: number
   priceTickId: string
+  priceTick?: PriceTick
   provider: ProviderName
   userId?: string
   payRequestId?: string

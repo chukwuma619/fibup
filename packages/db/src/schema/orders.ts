@@ -19,8 +19,13 @@ import {
   uuid,
 } from "drizzle-orm/pg-core"
 
+import { OPEN_HOLD_STATUSES } from "../limits.ts"
 import { bytea } from "../mappers.ts"
 import { user } from "./auth.ts"
+
+const openHoldStatusSql = sql.raw(
+  OPEN_HOLD_STATUSES.map((status) => `'${status}'`).join(", ")
+)
 
 export const ORDER_STATUSES = [
   "creating_invoice",
@@ -226,6 +231,12 @@ export const orders = pgTable(
     ),
     index("orders_quote_expires_at_idx").on(table.quoteExpiresAt),
     index("orders_hold_deadline_at_idx").on(table.holdDeadlineAt),
+    index("orders_open_hold_recipient_idx")
+      .on(table.recipient)
+      .where(sql`${table.status} in (${openHoldStatusSql})`),
+    index("orders_open_hold_user_id_idx")
+      .on(table.userId)
+      .where(sql`${table.status} in (${openHoldStatusSql})`),
     check("orders_amount_minor_pos", sql`${table.amountMinor} > 0`),
     check("orders_fee_minor_nonneg", sql`${table.feeMinor} >= 0`),
     check("orders_amount_usd_cents_pos", sql`${table.amountUsdCents} > 0`),

@@ -1,6 +1,8 @@
 import { PassThrough } from "node:stream"
-import { beforeEach, describe, expect, mock, test } from "bun:test"
+import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test"
 import React from "react"
+
+const realDbWeb = { ...(await import("@workspace/db/web")) }
 
 type MockSession = {
   user: {
@@ -59,10 +61,8 @@ mock.module("@/lib/auth", () => ({
   }),
 }))
 
-const actualDbWeb = await import("@workspace/db/web")
-
 mock.module("@workspace/db/web", () => ({
-  ...actualDbWeb,
+  ...realDbWeb,
   countOrdersForUser: async (userId: string) => {
     countOrdersCallCount += 1
     if (countOrdersShouldThrow) {
@@ -139,6 +139,10 @@ async function renderServerElement(element: React.ReactNode): Promise<string> {
   pipe(stream)
   return done
 }
+
+afterAll(() => {
+  mock.module("@workspace/db/web", () => realDbWeb)
+})
 
 beforeEach(() => {
   currentSession = {

@@ -67,30 +67,42 @@ export async function createPayRequest(
   )
 }
 
+export type GetPayRequestOptions = {
+  includeLatestOrder?: boolean
+}
+
 export async function getPayRequestBySlug(
-  slug: string
+  slug: string,
+  options?: GetPayRequestOptions
 ): Promise<PayRequestWithOrder | null> {
   const clean = slug.trim()
   if (clean.length === 0 || clean.length > 64) return null
+  const includeLatestOrder = options?.includeLatestOrder ?? true
+  if (!includeLatestOrder) {
+    const rows = await getDb()
+      .select()
+      .from(payRequests)
+      .where(eq(payRequests.slug, clean))
+      .limit(1)
+    const row = rows[0]
+    if (row === undefined) return null
+    return { request: toPayRequest(row), latestOrder: null }
+  }
   const rows = await getDb()
-    .select()
+    .select({
+      request: payRequests,
+      latestOrder: publicOrderColumns,
+    })
     .from(payRequests)
+    .leftJoin(orders, eq(orders.id, payRequests.latestOrderId))
     .where(eq(payRequests.slug, clean))
     .limit(1)
   const row = rows[0]
   if (row === undefined) return null
-  let latestOrder: PublicOrder | null = null
-  if (row.latestOrderId !== null) {
-    const orderRows = await getDb()
-      .select(publicOrderColumns)
-      .from(orders)
-      .where(eq(orders.id, row.latestOrderId))
-      .limit(1)
-    if (orderRows[0] !== undefined) {
-      latestOrder = toPublicOrder(orderRows[0])
-    }
+  return {
+    request: toPayRequest(row.request),
+    latestOrder: row.latestOrder ? toPublicOrder(row.latestOrder) : null,
   }
-  return { request: toPayRequest(row), latestOrder }
 }
 
 export async function listPayRequestsForUser(
