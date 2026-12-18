@@ -4,6 +4,7 @@ import { fromMinorUnits } from "@workspace/pricing"
 
 import {
   NO_STORE_HEADERS,
+  createdOrderResponse,
   errorResponse,
   placeTopupOrder,
 } from "@/lib/orders-api"
@@ -52,14 +53,7 @@ export async function POST(
       payRequestId: found.request.id,
       userId: session?.user.id,
     })
-    return Response.json(
-      {
-        order: created.serialized,
-        capabilityToken: created.capabilityToken,
-        orderUrl: `/orders/${created.order.id}?token=${encodeURIComponent(created.capabilityToken)}`,
-      },
-      { status: 201, headers: NO_STORE_HEADERS }
-    )
+    return createdOrderResponse(created)
   } catch (error) {
     return errorResponse(error)
   }

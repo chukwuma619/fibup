@@ -1,15 +1,12 @@
 import { createSavedRecipient, listSavedRecipients } from "@workspace/db/web"
 import { toMinorUnits } from "@workspace/pricing"
-import {
-  isFiatCurrency,
-  type Network,
-  type Product,
-} from "@workspace/providers"
+import { type Network, type Product } from "@workspace/providers"
 
 import {
   NO_STORE_HEADERS,
   errorResponse,
   readJsonObject,
+  requireCurrency,
   requireTextField,
 } from "@/lib/orders-api"
 import { serializeSavedRecipient } from "@/lib/serialize"
@@ -43,13 +40,7 @@ export async function POST(request: Request): Promise<Response> {
       )
     }
     const body = await readJsonObject(request)
-    const currency = String(body.currency ?? "")
-    if (!isFiatCurrency(currency)) {
-      return Response.json(
-        { error: "currency must be NGN, GHS, KES, GBP, EUR, or USD" },
-        { status: 400, headers: NO_STORE_HEADERS }
-      )
-    }
+    const currency = requireCurrency(String(body.currency ?? ""))
     const rawAmount = body.defaultAmount
     const defaultAmountMinor =
       rawAmount === undefined ||

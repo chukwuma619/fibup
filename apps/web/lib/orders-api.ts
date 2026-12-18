@@ -213,7 +213,7 @@ export function validateOrderCatalogPricing(input: {
   }
 }
 
-function requireCurrency(value: string): CurrencyCode {
+export function requireCurrency(value: string): CurrencyCode {
   if (!isCurrency(value)) {
     throw new ProviderError(
       "currency must be NGN, GHS, KES, GBP, EUR, or USD",
@@ -288,8 +288,43 @@ export type QuoteOrderInput = {
   deliverInMinutes?: number
 }
 
-export async function previewQuote(input: QuoteOrderInput) {
-  const currency = requireCurrency(input.currency)
+export function parseQuoteOrderInput(
+  body: Record<string, unknown>
+): QuoteOrderInput {
+  return {
+    product: String(body.product ?? ""),
+    network: String(body.network ?? ""),
+    recipient: String(body.recipient ?? ""),
+    variationCode:
+      typeof body.variationCode === "string" ? body.variationCode : undefined,
+    amount: Number(body.amount),
+    currency: String(body.currency ?? ""),
+    deliverInMinutes:
+      body.deliverInMinutes !== undefined && body.deliverInMinutes !== null
+        ? Number(body.deliverInMinutes)
+        : undefined,
+  }
+}
+
+export function createdOrderResponse(created: {
+  order: Pick<PublicOrder, "id">
+  capabilityToken: string
+  serialized: ReturnType<typeof serializeOrder>
+}): Response {
+  return Response.json(
+    {
+      order: created.serialized,
+      capabilityToken: created.capabilityToken,
+      orderUrl: `/orders/${created.order.id}?token=${encodeURIComponent(created.capabilityToken)}`,
+    },
+    { status: 201, headers: NO_STORE_HEADERS }
+  )
+}
+
+async function previewQuoteWithCurrency(
+  input: QuoteOrderInput,
+  currency: CurrencyCode
+) {
   const amountMinor = toMinorUnits(input.amount)
   const target = normalizeTarget({
     product: input.product as Product,
@@ -359,6 +394,11 @@ export async function previewQuote(input: QuoteOrderInput) {
   }
 }
 
+export async function previewQuote(input: QuoteOrderInput) {
+  const currency = requireCurrency(input.currency)
+  return previewQuoteWithCurrency(input, currency)
+}
+
 export async function placeTopupOrder(
   input: QuoteOrderInput & {
     userId?: string
@@ -369,7 +409,8 @@ export async function placeTopupOrder(
   capabilityToken: string
   serialized: ReturnType<typeof serializeOrder>
 }> {
-  const preview = await previewQuote(input)
+  const currency = requireCurrency(input.currency)
+  const preview = await previewQuoteWithCurrency(input, currency)
   if (preview.liquidity !== null && preview.hasCapacity === false) {
     throw new OrderConflict(
       `Requested amount (${preview.quote.amountCkb} CKB) exceeds current Fiber node max inbound channel capacity (${preview.liquidity.maxInboundCkb} CKB).`
@@ -391,7 +432,6 @@ export async function placeTopupOrder(
     }
     deliverAt = new Date(now.getTime() + input.deliverInMinutes * 60_000)
   }
-  const currency = requireCurrency(input.currency)
   const { order, capabilityToken } = await createOrder({
     product: preview.target.product,
     network: preview.target.network,

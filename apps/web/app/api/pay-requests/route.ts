@@ -10,7 +10,6 @@ import {
 } from "@workspace/db/web"
 import { toMinorUnits } from "@workspace/pricing"
 import {
-  isFiatCurrency,
   normalizeTarget,
   type Network,
   type Product,
@@ -22,6 +21,7 @@ import {
   errorResponse,
   optionalTextField,
   readJsonObject,
+  requireCurrency,
   requireTextField,
   validateOrderCatalogPricing,
 } from "@/lib/orders-api"
@@ -50,13 +50,7 @@ export async function POST(request: Request): Promise<Response> {
   try {
     const session = await getServerSession()
     const body = await readJsonObject(request)
-    const currency = String(body.currency ?? "")
-    if (!isFiatCurrency(currency)) {
-      return Response.json(
-        { error: "currency must be NGN, GHS, KES, GBP, EUR, or USD" },
-        { status: 400, headers: NO_STORE_HEADERS }
-      )
-    }
+    const currency = requireCurrency(String(body.currency ?? ""))
     const amount = Number(body.amount)
     const amountMinor = toMinorUnits(amount)
     const target = normalizeTarget({
